@@ -5709,7 +5709,7 @@ Check:     Read `tray/plugins/scheduler/jobs.html` thead: **Name | Job Id | Last
 Evidence:  HEAD `f4ebbea` this pass (coded): `jobs.html` thead `<th>Name</th><th>Job Id</th><th>Last run</th><th>Status</th>` (no Project/Summary). `jobs.js` `el("td", s.id)`; `idTd.className = "jobid"`; `idTd.title = s.id`; `tr.append(nameTd, idTd, atTd, lastTd)` — both cells when name equals id; not a chip. `jobs.css` `td.jobid { color: var(--text-2); … }`. `node --test tray/plugins/scheduler/page.test.mjs` 16 discovered / 16 pass / 0 fail including (aj). Not A310 heading `#jobId`. Not A307 `atText`. Not A290’s then-true three-column Check. Not a suite pass count. Not live pixels.
 Red-proof: independently re-run `git archive 491ebe1` (`T-SCHED-SHOWJOBID: pin (aj) red — Jobs list has no Job Id`) `tray/`: 16 discovered / 15 pass / 1 fail — (aj) `page.test.mjs:591` expected four `th` with Job Id, actual `<th>Name</th><th>Last run</th><th>Status</th>`. Same SHA: `jobs.js` `tr.append(nameTd, atTd, lastTd)` — no stored-id `td`. Fail-today `74c590d` HTML matches; pin absent there. After: still three `th`, Job Id not stored `job.id`, Project/Summary restored, or Name/Last run/Status dropped, also DIVERGE.
 Ran-on:    coded — pin (aj) `tray/plugins/scheduler/page.test.mjs` — as declared
-Verdict:   PASS — 2026-12-22 · `f4ebbea` this pass (coded): Jobs list four `th` **Name | Job Id | Last run | Status**; Job Id cell stored `s.id`. Page 16/16 including (aj). Red `491ebe1` archive 15/1 line 591. Live Jobs-list pixels after `just run` UNPROVEN (Display Shield). Electron not run. A290/A307–A310 blocks not rewritten.
+Verdict:   SUPERSEDED 2026-12-24 by A343 (E78 / T-SCHED-HIDEJOBID, operator: list drops Job Id; id stays on the job page). Do not re-judge against four columns. Prior: PASS — 2026-12-22 · `f4ebbea` this pass (coded): Jobs list four `th` **Name | Job Id | Last run | Status**; Job Id cell stored `s.id`. Page 16/16 including (aj). Red `491ebe1` archive 15/1 line 591. Live Jobs-list pixels after `just run` UNPROVEN (Display Shield). Electron not run. A290/A307–A310 blocks not rewritten.
 
 ## Scope addendum 2026-12-22 — E67 / T-SCHED-NEWPLUS, calendar Schedule… is a plus icon (A312)
 
@@ -6091,3 +6091,20 @@ Evidence:  see verdict
 Red-proof: Fail-today: no list CSS. After: date column dropped or stacked at 320, names ellipsized, or a horizontal scrollbar also DIVERGE.
 Ran-on:    coded — CSS pin — as declared; live half UNPROVEN
 Verdict:   PASS (coded); live UNPROVEN (Display Shield) — 2026-12-24 re-grade · dffa439: guard now `assert.ok(m320)`; m320 matches the E77 320 block (line 185). Head mutants: block -> `.sched-date { display: none }` red, block deleted red, `.sched-day` `flex-direction: column` red (all were green at 709d3a8 with the `if (m320)` guard). Code unchanged in kind: `.sched-date` `flex: none` 6rem/5.5rem, `.n` wraps, no `overflow-x`. Residual: 320 width-floor pin vacuous (see A337). Head 35/35 (page + when). Live 320 capture UNPROVEN (Display Shield).
+
+## Scope addendum 2026-12-24 — E78 / T-SCHED-HIDEJOBID, Job Id off the Jobs list, kept on the job page (A343)
+
+**What this covers.** Operator 2026-12-24: *"do we need a job id at all anywhere including schema?"*, then *"ok you can hide it from the job list then, and just put it in the job details"*. Epic E78. Task T-SCHED-HIDEJOBID. Reverses E66 / T-SCHED-SHOWJOBID (A311, now superseded). Spec `docs/specs/minion-plugins.md` SC19 (What it shows, item 9, Jobs topic, test (aj)) and `docs/specs/minion-jobs.md` Always 6 + Surfaces. `job.id` stays in the data (schedules, runs, logs, page links, MCP `scheduleId`). **Do not rewrite A290, A307, A309, A310, A311.** No schema, engine, MCP or footer change. Never `pkill`.
+
+**How these are checked.** Pin **(aj)** in `tray/plugins/scheduler/page.test.mjs` is rewritten (plain node, no Electron: `cd tray/plugins/scheduler && node --test page.test.mjs`). A green suite is not the evidence; a green (aj) that does not read the thead and the row cells is not PASS. Live Jobs-list pixels UNPROVEN (Display Shield) until operator `just run`.
+
+**Assumption (veto on review).** One criterion: thead, row cells, and the job-page id are one fact (where the id shows) and cannot fail independently without the list being wrong.
+
+### A343 — Jobs list is Name | Last run | Status; job.id only on the job page heading
+Covers:    E78 · T-SCHED-HIDEJOBID · `docs/specs/minion-jobs.md` Always 6 · `docs/specs/minion-plugins.md` SC19 item 9 / Jobs topic · pin (aj) (rewritten) · supersedes A311
+Method:    coded — pin (aj) `tray/plugins/scheduler/page.test.mjs` (read `jobs.html` / `jobs.js` / `job.html` / `job.js`); no Electron
+Check:     `tray/plugins/scheduler/jobs.html` thead is exactly **Name | Last run | Status** — three `th`, that order; no **Job Id**, **Project**, or **Summary**. `jobs.js` row: no `td` paints `job.id` (`s.id`) — no `jobid` cell, `tr.append` has Name, Last run, Status only; Name cell still shows the name (id only where name is unset, if that fallback exists). Job page: `#jobId` beside the title still shows stored `job.id`, muted (`--text-2`). Do not change engine, schema, MCP `scheduleId`, footer, History, or calendar. Do not launch Electron. Never `pkill`. Later: live Jobs list after `just run` — UNPROVEN until then (Display Shield).
+Evidence:  see verdict
+Red-proof: Fail-today HEAD `322ba28`: `jobs.html` four `th` `<th>Name</th><th>Job Id</th><th>Last run</th><th>Status</th>`; `jobs.js` `tr.append(nameTd, idTd, atTd, lastTd)`. After: Job Id `th` or id `td` remains, a column dropped or reordered, or `#jobId` removed from the job page also DIVERGE.
+Ran-on:    coded — pin (aj) `tray/plugins/scheduler/page.test.mjs` — as declared
+Verdict:   UNPROVEN — 2026-12-24 · criterion written; awaiting coder + (aj) rewrite.
