@@ -6124,7 +6124,7 @@ Check:     `resultFooter("j1")` equals the SC18 Footer contract text with `<id>`
 Evidence:  see verdict
 Red-proof: Fail-today HEAD `9e7f166`: footer says "optional `data` object" and "You may add a `data` object"; no literal shape. After: shape missing, "optional" `data` wording kept, extra line breaks, or the reply-mention sentence dropped also DIVERGE.
 Ran-on:    coded — pin (ar) — as declared
-Verdict:   UNPROVEN — 2026-12-24 · criterion written; awaiting coder + pin (ar).
+Verdict:   PASS (coded) — 2026-12-24 · 5b7c32a (pin f42a352): (ar) `E79 A344` asserts `resultFooter("j1")` equal to the full SC18 text, trigger variant adds the trigger sentence, no `\n` after `---\n`, `FOOTER_VERSION` 2, `withResultFooter` idempotent. QA independent: SC18 code block from `docs/specs/minion-plugins.md` substituted for `j1` === head `resultFooter("j1")`. Red: archive 6657909 tray + head tests -> engine+page 57/65, all 8 E79 tests fail (A344 included). Green: head engine/page/command/when 83/83.
 
 ### A345 — MCP `schedule_result` and the file both accept the object, with or without `data`
 Covers:    E79 · SC12 · SC18 ops table · pin (ar) Delivery
@@ -6133,7 +6133,7 @@ Check:     During a live run of `j1` (cwd = project), `schedule_result {schedule
 Evidence:  see verdict
 Red-proof: Fail-today: `data` is already optional; this pins that E79 does not make it required or drop it. After: `data`-less result refused, file path ignoring `data`, or H7 loosened DIVERGE.
 Ran-on:    coded — pin (ar) — as declared
-Verdict:   UNPROVEN — 2026-12-24 · criterion written; awaiting coder + pin (ar).
+Verdict:   PASS (coded) — 2026-12-24 · 5b7c32a (pin f42a352): (ar) `E79 A345` live run via fake exec: `schedule_result` with `data {openPrs: 4}` stored; secret-shaped `data` key still `Refused` (H7); no `data`, `data: "four"`, `data: [1]` accepted, `ok`+`summary` stored, no `data`; file fallback `outcomeFrom: "file"` keeps `data`. Read in code: `scheduleResult` drops non-object `data` instead of refusing; `schedule_progress` and `parseResult` untouched in the diff. Mutant (restore non-object refusal) -> A345 red. Red: shared — see A344.
 
 ### A346 — Job page Show full prompt shows exactly `preview`'s text, Minion part labelled
 Covers:    E79 · `docs/specs/minion-jobs.md` Always 7 + Surfaces § Show full prompt · pin (as)
@@ -6142,7 +6142,7 @@ Check:     `#promptBox` still shows the stored prompt, and has a closed **Show f
 Evidence:  see verdict
 Red-proof: Fail-today HEAD `9e7f166`: `job.html` `#promptBox` is `<h2>` + `<pre id="prompt">` only; `job.js` never calls `preview`; `preview` returns no `prompt`/`footer`. After: footer built in `job.js`, label missing, editable view, or `promptOnly` enabling a schedule DIVERGE.
 Ran-on:    coded — pin (as) — as declared
-Verdict:   UNPROVEN — 2026-12-24 · criterion written; awaiting coder + pin (as).
+Verdict:   PASS (coded); live UNPROVEN (Display Shield) — 2026-12-24 · 5b7c32a (pin f42a352): (as) real `job.html`/`job.js`: closed `details#fullPrompt` "Show full prompt", no preview call while closed, open calls `{id: "j1", promptOnly: true}`, paints `#fullMine` = prompt minus footer, `#fullLabel` "Added by Minion", `#fullFooter` trimmed of `---`; empty footer no label; preview error shows its message; trigger `when` passed; no textarea/contenteditable; `job.js` has no `schedule_result`/`schedule-results`. Engine (ar): `prompt === job.prompt + footer`, `args[1] === prompt`, `promptOnly` preview then enable rejects "show the exact command". Mutants: label renamed, footer text built in `job.js`, trigger `when` dropped, `promptOnly` adds to previews -> each red. `job.css` `.by` `--text-2` read in code (muted not pinned). Red: shared — see A344. Live look UNPROVEN (Display Shield).
 
 ### A347 — An approval made with the old footer still fires after the change; a prompt edit still voids it
 Covers:    E79 · `docs/specs/minion-plugins.md` SC1 Approval rule · Scenarios Good "approval survives" / Bad "footer reword", "prompt edit" · pin (ar)
@@ -6151,4 +6151,4 @@ Check:     Seed an enabled job `j1` whose `approved` is the pre-E79 hash (test c
 Evidence:  see verdict
 Red-proof: Fail-today HEAD `9e7f166`: hash is `sha` over args holding the full footer text and `approved` is exact-match, so any footer reword fails every enabled job at fire; no `FOOTER_V1` / `FOOTER_VERSION`. After: legacy hash accepted without rewrite, prompt edit still firing, or `approved` always true DIVERGE.
 Ran-on:    coded — pin (ar) — as declared
-Verdict:   UNPROVEN — 2026-12-24 · criterion written; awaiting coder + pin (ar).
+Verdict:   PASS (coded) — 2026-12-24 · 5b7c32a (pin f42a352): (ar) seeds `jobs.json` with the pre-E79 hash (new session and attach), fresh engine fires: run starts, no "command changed", `approved` rewritten and persisted to the new-rule hash (= a fresh approval); legacy + prompt edit -> "command changed since it was shown", no exec; injected reworded footer keeps `preview().hash` and fires with the new words; `footerVersion: 3` changes the hash. QA independent: head `FOOTER_V1` === base `resultFooter` (ids j1/j-2, trigger on/off). Mutants (throwaway copies): footer words in hash -> reword test red; any stored approval accepted as legacy -> A347 + 2 SC1 red; legacy hash without the current prompt -> A347 red; no rewrite -> both legacy tests red; no persist -> A347 red; `approved` always true -> 6 red; version tag constant -> bump test red; promptOnly adds to previews -> A346 engine red; tag without prompt -> existing SC1 test red. Gap (not a DIVERGE): attach hash dropping `prompt` survives all pins; QA probe (attach job, prompt edited in `jobs.json`, run now) -> refused at head, passes on that mutant. Red: shared — see A344.
