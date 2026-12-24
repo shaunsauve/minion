@@ -5795,9 +5795,9 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 **Closed 2026-12-24 (coded).** A325–A329 PASS. Review fix: on the zoomed 5h card the band now reaches 100% when a stretch is drawn (no clamp).
 
 ### E76 — The old cycle reaches its reset, and the reset shows
-**Track:** start=2026-12-24T15:32:00Z sha=b160bb668392d2a2374d9c7ff895877276d184c0 end= fc= lc= tested=
+**Track:** start=2026-12-24T15:32:00Z sha=b160bb668392d2a2374d9c7ff895877276d184c0 end=2026-12-24T15:38:36Z fc=8 lc=261 tested=node-test
 
-**Asked 2026-12-24:** *"why is the usage line not filled in, it should recognize the reset in particular"* (hover card, Claude default week, after E75) · **Priority:** now · **Status:** in flight · **Stream:** chart · **FROM:** T-CHART-RESETCARRY.
+**Asked 2026-12-24:** *"why is the usage line not filled in, it should recognize the reset in particular"* (hover card, Claude default week, after E75) · **Priority:** now · **Status:** delivered `f003c24`, live UNPROVEN · **Stream:** chart · **FROM:** T-CHART-RESETCARRY.
 
 **Intent.** Across a sleep that holds a known reset, the line has no hole: the old cycle's last level runs dotted up to the reset, a dotted riser at the reset instant climbs to 100%, and the E75 stretch carries on to the first wake sample.
 
@@ -5815,3 +5815,5 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 **Proposed, not built:** a labelled reset tick on the card axis for past resets.
 
 **Readiness:** drivable; spec amendment written into the brief.
+
+**Closed 2026-12-24 (coded).** A330–A334 PASS (`ec6e9db`). Review: no findings.
