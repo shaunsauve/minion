@@ -14,7 +14,7 @@ const LIST = [
   ["$1", "api", "%2", "/work/api", "zsh", "102"],
   ["$2", "plain", "%3", "/work/site", "zsh", "103"],
   ["$3", "grk", "%4", "/work/site", "grok", "104"],
-].map((r) => r.join("\t")).join("\n") + "\n";
+].map((r) => r.join("|~|")).join("\n") + "\n";
 
 // A fake exec like the plugin's `minion.exec`: handler(cmd, args) -> {out, code}; every call is logged.
 function fakeExec(handler) {

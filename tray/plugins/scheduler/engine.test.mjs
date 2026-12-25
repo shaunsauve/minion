@@ -381,7 +381,7 @@ test("result JSON, once, and trigger: footer in the prompt, pickup after exit, o
 });
 
 const paneLine = ({ sessionId = "$3", sessionName = "iahp", paneId = "%1", cwd, command = "claude", pid = 4242 } = {}) =>
-  [sessionId, sessionName, paneId, cwd, command, pid].join("\t");
+  [sessionId, sessionName, paneId, cwd, command, pid].join("|~|");
 const spawnCalls = (w) => w.execs.filter((c) => c.cmd === "claude" || (c.args ?? []).includes("-p"));
 const sendKeys = (w) => w.execs.filter((c) => c.cmd === "tmux" && c.args[0] === "send-keys");
 const attachOf = (w, extra = {}) => draft({ runHow: { kind: "attach", tmuxSessionId: "$3", cwd: w.projDir }, ...extra });

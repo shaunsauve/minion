@@ -9,7 +9,34 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const TMUX_PANE_FORMAT = "#{session_id}\t#{session_name}\t#{pane_id}\t#{pane_current_path}\t#{pane_current_command}\t#{pane_pid}";
+// tmux 3.7c prints a tab inside a `-F` format as `_`, so the fields are joined with a printable sequence tmux leaves alone (T-TMUX-TABSEP).
+// A session name is the one free-text field, and sits between fixed fields: it is read as whatever lies between the head and the tail, so a name
+// holding the separator cannot shift another field.
+export const TMUX_SEP = "|~|";
+const fmt = (...f) => f.join(TMUX_SEP);
+export const TMUX_PANE_FORMAT = fmt("#{session_id}", "#{session_name}", "#{pane_id}", "#{pane_current_path}", "#{pane_current_command}", "#{pane_pid}");
+export const TMUX_SESSION_FORMAT = fmt("#{session_id}", "#{session_name}", "#{session_created}");
+export const TMUX_NEW_FORMAT = fmt("#{session_id}", "#{session_name}", "#{session_created}", "#{pane_id}", "#{pane_pid}");
+
+// One line -> [head fields..., the free text, tail fields...]; null when the line has fewer fields than the head and tail need.
+function splitMid(line, head, tail) {
+  const f = line.split(TMUX_SEP);
+  if (f.length < head + tail + 1) return null;
+  return [...f.slice(0, head), f.slice(head, f.length - tail).join(TMUX_SEP), ...f.slice(f.length - tail)];
+}
+
+// `list-sessions` with TMUX_SESSION_FORMAT -> Map(id -> {name, created}).
+export function parseTmuxSessions(text) {
+  const m = new Map();
+  for (const line of String(text ?? "").split("\n")) { const f = splitMid(line, 1, 1); if (f && /^\$\d+$/.test(f[0])) m.set(f[0], { name: f[1], created: f[2] }); }
+  return m;
+}
+
+// `new-session -P` with TMUX_NEW_FORMAT -> {id, name, created, pane, pid}; all null when tmux said something else.
+export function parseNewSession(text) {
+  const f = splitMid(String(text ?? "").trim(), 1, 3);
+  return f ? { id: f[0], name: f[1], created: f[2], pane: f[3], pid: f[4] } : { id: null, name: null, created: null, pane: null, pid: null };
+}
 
 const AG3_CMDS = new Set(["claude", "codex", "gemini", "grok"]);
 
@@ -18,7 +45,9 @@ export function parseTmuxPanes(text) {
   const out = [];
   for (const line of String(text ?? "").split("\n")) {
     if (!line) continue;
-    const [sessionId, sessionName, paneId, cwd, command, pid] = line.split("\t");
+    const f = splitMid(line, 1, 4);
+    if (!f) continue;
+    const [sessionId, sessionName, paneId, cwd, command, pid] = f;
     if (!sessionId || !paneId) continue;
     out.push({
       sessionId: sessionId.trim(),

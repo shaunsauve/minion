@@ -26,10 +26,10 @@ function world({ screens = [], hook } = {}) {
     let out = "", code = 0;
     if (hook) { const h = await hook(cmd, args); if (h?.code !== undefined) code = h.code; }
     if (cmd === "ps") out = [...ps].map(([p, pp]) => `${p} ${pp}`).join("\n");
-    else if (args[0] === "list-sessions") out = [...sessions].map(([id, s]) => `${id}\t${s.name}\t${s.created}`).join("\n");
-    else if (args[0] === "list-panes") out = [...sessions].flatMap(([id, s]) => s.panes.map((p) => `${id}\t${s.name}\t${p.pane}\t/work/api\t${p.cmd}\t${p.pid}`)).join("\n");
+    else if (args[0] === "list-sessions") out = [...sessions].map(([id, s]) => `${id}|~|${s.name}|~|${s.created}`).join("\n");
+    else if (args[0] === "list-panes") out = [...sessions].flatMap(([id, s]) => s.panes.map((p) => `${id}|~|${s.name}|~|${p.pane}|~|/work/api|~|${p.cmd}|~|${p.pid}`)).join("\n");
     else if (args[0] === "capture-pane") out = queue.length ? queue.shift() : "";
-    else if (args[0] === "new-session") { sessions.set("$9", { name: args[args.indexOf("-s") + 1], created: "2000", panes: [{ pane: "%9", pid: 910, cmd: "claude" }] }); ps.set(910, 1); out = `$9\t${args[args.indexOf("-s") + 1]}\t2000\t%9\t910\n`; }
+    else if (args[0] === "new-session") { sessions.set("$9", { name: args[args.indexOf("-s") + 1], created: "2000", panes: [{ pane: "%9", pid: 910, cmd: "claude" }] }); ps.set(910, 1); out = `$9|~|${args[args.indexOf("-s") + 1]}|~|2000|~|%9|~|910\n`; }
     return { pid: 1, onOutput: (f) => setImmediate(() => f({ stream: "stdout", data: out })), onExit: (f) => setImmediate(() => setImmediate(() => f({ code }))) };
   };
   const clock = makeClock();

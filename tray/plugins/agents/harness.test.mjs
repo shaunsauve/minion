@@ -33,7 +33,7 @@ test("harness: every known harness by program or by launcher; look-alikes and he
 test("tmux: an agent whose ps tty is a pane's tty gets that pane; without tmux info the rows are intact", () => {
   const ps = parsePs("  10     1 ttys008 Sat 12 Dec 09:00:00 2026 0.0 grok --yolo\n  11     1 ?? Sat 12 Dec 09:00:00 2026 0.0 claude\n  12     1 ttys099 Mon Dec  7 20:09:35 2026 0.0 pi\n");
   assert.deepEqual(ps.map((p) => p.tty), ["ttys008", null, "ttys099"], "a tty, no tty, and the month-first lstart order");
-  const panes = parseTmux("/dev/ttys008\tiahp\t2\t1\tapi server\t85061\n/dev/ttys004\tmw\t0\t0\tmw\t52364\ngarbage line\n");
+  const panes = parseTmux("/dev/ttys008|~|2|~|1|~|85061|~|iahp|~|api server\n/dev/ttys004|~|0|~|0|~|52364|~|mw|~|mw\ngarbage line\n");
   assert.deepEqual(panes.get("ttys008"), { session: "iahp", window: 2, pane: 1, windowName: "api server" });
   const base = { now: at("12 Dec 2026 12:00:00"), home: "/h", roots: [] };
   const rows = buildRows(ps, new Map(), { ...base, tmux: panes });

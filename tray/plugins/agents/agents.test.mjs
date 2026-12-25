@@ -47,7 +47,7 @@ test("tmux: a round matches the pane by tty; tmux missing or erroring leaves the
   const { f, minion } = fake({ ps });
   let tmuxMode = "ok";
   const run = async (cmd) => {
-    if (cmd === "tmux") { if (tmuxMode === "missing") throw new Error("spawn tmux ENOENT"); return { code: tmuxMode === "ok" ? 0 : 1, out: tmuxMode === "ok" ? "/dev/ttys008\tiahp\t0\t1\tapi\t99\n" : "" }; }
+    if (cmd === "tmux") { if (tmuxMode === "missing") throw new Error("spawn tmux ENOENT"); return { code: tmuxMode === "ok" ? 0 : 1, out: tmuxMode === "ok" ? "/dev/ttys008|~|0|~|1|~|99|~|iahp|~|api\n" : "" }; }
     return { code: 0, out: cmd === "ps" ? ps : f.lsof };
   };
   const a = fed(minion, { run, rootsOf: () => [], uid: 1, home: "/h" });

@@ -5,8 +5,11 @@
 //   tray/plugins/agents/match.mjs - joins these rows with logs, projects and tmux panes.
 export const psArgv = (uid) => ["-U", String(uid), "-o", "pid=,ppid=,tty=,lstart=,pcpu=,args="];
 export const lsofArgv = (pids) => ["-a", "-d", "cwd", "-Fn", "-p", pids.join(",")];
-// `tmux list-panes -a` with these fields, tab-separated (a real tab in the argument: there is no shell).
-export const tmuxArgv = () => ["list-panes", "-a", "-F", ["#{pane_tty}", "#{session_name}", "#{window_index}", "#{pane_index}", "#{window_name}", "#{pane_pid}"].join("\t")];
+// `tmux list-panes -a` with these fields. tmux 3.7c prints a tab in a format as `_`, so the fields are joined with a printable sequence (T-TMUX-TABSEP).
+// The numbers come first, the session name has the separator blanked inside tmux (`s///`), and the window name is last and read as the rest of the line,
+// so a name holding the separator cannot shift a field.
+const SEP = "|~|";
+export const tmuxArgv = () => ["list-panes", "-a", "-F", ["#{pane_tty}", "#{window_index}", "#{pane_index}", "#{pane_pid}", "#{s/\\|~\\|/ /:session_name}", "#{window_name}"].join(SEP)];
 
 // The tty column sits before lstart (lstart has spaces, so it cannot go last); a ps text without the column is read too.
 // lstart is "Mon 7 Dec 20:09:35 2026" or "Mon Dec  7 20:09:35 2026" depending on the Mac's region; both are read.
@@ -44,9 +47,9 @@ export function parseLsof(text) {
 export function parseTmux(text) {
   const out = new Map();
   for (const line of String(text).split("\n")) {
-    const [tty, session, window, pane, windowName] = line.split("\t");
+    const [tty, window, pane, pid, session, ...rest] = line.split(SEP);
     const name = ttyName(tty);
-    if (name && pane !== undefined && /^\d+$/.test(window) && /^\d+$/.test(pane)) out.set(name, { session, window: Number(window), pane: Number(pane), windowName: windowName ?? "" });
+    if (name && session !== undefined && /^\d+$/.test(window) && /^\d+$/.test(pane)) out.set(name, { session, window: Number(window), pane: Number(pane), windowName: rest.join(SEP) });
   }
   return out;
 }

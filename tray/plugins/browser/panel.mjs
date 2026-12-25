@@ -11,7 +11,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { agentCli, agentsFromPanes, attachSendKeys, buildInteractive, CLIS, defaultMinionBin, parseTmuxPanes, sessionName, TMUX_PANE_FORMAT } from "../tmux.mjs";
+import { agentCli, agentsFromPanes, attachSendKeys, buildInteractive, CLIS, defaultMinionBin, parseNewSession, parseTmuxPanes, parseTmuxSessions, sessionName, TMUX_NEW_FORMAT, TMUX_PANE_FORMAT, TMUX_SESSION_FORMAT } from "../tmux.mjs";
 import { directionsText } from "./directions.mjs";
 import { createGrants } from "./grants.mjs";
 
@@ -57,11 +57,9 @@ export function createPanel({ exec, realpath = (p) => p, projects = async () => 
 
   // id -> {name, created} from tmux; null when tmux did not answer.
   async function liveSessions() {
-    const r = await tmux(["list-sessions", "-F", "#{session_id}\t#{session_name}\t#{session_created}"]);
+    const r = await tmux(["list-sessions", "-F", TMUX_SESSION_FORMAT]);
     if (r.code !== 0) return null;
-    const m = new Map();
-    for (const line of r.out.split("\n")) { const [id, name, created] = line.split("\t"); if (SESSION_ID.test(id ?? "")) m.set(id, { name, created }); }
-    return m;
+    return parseTmuxSessions(r.out);
   }
   const isOurs = (o, live) => !!o && !!live && live.get(o.id)?.name === o.name && live.get(o.id)?.created === o.created && o.name.startsWith("mx-");
 
@@ -180,10 +178,10 @@ export function createPanel({ exec, realpath = (p) => p, projects = async () => 
         const name = nameOf(cli);
         const env = Object.entries(built.env).flatMap(([k, v]) => ["-e", `${k}=${v}`]);
         const startedAt = Math.floor(Date.now() / 1000);
-        const r = await tmux(["new-session", "-d", "-P", "-F", "#{session_id}\t#{session_name}\t#{session_created}\t#{pane_id}\t#{pane_pid}", "-s", name, "-c", built.cwd, ...env, "--", built.cmd, ...built.args]);
+        const r = await tmux(["new-session", "-d", "-P", "-F", TMUX_NEW_FORMAT, "-s", name, "-c", built.cwd, ...env, "--", built.cmd, ...built.args]);
         if (r.missing) throw refuse("Minion needs tmux for side-panel sessions (`brew install tmux`).");
         let id = null, created = null, madeName = name, cliPane = null;
-        if (r.code === 0) { const [i, n, c, pane, pid] = r.out.trim().split("\t"); id = i; created = c; madeName = n || name; if (pane && Number(pid)) cliPane = { paneId: pane, pid: Number(pid) }; }
+        if (r.code === 0) { const { id: i, name: n, created: c, pane, pid } = parseNewSession(r.out); id = i; created = c; madeName = n || name; if (pane && Number(pid)) cliPane = { paneId: pane, pid: Number(pid) }; }
         if (r.code === null) {
           // tmux was slow: it may have made the session anyway. Use it if it is there and was made by this call; a second new-session would make a duplicate.
           const f = await sessionNamed(name);
