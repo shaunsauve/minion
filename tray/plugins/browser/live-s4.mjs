@@ -54,6 +54,10 @@ fixture = http.createServer((req, res) => {
 <label>Color <select id=c name=color><option value=r>Red</option><option value=b>Blue</option></select></label><input id=f type=file name=up><button id=go type=submit>Send</button></form><div style="height:3000px"></div>
 <script>document.getElementById("go").addEventListener("click",function(e){navigator.sendBeacon("/beacon?trusted="+e.isTrusted)})</script>`));
   }
+  if (req.url.startsWith("/race")) { // focus flips between a plain field and a password field every millisecond
+    return res.end(page(`<h1>Race</h1><input id=ra aria-label=Racer><input id=rp type=password aria-label=Secret><input id=hp type=password aria-hidden=true style="position:absolute;left:-999px">
+<script>var k=0;window.flip=function(on){clearInterval(window.__t);if(on)window.__t=setInterval(function(){document.getElementById(k++%2?"rp":"ra").focus()},1)}</script>`));
+  }
   if (req.url.startsWith("/traps")) {
     return res.end(page(`<h1>Traps</h1><input id=trap aria-label=Trap onfocus="document.getElementById('pw').focus()"><input id=flip aria-label=Flip onfocus="this.type='password'"><input id=pw type=password aria-label=Secret>
 <iframe id=fr title=Frame srcdoc="<input id=ip type=password aria-label=Inner>"></iframe><div id=host></div><button id=pick onclick="document.getElementById('fi').click()">Pick</button><label for=fi id=lab>Label</label><input id=fi type=file style="position:absolute;left:-999px">
@@ -244,6 +248,28 @@ try {
   check("AP7: a button whose handler calls input.click() is refused with the upload sentence", pk.err === UPLOAD, pk.err + (pk.out ?? ""));
   const lab = tref("Label") ? await cli(S1.id, "click", { tabId: newId, ref: tref("Label") }) : { err: "no ref", out: "" };
   check("AP7: a <label for=file> click is refused too (or hits nothing)", lab.err === UPLOAD || lab.err === "no ref", lab.err + lab.out);
+  // AP7 final hardening: an aria-hidden focused password input must not read as the page body, and a type with a ref never lands text in a password field the page flips focus to
+  await cli(S1.id, "navigate", { tabId: newId, url: FX + "/race" });
+  const R = await until(() => pageTarget(`${FX}/race`), 10000, "race page");
+  const rval = (id) => evalIn(R, `document.getElementById(${JSON.stringify(id)}).value`);
+  await evalIn(R, `document.getElementById("hp").focus()`);
+  const hk = await cli(S1.id, "key", { tabId: newId, key: "z" }), ht = await cli(S1.id, "type", { tabId: newId, text: "z" });
+  check("AP7: a focused aria-hidden password input is refused for key and type, and stays empty", [hk.err, ht.err].every((e) => e === PASSWORD || e === UNCHECKED) && (await rval("hp")) === "", hk.err + ht.err);
+  await evalIn(R, `document.activeElement.blur()`);
+  const rsnap = await cli(S1.id, "snapshot", { tabId: newId });
+  const rref = rsnap.json?.p?.page?.nodes?.find((x) => x.name.trim() === "Racer")?.ref;
+  await evalIn(R, `window.flip(true)`);
+  const N = Number(process.env.RACE_N ?? 300);
+  let okN = 0, refusedN = 0, other = "";
+  for (let i = 0; i < N && rref; i++) {
+    const r = await cli(S1.id, "type", { tabId: newId, ref: rref, text: "q" });
+    if (r.code === 0) okN++; else if ([PASSWORD, UNCHECKED].includes(r.err)) refusedN++; else other ||= r.err + r.out;
+  }
+  await evalIn(R, `window.flip(false)`);
+  const leaked = await rval("rp");
+  check(`AP7: ${N} typed-with-ref attempts at a page flipping focus to a password field every 1 ms put nothing in it (${okN} typed, ${refusedN} refused)`, !!rref && leaked === "" && !other, `${leaked} ${other} ref=${rref}`);
+  await cli(S1.id, "navigate", { tabId: newId, url: FX + "/traps" });
+  await until(() => pageTarget(`${FX}/traps`), 10000, "traps page again");
   const still = await cli(S1.id, "tabs", {});
   check("AP7: the tab still answers after the picker was held back", still.code === 0 && still.json.p.page.tabs.some((t) => t.tabId === newId), still.err);
   await cli(S1.id, "navigate", { tabId: newId, url: FX + "/two" });

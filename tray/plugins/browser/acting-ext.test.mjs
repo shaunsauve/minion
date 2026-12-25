@@ -25,6 +25,7 @@ const NODES = {
   // 17 is an iframe whose focus lands on 18 (a password inside it), 19 is a button that calls input.click() on a file input
   13: { nodeName: "INPUT", attributes: ["type", "text", "name", "trap"] }, 14: { nodeName: "INPUT", attributes: ["type", "text", "name", "flip"] }, 15: { nodeName: "DIV", attributes: ["id", "host"] },
   16: { nodeName: "INPUT", attributes: ["type", "password"] }, 17: { nodeName: "IFRAME", attributes: ["src", "/inner"] }, 18: { nodeName: "INPUT", attributes: ["type", "password"] }, 19: { nodeName: "BUTTON", attributes: ["id", "pick"] },
+  1: { nodeName: "BODY", attributes: [] }, // what document.activeElement is when nothing has focus
 };
 const AX = [
   ["textbox", "Name", 3], ["textbox", "Password", 4], ["textbox", "Code", 6], ["textbox", "Old", 8], ["button", "Choose file", 9], ["combobox", "Color", 10], ["button", "Send", 11], ["textbox", "New", 12],
@@ -41,7 +42,7 @@ function world() {
   const attached = new Set();
   const cmds = [];
   // focused: the backend node the browser says has focus (null: it cannot say); onFocus: DOM.focus on key lands focus on the value instead; flip: a node whose attributes change when focused; atPoint: what is under a click's x,y
-  const hooks = { focused: 3, onFocus: {}, flip: {}, atPoint: 11, chooserOnClick: false, onAttach: null, evalResult: null, evalHang: false, script: { scrollX: 0, scrollY: 400 }, nextTabId: 40 };
+  const hooks = { focused: 3, onFocus: {}, flip: {}, atPoint: 11, active: 1, insertResult: true, chooserOnClick: false, onAttach: null, evalResult: null, evalHang: false, script: { scrollX: 0, scrollY: 400 }, nextTabId: 40 };
   const E = { tabs: ev(), win: ev() };
   const chrome = {
     runtime: { lastError: null },
@@ -73,12 +74,13 @@ function world() {
         else if (method === "DOM.focus") { const to = params.backendNodeId in hooks.onFocus ? hooks.onFocus[params.backendNodeId] : params.backendNodeId; hooks.focused = to; if (hooks.flip[params.backendNodeId]) nodes[params.backendNodeId] = hooks.flip[params.backendNodeId]; }
         else if (method === "DOM.getNodeForLocation") r = { backendNodeId: hooks.atPoint };
         else if (method === "Input.dispatchMouseEvent") { if (hooks.chooserOnClick && params.type === "mousePressed") chrome.debugger.onEvent.fire({ tabId: t.tabId }, "Page.fileChooserOpened", { frameId: "f", mode: "selectSingle" }); }
-        else if (method === "DOM.describeNode") { const n = nodes[params.backendNodeId]; if (!n) { chrome.runtime.lastError = { message: "Could not find node with given id" }; } else r = { node: n }; }
+        else if (method === "DOM.describeNode") { const n = nodes[params.objectId === "active" ? hooks.active : params.backendNodeId]; if (!n) { chrome.runtime.lastError = { message: "Could not find node with given id" }; } else r = { node: n }; }
         else if (method === "DOM.getBoxModel") r = { model: { content: [100, 200, 140, 200, 140, 220, 100, 220] } };
         else if (method === "DOM.resolveNode") r = { object: { objectId: `o${params.backendNodeId}` } };
-        else if (method === "Runtime.callFunctionOn") r = { result: { value: true } };
+        else if (method === "Runtime.callFunctionOn") r = { result: { value: String(params.functionDeclaration).includes("execCommand") ? hooks.insertResult : true } };
         else if (method === "Runtime.evaluate") {
-          if (params.awaitPromise === true) {
+          if (params.expression === "document.activeElement") r = hooks.active === "none" ? { result: { type: "undefined" } } : { result: { type: "object", objectId: "active" } };
+          else if (params.awaitPromise === true) {
             if (hooks.evalHang) return; // never answers
             r = hooks.evalResult ?? { result: { type: "string", value: "Fixture" } };
           }
@@ -116,7 +118,8 @@ test("A366: type and click are real input events on the ref's element; select pi
   const name = await refOf(s, "Name"), send = await refOf(s, "Send"), color = await refOf(s, "Color");
   let r = await s.ask("type", { tabId: 11, ref: name, text: "Ann", clear: true });
   assert.equal(r.ok, true, r.error);
-  assert.deepEqual(s.cmds.filter((c) => c.method === "Input.insertText").map((c) => c.params.text), ["Ann"]);
+  assert.deepEqual(s.cmds.filter((c) => c.method === "Runtime.callFunctionOn" && String(c.params.functionDeclaration).includes("execCommand")).map((c) => c.params.arguments[0].value), ["Ann"], "with a ref the text goes in one task on the checked node");
+  assert.equal(s.has("Input.insertText"), false, "not as a separate command that focus could slip between");
   assert.ok(s.has("DOM.focus", (p) => p.backendNodeId === 3), "focused by backend node");
   assert.equal(JSON.stringify(r).includes("Ann"), false, "the typed text is not echoed");
   s.cmds.length = 0;
@@ -464,4 +467,51 @@ test("A367: key with the focus unknown is refused; a click at a point that canno
   assert.equal((await s.ask("key", { tabId: 11, key: "a" })).error, UNCHECKED);
   assert.equal((await s.ask("type", { tabId: 11, text: "a" })).error, UNCHECKED);
   assert.equal(s.has("Input.dispatchKeyEvent") || s.has("Input.insertText"), false, "nothing reached the frame");
+});
+
+test("A367: a focused ignored (aria-hidden) password field cannot read as the page body: the root hit is confirmed against the active element, and refused when that cannot be resolved", async () => {
+  const s = setup();
+  s.grant();
+  s.hooks.focused = 1; // the tree names only the root (the hidden field is an ignored node)
+  s.hooks.active = 4;  // but the active element is the password input
+  assert.equal((await s.ask("key", { tabId: 11, key: "a" })).error, PASSWORD);
+  assert.equal((await s.ask("type", { tabId: 11, text: "a" })).error, PASSWORD);
+  s.hooks.active = 9;
+  assert.equal((await s.ask("key", { tabId: 11, key: "Enter" })).error, UPLOAD, "any element the tree skipped is judged like any other");
+  s.hooks.active = 99; // cannot be described
+  assert.equal((await s.ask("key", { tabId: 11, key: "a" })).error, UNCHECKED);
+  assert.equal((await s.ask("type", { tabId: 11, text: "a" })).error, UNCHECKED);
+  assert.equal(s.has("Input.dispatchKeyEvent") || s.has("Input.insertText"), false, "nothing was sent");
+  s.hooks.active = "none"; // the page gave no element at all
+  assert.equal((await s.ask("key", { tabId: 11, key: "a" })).error, UNCHECKED);
+  assert.equal((await s.ask("type", { tabId: 11, text: "a" })).error, UNCHECKED);
+  s.hooks.active = 1; // really the body
+  { const r = await s.ask("key", { tabId: 11, key: "a" }); assert.equal(r.ok, true, r.error); }
+  assert.equal((await s.ask("type", { tabId: 11, text: "a" })).error, "No field is focused; give a ref.");
+});
+
+test("A367: type with a ref inserts in one task that re-checks focus and the field; a failed check refuses and the in-page check itself holds", async () => {
+  const s = setup();
+  s.grant();
+  const name = await refOf(s, "Name");
+  for (const [v, err] of [["focus", UNCHECKED], ["secret", PASSWORD], ["file", UPLOAD], ["insert", "The browser could not type into that field."]]) {
+    s.hooks.insertResult = v;
+    const r = await s.ask("type", { tabId: 11, ref: name, text: "x" });
+    assert.deepEqual([r.ok, r.error], [false, err], v);
+  }
+  s.hooks.insertResult = true;
+  assert.equal(s.has("Input.insertText"), false);
+  // the function the page runs, executed here against stand-in elements
+  const fn = s.cmds.find((c) => String(c.params.functionDeclaration ?? "").includes("execCommand")).params.functionDeclaration;
+  const run = (el, doc) => vm.runInNewContext(`(${fn})`, { Event: class { constructor(t) { this.type = t; } } }).call(Object.assign(el, { ownerDocument: doc }), "hello");
+  const mk = (attrs, over = {}) => { const el = { getAttribute: (k) => attrs[k] ?? null, type: attrs.type ?? "text", value: "", events: [], selectionStart: 0, selectionEnd: 0, dispatchEvent(e) { this.events.push(e.type); }, setRangeText(t) { this.value += t; }, ...over }; el.getRootNode = () => el.ownerDocument; return el; };
+  const doc = (active) => ({ activeElement: active, inserted: [], execCommand(c, _s, t) { this.inserted.push(t); return true; } });
+  let el = mk({}); let d = doc(el);
+  assert.equal(run(el, d), true); assert.deepEqual(d.inserted, ["hello"]);
+  el = mk({}); d = doc({}); assert.equal(run(el, d), "focus"); assert.deepEqual(d.inserted, [], "focus moved: nothing inserted");
+  el = mk({ type: "password" }); d = doc(el); assert.equal(run(el, d), "secret"); assert.deepEqual(d.inserted, []);
+  el = mk({ autocomplete: "one-time-code" }); d = doc(el); assert.equal(run(el, d), "secret");
+  el = mk({ type: "file" }); d = doc(el); assert.equal(run(el, d), "file");
+  el = mk({}); d = doc(null); el.getRootNode = () => ({ activeElement: el }); assert.equal(run(el, d), true, "a node inside a shadow root is focused within its own root");
+  el = mk({}); d = doc(el); d.execCommand = () => false; assert.equal(run(el, d), true, "execCommand refused: value set and input event dispatched"); assert.equal(el.value, "hello"); assert.deepEqual(el.events, ["input"]);
 });

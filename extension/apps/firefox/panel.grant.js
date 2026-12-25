@@ -290,7 +290,16 @@
       return { name: name, secret: isSecret(o), file: String(o.type || "").toLowerCase() === "file", editable: /^(INPUT|TEXTAREA|SELECT)$/.test(name) || ce };
     }
     /* What actually has focus now, asked of the browser's accessibility tree (it sees into open, nested and closed shadow roots and delegatesFocus hosts).
-       null when no focused node can be found or described: every caller treats that as "cannot check" and refuses (fail closed). */
+       null when no focused node can be found or described: every caller treats that as "cannot check" and refuses (fail closed).
+       The tree skips ignored nodes, so an aria-hidden or otherwise ignored focused password field can leave only the root focused: a root hit is therefore
+       confirmed against document.activeElement (the element, never its text or value, is fetched as an object and described by the browser). */
+    function activeElementField(tabId) {
+      return send_(tabId, "Runtime.evaluate", { expression: "document.activeElement", returnByValue: false }).then(function (e) {
+        var id = e && e.result && e.result.objectId;
+        if (!id) return null;
+        return send_(tabId, "DOM.describeNode", { objectId: id }).then(function (d) { return d && d.node ? fieldOf(d.node) : null; });
+      });
+    }
     function focusedField(tabId) {
       return send_(tabId, "Accessibility.getFullAXTree").then(function (r) {
         var hit = null, root = false;
@@ -302,7 +311,10 @@
           if (!hit || !isRoot) { hit = n; root = isRoot; }
         });
         if (!hit) return null;
-        if (root) return { name: "BODY", secret: false, file: false, editable: false }; /* nothing in particular has focus */
+        if (root) return activeElementField(tabId).then(function (f) {
+          if (!f) return null; /* cannot be resolved: refuse */
+          return /^(BODY|HTML)$/.test(f.name) ? { name: "BODY", secret: false, file: false, editable: false } : f; /* nothing in particular has focus, or the element the tree skipped, judged like any other */
+        });
         return send_(tabId, "DOM.describeNode", { backendNodeId: hit.backendDOMNodeId }).then(function (d) { return d && d.node ? fieldOf(d.node) : null; });
       }).then(null, function () { return null; });
     }
@@ -360,6 +372,13 @@
         return send_(tabId, "Runtime.callFunctionOn", { objectId: r.object.objectId, functionDeclaration: fn, arguments: (args || []).map(function (v) { return { value: v }; }), returnByValue: true });
       });
     }
+    /* Runs in the page, on the node the extension checked: true once the text is in, else why not. Judged in the same task as the insert, so nothing can move focus between them. */
+    var INSERT_FN = "function(t){var el=this,d=el.ownerDocument;var rn=el.getRootNode?el.getRootNode():d;if(!(d.activeElement===el||rn.activeElement===el))return 'focus';"
+      + "var ty=String(el.getAttribute('type')||'').toLowerCase(),ty2=String(el.type||'').toLowerCase(),ac=String(el.getAttribute('autocomplete')||'');"
+      + "if(ty==='password'||ty2==='password'||/one-time-code|current-password|new-password/i.test(ac))return 'secret';if(ty==='file'||ty2==='file')return 'file';"
+      + "var ok=false;try{ok=d.execCommand('insertText',false,t)}catch(e){}"
+      + "if(!ok&&typeof el.value==='string'){try{el.setRangeText(t,el.selectionStart,el.selectionEnd,'end')}catch(e){el.value+=t}el.dispatchEvent(new Event('input',{bubbles:true}));ok=true}"
+      + "return ok?true:'insert'}";
     function webTabUp(g, call, a) { return webTab(g, call, a.tabId).then(function (tab) { return ensureDebugger(g, call, tab.id).then(function () { return tab; }); }); }
 
     var TOOLS = {
@@ -475,6 +494,13 @@
             /* AP7: what took focus is judged now, after the focus move: an onfocus handler, a type flip, a delegating shadow host or a frame can all have put it somewhere else. */
             var landed = n ? focus.then(function () { return focusedField(id); }).then(checkField) : focus;
             return landed.then(function () {
+              /* With a ref the insert is one task on the checked node: it is still the focused element and still not a secret or a file field when the text goes in, so a page that moves focus
+                 in the gap cannot take the text. Without a ref the focused field was judged just now and Input.insertText follows. */
+              if (a.text && n) return inFunction(id, n.backend, INSERT_FN, [a.text]).then(function (r) {
+                var v = r && r.result && r.result.value;
+                if (v === true) return;
+                throw refuse(v === "secret" ? PASSWORD : v === "file" ? UPLOAD : v === "focus" ? UNCHECKED : "The browser could not type into that field.");
+              });
               if (a.text) return send_(id, "Input.insertText", { text: a.text });
               return a.clear === true ? pressKey(id, "Backspace", []) : undefined;
             }).then(function () { return a.submit === true ? pressKey(id, "Enter", []) : undefined; });
@@ -487,6 +513,7 @@
         return webTabUp(g, call, a).then(function (tab) {
           var before = tab.url;
           /* A character can land in whatever has focus: a password field never takes one, whichever tool brought it there. */
+          /* Residual (AP7): a key is a real input event with no node to check it against, so focus can still move between this look and the key. No cheap in-task equivalent exists; type with a ref closes it. */
           /* Space and Enter open a file picker on a focused file input, so they are judged too. */
           var check = name.length === 1 || name === "Enter" ? focusedField(tab.id).then(function (f) {
             if (!f || f.unknown) throw refuse(UNCHECKED);
