@@ -58,6 +58,8 @@ async function remove(s) {
   try { await call("removeJob", { id: s.id }); goJobs(); } catch (e) { $("sub").textContent = e.message || "the plugin did not answer"; }
 }
 const fmt = (iso) => (iso ? iso.replace("T", " ").slice(0, 16) : "");
+// S5: a job an agent added says so (the runtime after "mcp:", and when); an operator's job shows nothing.
+const addedLine = (s) => (typeof s?.createdBy === "string" && s.createdBy.startsWith("mcp:") ? `Added by ${s.createdBy.slice(4)}${s.createdAt ? ` · ${fmt(s.createdAt)}` : ""}` : "");
 const dur = (ms, live) => {
   if (live) return "—";
   if (!ms) return "";
@@ -138,6 +140,9 @@ function paint(s, runs) {
   const bits = [s.projectName ?? "project not found", s.agent?.cli].filter(Boolean);
   if (s.accountName) bits.push(s.accountName);
   $("sub").textContent = bits.join(" · ");
+  const added = addedLine(s);
+  $("added").textContent = added;
+  $("added").hidden = !added;
   const prompt = (s.prompt && String(s.prompt)) || "";
   $("prompt").textContent = prompt.trim() ? prompt : "No prompt.";
   const ofJob = (s.schedules || []).filter((x) => x.jobId === s.id);
