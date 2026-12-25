@@ -113,10 +113,14 @@ if (typeof document !== "undefined" && document.getElementById) (function () {
   function beat() {
     if (!current) { refresh(); return; }
     var mine = current;
+    if (mine.ended) return; // the final frame and "Session ended" stay until another session is picked
     request("view", { sessionId: mine.id, visible: document.visibilityState === "visible" }).then(function (r) {
       if (current !== mine) return;
-      if (r.ok === false) { say(notice(r, browser)); $("term").textContent = ""; $("state").textContent = ""; }
-      else say("");
+      if (mine.ended) return;
+      if (r.ok === false) {
+        say(notice(r, browser));
+        if (r.native === false || /not running/i.test(String(r.error))) { $("term").textContent = ""; $("state").textContent = ""; } // link down: the notice replaces a frame that would be stale
+      } else say("");
     });
   }
 
@@ -151,7 +155,7 @@ if (typeof document !== "undefined" && document.getElementById) (function () {
       var done = pending.get(msg.id);
       if (done) { pending.delete(msg.id); done(msg); }
     } else if (msg.op === "pane" && current && msg.sessionId === current.id) {
-      if (msg.ended) { $("state").textContent = "Session ended"; return; }
+      if (msg.ended) { current.ended = true; $("state").textContent = "Session ended"; return; }
       $("state").textContent = "";
       $("term").textContent = msg.text;
     }

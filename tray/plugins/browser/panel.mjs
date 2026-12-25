@@ -88,9 +88,12 @@ export function createPanel({ exec, realpath = (p) => p } = {}) {
     async view({ sessionId, visible } = {}, profile) {
       if (sessionId === null || sessionId === undefined) { watches.delete(profile); return { intervalMs: null }; }
       const prev = watches.get(profile);
-      await paneOf(sessionId); // refused here when it is not a listed agent session; the pane itself is looked up again on every frame
+      if (typeof sessionId !== "string" || !SESSION_ID.test(sessionId)) throw refuse("that is not a session");
+      const l = await listing();
+      // A timed-out listing is not a refusal: the watch stays (or starts), its hash is reset so the next good beat sends the screen, and the panel's next beat retries.
+      if (!l.timedOut && !l.rows.some((r) => r.id === sessionId)) throw refuse("that session is not one of the listed agent sessions");
       const same = prev?.sessionId === sessionId && prev.visible === (visible !== false);
-      watches.set(profile, { sessionId, visible: visible !== false, hash: same ? prev.hash : null });
+      watches.set(profile, { sessionId, visible: visible !== false, hash: same && !l.timedOut ? prev.hash : null });
       return { intervalMs: visible === false ? HIDDEN_MS : VISIBLE_MS };
     },
 
