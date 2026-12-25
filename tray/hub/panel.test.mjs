@@ -91,6 +91,13 @@ test("A349: only known requests with sane arguments go up; an agent cannot call 
   assert.equal((await h.next()).ok, false, "a start with an absurd project is refused before the plugin hears it");
   h.input.write(frame({ op: "panel", id: 6, req: "start", args: { cli: "claude", project: "/work/api", account: "a1" } }));
   assert.equal((await h.next()).ok, true, "a well formed start and clis go to the plugin");
+  for (const bad of [{ windowId: "4" }, { windowId: -1 }, { windowId: 1.5 }, { allowScripts: "true" }]) {
+    h.input.write(frame({ op: "panel", id: 20, req: "start", args: { cli: "claude", project: "/work/api", ...bad } }));
+    assert.equal((await h.next()).ok, false, `start with ${JSON.stringify(bad)} is refused before the plugin hears it`);
+  }
+  h.input.write(frame({ op: "panel", id: 21, req: "start", args: { cli: "claude", project: "/work/api", windowId: 4, allowScripts: true } }));
+  assert.equal((await h.next()).ok, true, "E80 S5: Start carries the panel's window and the Allow scripts tick");
+  assert.deepEqual(h.seen.filter((s) => s.args.req === "start").at(-1).args.args, { cli: "claude", project: "/work/api", windowId: 4, allowScripts: true });
   h.input.write(frame({ op: "panel", id: 7, req: "clis", args: {} }));
   assert.equal((await h.next()).ok, true);
   await assert.rejects(askHub(h.sock, { op: "browser_panel", args: { req: "sessions" }, src: "mcp:claude" }), /extension|agents|refused/i);

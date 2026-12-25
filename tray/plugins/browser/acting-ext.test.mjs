@@ -515,3 +515,83 @@ test("A367: type with a ref inserts in one task that re-checks focus and the fie
   el = mk({}); d = doc(null); el.getRootNode = () => ({ activeElement: el }); assert.equal(run(el, d), true, "a node inside a shadow root is focused within its own root");
   el = mk({}); d = doc(el); d.execCommand = () => false; assert.equal(run(el, d), true, "execCommand refused: value set and input event dispatched"); assert.equal(el.value, "hello"); assert.deepEqual(el.events, ["input"]);
 });
+
+// ---- E80 S5: Start makes the grant, with its own Allow scripts box ----
+test("A351/A369: Start carries this window's id (the port's, not the page's) and the tick only as a boolean; the extension makes the grant from Minion's answer and keeps its own copy of the tick", async () => {
+  const b = boot();
+  b.port.say({ op: "panel", id: 1, req: "start", args: { cli: "claude", project: "/p", account: "a1", windowId: 99, allowScripts: true } });
+  await b.tick();
+  const up = b.native.find((m) => m.op === "panel" && m.req === "start");
+  assert.deepEqual(up.args, { cli: "claude", project: "/p", account: "a1", windowId: 1, allowScripts: true }, "the window is the port's");
+  b.nativePort.deliver({ op: "panel", id: up.id, ok: true, result: { session: { id: "$9", name: "mx-claude-aaaa" }, grant: { id: "g1", windowId: 1, sessionId: "$9", session: "mx-claude-aaaa", scripts: true } } });
+  await b.tick();
+  assert.deepEqual(b.got.at(-1).result.grant.id, "g1");
+  b.nativePort.deliver({ op: "tool", reqId: "r1", grantId: "g1", tool: "evaluate", args: { tabId: 11, script: "1" } });
+  await b.tick();
+  assert.equal(b.native.find((m) => m.reqId === "r1").ok, true, "the extension holds the grant Start made");
+  // unticked: no key at all, and Minion's echo cannot tick it here
+  b.port.say({ op: "panel", id: 2, req: "start", args: { cli: "grok", project: "/q", allowScripts: "yes" } });
+  await b.tick();
+  const up2 = b.native.filter((m) => m.op === "panel" && m.req === "start").at(-1);
+  assert.deepEqual(up2.args, { cli: "grok", project: "/q", windowId: 1 });
+  b.nativePort.deliver({ op: "panel", id: up2.id, ok: true, result: { session: { id: "$8", name: "mx-grok-bbbb" }, grant: { id: "g2", windowId: 1, sessionId: "$8", session: "mx-grok-bbbb", scripts: true } } });
+  await b.tick();
+  b.nativePort.deliver({ op: "tool", reqId: "r2", grantId: "g2", tool: "evaluate", args: { tabId: 11, script: "1" } });
+  await b.tick();
+  assert.equal(b.native.find((m) => m.reqId === "r2").error, SCRIPTS_OFF);
+  // a start Minion answered without a grant (a session made, the window busy) is passed on as it is
+  b.port.say({ op: "panel", id: 3, req: "start", args: { cli: "grok", project: "/q" } });
+  await b.tick();
+  const up3 = b.native.filter((m) => m.op === "panel" && m.req === "start").at(-1);
+  b.nativePort.deliver({ op: "panel", id: up3.id, ok: true, result: { session: { id: "$7", name: "mx-grok-cccc" } } });
+  await b.tick();
+  assert.equal(b.got.at(-1).ok, true);
+});
+
+test("A369/A351: the Start form has its own Allow scripts box, unticked each time the form is shown; a tick is sent only when made; a grant in the answer shows the green dot", async () => {
+  const html = fs.readFileSync(path.join(lib, "panel.html"), "utf8");
+  assert.ok(/id="s-scripts"/.test(html), "the box is on the Start form");
+  const els = new Map();
+  const mk = (id, tag = "div", attrs = "") => {
+    const l = {};
+    const e = { id, tag, hidden: /\bhidden\b/.test(attrs), checked: tag === "input" && /\bchecked\b/.test(attrs), value: "", disabled: false, textContent: "", className: "", children: [], parentNode: { scrollTop: 0, scrollHeight: 0 },
+      addEventListener: (t, f) => { (l[t] ??= []).push(f); }, fire: (t) => (l[t] ?? []).forEach((f) => f({ preventDefault() {} })), click() { e.fire("click"); },
+      appendChild(c) { e.children.push(c); return c; }, removeChild: () => {}, get firstChild() { return e.children[0]; } };
+    return e;
+  };
+  for (const m of html.matchAll(/<(\w+)([^>]*?)\bid="([^"]+)"([^>]*)>/g)) els.set(m[3], mk(m[3], m[1], m[2] + " " + m[4]));
+  const document = { getElementById: (id) => els.get(id), createElement: (t) => mk("", t), addEventListener() {}, visibilityState: "visible" };
+  const posted = [];
+  let onMsg = null;
+  const answer = {
+    sessions: { ok: true, result: { tmux: true, sessions: [] } },
+    clis: { ok: true, result: { tmux: true, clis: [{ cli: "claude" }], projects: [{ id: "p", name: "api", path: "/work/api" }], accounts: [] } },
+    start: { ok: true, result: { session: { id: "$9", name: "mx-claude-aaaa", project: "/work/api", cli: "claude" }, grant: { id: "g1", scripts: true } } },
+    view: { ok: true }, stop: { ok: true },
+  };
+  const port = { postMessage: (m) => { posted.push(m); setTimeout(() => onMsg({ op: "panel", id: m.id, ...(answer[m.req] ?? { ok: true }) }), 0); }, onMessage: { addListener: (f) => { onMsg = f; } }, onDisconnect: { addListener() {} } };
+  const ctx = vm.createContext({ document, navigator: { userAgent: "Chrome/146" }, location: { search: "?windowId=7" }, setInterval: () => 0, setTimeout, clearTimeout, chrome: { runtime: { connect: () => port }, windows: { get: async () => ({ incognito: false }) } } });
+  vm.runInContext(fs.readFileSync(path.join(lib, "panel.js"), "utf8"), ctx);
+  const tick = () => new Promise((r) => setTimeout(r, 15));
+  await tick();
+  assert.equal(els.get("s-scripts").checked, false, "first showing: unticked");
+  els.get("start").fire("submit");
+  await tick();
+  assert.equal("allowScripts" in posted.find((m) => m.req === "start").args, false, "an untouched box sends no tick");
+  assert.equal(els.get("livetext").textContent, "Browser handed to mx-claude-aaaa", "Start's grant is shown at once (the answer said scripts, the panel's own box did not)");
+  els.get("stop").click();
+  await tick();
+  els.get("back").click();
+  await tick();
+  assert.equal(els.get("s-scripts").checked, false, "shown again after the grant: unticked");
+  els.get("s-scripts").checked = true;
+  els.get("start").fire("submit");
+  await tick();
+  assert.equal(posted.filter((m) => m.req === "start").at(-1).args.allowScripts, true);
+  assert.equal(els.get("livetext").textContent, "Browser handed to mx-claude-aaaa · Scripts allowed");
+  els.get("stop").click();
+  await tick();
+  els.get("back").click();
+  await tick();
+  assert.equal(els.get("s-scripts").checked, false, "the tick does not survive the grant");
+});
