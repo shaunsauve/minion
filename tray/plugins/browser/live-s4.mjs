@@ -14,7 +14,7 @@ import { createBrowserLinks, createHub, createOpTable } from "../../hub/server.m
 import { claimHub } from "../../hub/socket.mjs";
 import { hubAddress } from "../../platform.mjs";
 import { spawnProgram } from "../exec.mjs";
-
+import { createPanel } from "./panel.mjs";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.join(here, "..", "..", "..");
 const bin = path.join(repo, "tray", "bin", "minion");
@@ -148,8 +148,8 @@ try {
   check("A369: with it off the panel does not say Scripts allowed", !(await dom(PA, `document.getElementById("livetext").textContent`)).includes("Scripts allowed"));
   const tabA = A.tabId;
   const snap = await cli(S1.id, "snapshot", { tabId: tabA });
-  const ref = (name) => snap.json.p.page.nodes.find((n) => n.name === name)?.ref;
-  check("S3 base: the form's controls have refs", !!(ref("Name") && ref("Password") && ref("Code") && ref("Color") && ref("Send")), snap.out.slice(0, 300));
+  const ref = (name) => snap.json.p.page.nodes.find((n) => n.role !== "StaticText" && n.name.trim() === name)?.ref;
+  check("S3 base: the form's controls have refs", !!(ref("Name") && ref("Password") && ref("Code") && ref("Color") && ref("Send")), snap.out.slice(0, 1500));
   const typed = await cli(S1.id, "type", { tabId: tabA, ref: ref("Name"), text: "Ann Example", clear: true });
   check("A366: browser_type into the name field answers", typed.code === 0 && typed.json.p.navigated === false, typed.err + typed.out);
   const targetA = await pageTarget(`${FX}/form`);
