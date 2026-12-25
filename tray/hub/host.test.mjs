@@ -180,3 +180,73 @@ test("BR9: a port that says hello gets a link; an open from the hub reaches the 
   assert.equal(await exit, 0);
   await claim.close();
 });
+
+// ---- E80 S3a (docs/specs/agent-proxy.md "Where the code differs", A358): the tool call goes down, its answer comes back up at up to 1 MB ----
+test("E80 S3a: a tool call and a log line go down with known fields only; a 1 MB tool answer goes up to the hub; a 65 KB record and a 2 MB frame are still refused", async () => {
+  const root = fs.realpathSync(fs.mkdtempSync("/tmp/mwt-"));
+  process.env.IAHP_USAGE_ROOT = root;
+  const upLines = [];
+  let linkConn = null;
+  const server = net.createServer((c) => {
+    linkConn = c;
+    let buf = "";
+    c.on("data", (d) => { buf += d; let i; while ((i = buf.indexOf("\n")) >= 0) { const req = JSON.parse(buf.slice(0, i)); buf = buf.slice(i + 1); upLines.push(req); if (req.op === "link") c.write(JSON.stringify({ id: req.id, ok: true, result: { linked: true } }) + "\n"); } });
+  });
+  await new Promise((r) => server.listen(path.join(root, "hub.sock"), r));
+  const input = new PassThrough(), output = new PassThrough();
+  const frames = [];
+  let raw = Buffer.alloc(0);
+  const waiters = [];
+  output.on("data", (d) => { raw = Buffer.concat([raw, d]); while (raw.length >= 4 && raw.length >= 4 + raw.readUInt32LE(0)) { const n = raw.readUInt32LE(0); frames.push(JSON.parse(raw.subarray(4, 4 + n))); raw = raw.subarray(4 + n); } waiters.splice(0).forEach((w) => w()); });
+  const next = async () => { while (!frames.length) await new Promise((r) => waiters.push(r)); return frames.shift(); };
+  const until = async (fn) => { for (let i = 0; i < 300 && !fn(); i++) await new Promise((r) => setTimeout(r, 10)); assert.ok(fn(), "condition"); };
+  const exit = runHost({ args: ["--browser", "chrome", callers().origin], input, output, log: () => {} });
+  input.write(frame({ op: "hello", id: 1, installId: "k".repeat(26) }));
+  assert.deepEqual(await next(), { id: 1, ok: true });
+  await until(() => linkConn && upLines.some((l) => l.op === "link"));
+
+  linkConn.write(JSON.stringify({ op: "tool", reqId: "r1", grantId: "g1", tool: "tabs", args: { tabId: 2 }, cookies: "x" }) + "\n");
+  assert.deepEqual(await next(), { op: "tool", reqId: "r1", grantId: "g1", tool: "tabs", args: { tabId: 2 } });
+  linkConn.write(JSON.stringify({ op: "log", grantId: "g1", tool: "click", ok: false, note: "Too many calls; wait a moment.", t: 5, x: 1 }) + "\n");
+  assert.deepEqual(await next(), { op: "log", grantId: "g1", tool: "click", ok: false, note: "Too many calls; wait a moment.", t: 5 });
+  linkConn.write(JSON.stringify({ op: "grantEnded", grantId: "g1", reason: "stop", more: 1 }) + "\n");
+  assert.deepEqual(await next(), { op: "grantEnded", grantId: "g1", reason: "stop" });
+  linkConn.write(JSON.stringify({ op: "tool", reqId: 5, grantId: "g1", tool: "tabs", args: {} }) + "\n");
+  linkConn.write(JSON.stringify({ op: "tool", reqId: "r2", grantId: "g1", tool: "tabs", args: [] }) + "\n");
+  linkConn.write(JSON.stringify({ op: "grantEnded", grantId: "g2", reason: "stop" }) + "\n");
+  assert.deepEqual(await next(), { op: "grantEnded", grantId: "g2", reason: "stop" }, "the two malformed tool frames were dropped, not passed");
+
+  // up: a ~1 MB answer is accepted whole; only its known fields continue
+  const big = "x".repeat(1_000_000);
+  input.write(frame({ reqId: "r1", ok: true, result: { page: { text: big } }, cookies: "no" }));
+  await until(() => upLines.some((l) => l.reqId === "r1"));
+  const up = upLines.find((l) => l.reqId === "r1");
+  assert.deepEqual(Object.keys(up).sort(), ["ok", "reqId", "result"]);
+  assert.equal(up.result.page.text.length, 1_000_000);
+  input.write(frame({ reqId: "r3", ok: false, error: "That tab is not in the window you were given." }));
+  await until(() => upLines.some((l) => l.reqId === "r3"));
+  assert.deepEqual(upLines.find((l) => l.reqId === "r3"), { reqId: "r3", ok: false, error: "That tab is not in the window you were given." });
+  // an open's answer keeps its shape
+  input.write(frame({ reqId: "r4", ok: true, tabId: 1, windowId: 2 }));
+  await until(() => upLines.some((l) => l.reqId === "r4"));
+  assert.deepEqual(upLines.find((l) => l.reqId === "r4"), { reqId: "r4", ok: true, tabId: 1, windowId: 2 });
+
+  // a record over 64 KB is refused though the same size as an answer is not
+  input.write(frame({ kind: "note", p: { text: "y".repeat(65 * 1024) } }));
+  const refused = await next();
+  assert.equal(refused.ok, false);
+  assert.match(refused.error, /64 KB/);
+  assert.equal(await exit, 1);
+  await new Promise((r) => server.close(r));
+  assert.ok(!upLines.some((l) => l.op === "write"), "the oversized record reached nothing");
+});
+
+test("E80 S3a: a 2 MB frame is refused without being read; an answer just over 1 MB is too", async () => {
+  const s = await stub();
+  const big = Buffer.alloc(4); big.writeUInt32LE(1024 * 1024 + 64 * 1024 + 1);
+  const t0 = Date.now();
+  const { code } = await host(s.root, ["--browser", "chrome", ORIGIN], Buffer.concat([big, Buffer.from("{\"reqId\":")]), { end: false });
+  assert.notEqual(code, 0);
+  assert.ok(Date.now() - t0 < 4000, "refused at the header");
+  await s.close();
+});
