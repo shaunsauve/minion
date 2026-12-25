@@ -43,7 +43,9 @@
     if (typeof createImageBitmap !== "function" || typeof OffscreenCanvas !== "function") return Promise.resolve(null);
     var bytes = Uint8Array.from(atob(b64), function (c) { return c.charCodeAt(0); });
     return createImageBitmap(new Blob([bytes], { type: "image/jpeg" })).then(function (bmp) {
-      if (bmp.width <= o.maxWidth && bytes.length <= o.maxBytes) return { data: b64, width: bmp.width, height: bmp.height };
+      /* the decoded bitmap is the big allocation: free it as soon as the last draw is done, on every path */
+      var closeBmp = function (v) { try { bmp.close(); } catch (e) { /* engine without close */ } return v; };
+      if (bmp.width <= o.maxWidth && bytes.length <= o.maxBytes) return closeBmp({ data: b64, width: bmp.width, height: bmp.height });
       var scale = Math.min(1, o.maxWidth / bmp.width), q = 0.8, last = null;
       function attempt(i) {
         var w = Math.max(1, Math.round(bmp.width * scale)), h = Math.max(1, Math.round(bmp.height * scale));
@@ -58,7 +60,7 @@
           return attempt(i + 1);
         }); });
       }
-      return attempt(0);
+      return attempt(0).then(closeBmp, function (e) { closeBmp(); throw e; });
     });
   }
 
@@ -89,6 +91,11 @@
     function inScope(g, tab, depth) {
       if (!tab || tab.incognito) return Promise.resolve(false);
       if (tab.windowId === g.windowId) return Promise.resolve(true);
+      /* A window.open popup carries no openerTabId on this Chrome: webNavigation named its source, and it stays in only while that source is */
+      if (g.popups.has(tab.id)) {
+        if (depth > 4) return Promise.resolve(false);
+        return Promise.resolve(api.tabs.get(g.popups.get(tab.id))).catch(function () { return null; }).then(function (src) { return src ? inScope(g, src, depth + 1) : false; });
+      }
       if (depth > 4 || tab.openerTabId == null) return Promise.resolve(false);
       return Promise.resolve(api.windows.get(tab.windowId)).catch(function () { return null; }).then(function (w) {
         if (!w || w.type !== "popup" || w.incognito) return false;
@@ -115,7 +122,26 @@
     }
 
     /* ---- the debugger (AP10): only here, only for a tab in a live grant, on first need ---- */
+    /* Scope and address are judged again whenever time has passed since the call began (an attach, a poll step): a tab can move or navigate under a running call. */
+    function recheck(g, call, tabId) {
+      if (call.dead || g.ended) return Promise.reject(refuse(TAKEN_BACK));
+      return Promise.resolve(api.tabs.get(tabId)).then(null, function () { throw refuse(TAB_CLOSED); }).then(function (t) {
+        return inScope(g, t, 0).then(function (ok) {
+          if (!ok) throw refuse(OUT);
+          if (!webOk(t)) throw refuse(NOT_WEB);
+          call.tab = t;
+        });
+      });
+    }
     function ensureDebugger(g, call, tabId) {
+      return attachDebugger(g, call, tabId).then(function (st) {
+        return recheck(g, call, tabId).then(function () { return st; }, function (e) {
+          if (e.message === OUT) dropTab(g, tabId, true);
+          throw e;
+        });
+      });
+    }
+    function attachDebugger(g, call, tabId) {
       if (g.ended) return Promise.reject(refuse(TAKEN_BACK));
       if (g.attached.has(tabId)) return Promise.resolve(g.attached.get(tabId));
       var p = g.attaching.get(tabId);
@@ -142,6 +168,13 @@
     function send_(tabId, method, params) { return dcall("sendCommand", { tabId: tabId }, method, params || {}); }
 
     /* ---- the tools ---- */
+    function underField(byId, n) {
+      for (var p = byId[n.parentId], i = 0; p && i < 50; p = byId[p.parentId], i++) {
+        var r = p.role && p.role.value;
+        if (FIELDS[r]) return true;
+      }
+      return false;
+    }
     function axNodes(g, tabId, nodes) {
       var byId = {};
       nodes.forEach(function (n) { byId[n.nodeId] = n; });
@@ -152,6 +185,7 @@
         if (typeof role !== "string" || SKIP_ROLES[role]) return;
         var name = n.name && n.name.value != null ? String(n.name.value) : "";
         var val = n.value && n.value.value != null ? String(n.value.value) : "";
+        if ((role === "StaticText" || role === "InlineTextBox") && underField(byId, n)) return; /* AP7: a field's typed text can surface as its child; the field's own value is the only copy, and it is checked */
         if (role === "StaticText") {
           var par = byId[n.parentId], pr = par && par.role && par.role.value;
           if (par && par.name && par.name.value && pr && (INTERACTIVE[pr] || pr === "heading")) return;
@@ -200,11 +234,11 @@
       return send_(tabId, "DOM.describeNode", { backendNodeId: backend }).then(function () { return true; }, function () { return false; });
     }
 
-    function pollUntil(call, ms, test) {
+    function pollUntil(g, call, tabId, ms, test) {
       var t0 = Date.now();
       function step() {
         if (call.dead) return Promise.reject(refuse(TAKEN_BACK));
-        return test().then(function (met) {
+        return recheck(g, call, tabId).then(test).then(function (met) {
           if (met) return { met: true, waitedMs: Date.now() - t0 };
           if (Date.now() - t0 >= ms) return { met: false, waitedMs: Date.now() - t0 };
           return new Promise(function (r) { setTimeout(r, pollMs); }).then(step);
@@ -249,7 +283,7 @@
             if (a.full !== true) return send_(tab.id, "Page.captureScreenshot", { format: "jpeg", quality: 85 });
             return send_(tab.id, "Page.getLayoutMetrics").then(function (m) {
               var cs = (m && (m.cssContentSize || m.contentSize)) || { width: 1280, height: 800 };
-              return send_(tab.id, "Page.captureScreenshot", { format: "jpeg", quality: 85, captureBeyondViewport: true, clip: { x: 0, y: 0, width: cs.width, height: Math.min(cs.height, 16000), scale: 1 } });
+              return send_(tab.id, "Page.captureScreenshot", { format: "jpeg", quality: 85, captureBeyondViewport: true, clip: { x: 0, y: 0, width: Math.min(cs.width, 16000), height: Math.min(cs.height, 16000), scale: 1 } });
             });
           }).then(function (shot) {
             if (!shot || typeof shot.data !== "string") throw refuse("The browser did not send a screenshot.");
@@ -281,12 +315,14 @@
       wait: function (g, call, a) {
         return webTab(g, call, a.tabId).then(function (tab) {
           var ms = a.timeoutMs || 10000, id = tab.id;
-          if (a.for === "load") return pollUntil(call, ms, function () { return Promise.resolve(api.tabs.get(id)).then(function (t) { return t.status === "complete"; }, function () { throw refuse(TAB_CLOSED); }); });
-          if (a.for === "text") return pollUntil(call, ms, function () { return textOf(id).then(function (t) { return t.indexOf(a.value) >= 0; }); });
+          if (["load", "text", "ref", "gone"].indexOf(a.for) < 0) throw refuse("browser_wait `for` is one of load, text, ref or gone.");
+          if (a.for !== "load" && typeof a.value !== "string") throw refuse("browser_wait needs a `value` for " + a.for + ".");
+          if (a.for === "load") return pollUntil(g, call, id, ms, function () { return Promise.resolve(api.tabs.get(id)).then(function (t) { return t.status === "complete"; }, function () { throw refuse(TAB_CLOSED); }); });
+          if (a.for === "text") return pollUntil(g, call, id, ms, function () { return textOf(id).then(function (t) { return t.indexOf(a.value) >= 0; }); });
           var map = g.refs.get(id), backend = map && map.get(a.value);
           if (backend === undefined) throw refuse(STALE);
           return ensureDebugger(g, call, id).then(function () {
-            return pollUntil(call, ms, function () { return refAlive(id, backend).then(function (alive) { return a.for === "ref" ? alive : !alive; }); });
+            return pollUntil(g, call, id, ms, function () { return refAlive(id, backend).then(function (alive) { return a.for === "ref" ? alive : !alive; }); });
           });
         });
       },
@@ -358,13 +394,22 @@
     }
     function tabGone(tabId, reason) {
       grants.forEach(function (g) {
+        g.popups.delete(tabId);
         g.calls.forEach(function (c) { if (c.tabId === tabId) c.reject(refuse(reason)); });
         dropTab(g, tabId, false);
       });
     }
 
     function listen(ev, fn) { try { if (ev && ev.addListener) ev.addListener(fn); } catch (e) { /* engine without it */ } }
-    listen(api.tabs && api.tabs.onRemoved, function (id) { tabGone(id, TAB_CLOSED); });
+    listen(api.tabs && api.tabs.onRemoved, function (id) { tabGone(id, TAB_CLOSED); reconcile(); }); /* a popup whose opener just closed is out too */
+    listen(api.webNavigation && api.webNavigation.onCreatedNavigationTarget, function (d) {
+      if (!d || d.sourceTabId == null || d.tabId == null) return;
+      grants.forEach(function (g) {
+        Promise.resolve(api.tabs.get(d.sourceTabId)).catch(function () { return null; }).then(function (src) { return inScope(g, src, 0); }).then(function (ok) {
+          if (ok && grants.get(g.id) === g) g.popups.set(d.tabId, d.sourceTabId);
+        });
+      });
+    });
     listen(api.tabs && api.tabs.onAttached, reconcile);
     listen(api.tabs && api.tabs.onDetached, reconcile);
     listen(api.windows && api.windows.onRemoved, function (id) { endWhere(function (g) { return g.windowId === id; }, "window"); });
@@ -399,7 +444,7 @@
       /* The panel's Hand off was accepted by Minion: the grant exists here from this gesture and no other. */
       granted: function (port, windowId, grant) {
         if (!grant || typeof grant.id !== "string" || grant.windowId !== windowId) return false;
-        grants.set(grant.id, { id: grant.id, windowId: windowId, port: port, session: clip(grant.session, 100), since: now(), log: [], calls: new Set(), running: new Set(), attached: new Map(), refs: new Map(), attaching: new Map(), ended: false });
+        grants.set(grant.id, { id: grant.id, windowId: windowId, port: port, session: clip(grant.session, 100), since: now(), log: [], calls: new Set(), running: new Set(), attached: new Map(), refs: new Map(), attaching: new Map(), popups: new Map(), ended: false });
         return true;
       },
       tool: tool,
@@ -419,5 +464,20 @@
     };
   }
 
-  root.MinionGrants = { create: create };
+  /* A restarted service worker has no grants, but the debugger it attached is still on: detach every attached page target. detach on one this extension does not hold
+     (DevTools, another extension) simply fails and is ignored. */
+  function sweep(api) {
+    if (!api || !api.debugger || typeof api.debugger.getTargets !== "function") return Promise.resolve();
+    return new Promise(function (resolve) {
+      try { api.debugger.getTargets(function (list) { resolve(api.runtime && api.runtime.lastError ? [] : Array.isArray(list) ? list : []); }); } catch (e) { resolve([]); }
+    }).then(function (list) {
+      return Promise.all(list.filter(function (t) { return t && t.attached && t.tabId != null; }).map(function (t) {
+        return new Promise(function (resolve) {
+          try { api.debugger.detach({ tabId: t.tabId }, function () { void (api.runtime && api.runtime.lastError); resolve(); }); } catch (e) { resolve(); }
+        });
+      }));
+    });
+  }
+
+  root.MinionGrants = { create: create, sweep: sweep };
 })(globalThis);

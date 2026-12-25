@@ -14,7 +14,8 @@
     "debugger",
     "activeTab",
     "scripting",
-    "sidePanel"
+    "sidePanel",
+    "webNavigation"
   ],
   "host_permissions": [
     "http://*/*",

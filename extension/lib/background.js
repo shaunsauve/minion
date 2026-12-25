@@ -73,6 +73,7 @@ var grants = typeof MinionGrants !== "undefined" ? MinionGrants.create({
   /* The end is already done here; this is only Minion being told (AP5). The answer is not needed. */
   stopUp: function (grantId, reason) { toNative({ op: "panel", id: nextId++, req: "stop", args: { grantId: grantId, reason: reason } }); }
 }) : null;
+if (typeof MinionGrants !== "undefined") MinionGrants.sweep(api); /* AP10: grants did not survive this worker's restart; whatever debugger it left on does not outlive it */
 
 function panelUp(p, msg) {
   if (!msg || msg.op !== "panel" || typeof msg.req !== "string") return;
