@@ -9,6 +9,7 @@
 //   tray/plugins/browser/panel.mjs - builds this with its own tmux runner; `attach`, `stop` and the op `browser_act` land here.
 //   tray/hub/server.mjs - `links.ask` (the 20 s tool call) and `links.push` (grantEnded, log) that `ask` and `push` are.
 //   tray/plugins/tmux.mjs - the pane listing the binding reads.
+import crypto from "node:crypto";
 import { agentCli } from "../tmux.mjs";
 import { lossNotice, FIREFOX_TOOLS } from "./directions.mjs";
 
@@ -119,6 +120,8 @@ function shape(tool, res) {
 // deps: tmux(args) -> {code, out}; ps() -> Map(pid -> ppid) | null; panes() -> parsed panes | null; sessions() -> Map(id -> {name, created}) | null;
 // rowOf(sessionId) -> the listed agent session, or throws a refusal; ask(profile, msg) -> the browser's result; push(profile, msg) -> bool;
 // directionsFor(grant) -> the text typed at grant start (S5; null types nothing).
+export const NO_ENGINE = "This browser did not say which engine it is, so nothing was handed over. Reload the Minion extension (chrome://extensions → Minion → reload, or restart the browser) so it matches this Minion.";
+export function checkEngine(engine) { if (engine !== "firefox" && engine !== "chromium") throw refuse(NO_ENGINE); }
 export function createGrants({ tmux, ps, panes, sessions, rowOf, ask, push, directionsFor = async () => null, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout, log = () => {} }) {
   const table = new Map(); // grant id -> grant
   let next = 1;
@@ -200,7 +203,7 @@ export function createGrants({ tmux, ps, panes, sessions, rowOf, ask, push, dire
   async function attach(profile, { sessionId, windowId, move, allowScripts, later, cliPane, engine } = {}) {
     if (!Number.isInteger(windowId) || windowId < 0) throw refuse("that is not a window");
     // E80 S6: the extension says which engine it is (what it lacks, not what it is called); a grant that does not say gets no tool table, and nothing defaults to Chromium's.
-    if (engine !== "firefox" && engine !== "chromium") throw refuse("This browser did not say which engine it is, so nothing was handed over. Update the Minion extension.");
+    checkEngine(engine);
     const row = await rowOf(sessionId);
     const live = await sessions();
     if (!live?.has(sessionId)) throw refuse("tmux did not answer; try again");
@@ -216,7 +219,7 @@ export function createGrants({ tmux, ps, panes, sessions, rowOf, ask, push, dire
     const racedW = [...table.values()].find((g) => g.profile === profile && g.windowId === windowId);
     if (racedW) throw refuse(`This window already has the browser handed to ${racedW.sessionName}. Stop that first.`);
     let over;
-    const g = { id: `g${next++}`, profile, windowId, sessionId, sessionName: row.name, created: live.get(sessionId).created, startedAt: now(), engine, scripts: engine !== "firefox" && allowScripts === true, cliPane: cliPane?.paneId ? { paneId: cliPane.paneId, pid: cliPane.pid } : null, told: false, chain: null, calls: [], shots: [], inflight: new Set(), ended: new Promise((r) => { over = r; }), over };
+    const g = { id: `g${next++}-${crypto.randomBytes(4).toString("hex")}`, /* the suffix is per Minion run: a restart restarts the counter, and a page that still holds refs from an old g1 must not match a new one */ profile, windowId, sessionId, sessionName: row.name, created: live.get(sessionId).created, startedAt: now(), engine, scripts: engine !== "firefox" && allowScripts === true, cliPane: cliPane?.paneId ? { paneId: cliPane.paneId, pid: cliPane.pid } : null, told: false, chain: null, calls: [], shots: [], inflight: new Set(), ended: new Promise((r) => { over = r; }), over };
     table.set(g.id, g);
     arm();
     if (later !== true) await direct(g);

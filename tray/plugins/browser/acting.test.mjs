@@ -165,7 +165,7 @@ test("A371: untick mid-grant refuses the next evaluate and types nothing; tickin
     const a = await x.attach("$1", 4, { allowScripts: true });
     if (end === "stop") await x.panel.request("stop", { grantId: a.grant.id }, PROFILE);
     else if (end === "session") { x.sessions.delete("$1"); await x.panel.stopAll(); x.sessions.set("$1", { name: "api", created: "1000", panes: [{ pane: "%1", pid: 700, cmd: "claude" }] }); }
-    else if (end === "moved") { await x.attach("$1", 6, { move: true, allowScripts: false }); await x.panel.request("stop", { grantId: "g2" }, PROFILE); }
+    else if (end === "moved") { const mv = await x.attach("$1", 6, { move: true, allowScripts: false }); await x.panel.request("stop", { grantId: mv.grant.id }, PROFILE); }
     else await x.panel.stopAll();
     const b = await x.attach("$1", 4);
     assert.equal(b.grant.scripts, false, `after ${end}`);

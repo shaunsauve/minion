@@ -91,6 +91,7 @@
      Refs live in the page (globalThis.__minionRefs = {grant, map}, one per document, in the extension's isolated world) because there is no ax tree to hold them; a navigation drops them, and a ref made under another grant is stale (AP5).
      AP7 is judged here, in the page, on the element that really holds focus after focus() ran, not on what the ref was taken to be. ---- */
   function ffSnapshotPage(grantId) {
+    if (!/^https?:$/.test(location.protocol)) return null; /* the same web-only rule as click and type */
     var SEL = "a[href],button,input,textarea,select,summary,[role=button],[role=link],[role=checkbox],[role=textbox],[role=tab],[role=menuitem],[contenteditable='']";
     var map = new Map(), out = [], list = document.querySelectorAll(SEL);
     globalThis.__minionRefs = { grant: grantId, map: map };

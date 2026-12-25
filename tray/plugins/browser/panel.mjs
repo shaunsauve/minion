@@ -13,7 +13,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { agentCli, agentsFromPanes, attachSendKeys, buildInteractive, CLIS, defaultMinionBin, parseNewSession, parseTmuxPanes, parseTmuxSessions, sessionName, TMUX_NEW_FORMAT, TMUX_PANE_FORMAT, TMUX_SESSION_FORMAT } from "../tmux.mjs";
 import { directionsText } from "./directions.mjs";
-import { createGrants } from "./grants.mjs";
+import { checkEngine, createGrants } from "./grants.mjs";
 
 export const VISIBLE_MS = 250;
 export const HIDDEN_MS = 1000;
@@ -165,6 +165,7 @@ export function createPanel({ exec, realpath = (p) => p, projects = async () => 
         if (!Number.isInteger(windowId) || windowId < 0) throw refuse("that is not a window");
         const held = grants.windowHeld(profile, windowId);
         if (held) throw refuse(`This window already has the browser handed to ${held}. Stop that first.`);
+        checkEngine(engine); // before tmux: a Start whose grant cannot be made leaves no session behind
       }
       const sessionNamed = async (name) => {
         const m = await liveSessions();
