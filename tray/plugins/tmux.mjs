@@ -4,6 +4,11 @@
 // See also:
 //   tray/plugins/scheduler/engine.mjs - lists panes for Attach and injects a prompt with attachSendKeys.
 //   tray/plugins/browser/panel.mjs - the side panel's sessions, view and keys.
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
 export const TMUX_PANE_FORMAT = "#{session_id}\t#{session_name}\t#{pane_id}\t#{pane_current_path}\t#{pane_current_command}\t#{pane_pid}";
 
 const AG3_CMDS = new Set(["claude", "codex", "gemini", "grok"]);
@@ -52,4 +57,60 @@ export function attachSendKeys(paneId, prompt) {
     ["send-keys", "-t", paneId, "-l", "--", prompt],
     ["send-keys", "-t", paneId, "Enter"],
   ];
+}
+
+// ---- the agent CLIs and how each is started (moved from scheduler/command.mjs; E80 S2 adds the interactive start) ----
+const MODES_CLAUDE = ["default", "acceptEdits", "auto", "bypassPermissions", "manual", "dontAsk", "plan"];
+const MODES_GROK = MODES_CLAUDE.filter((m) => m !== "manual");
+const SAFE = /^[A-Za-z0-9_\/.:=@%+,-]+$/;
+export const quote = (s) => (SAFE.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`);
+
+// seen: `--help` on 2026-12-12 (spec SC2). A row is turned on by adding its build after its --help is read.
+export const CLIS = {
+  claude: { supported: true, provider: "claude", envKey: "CLAUDE_CONFIG_DIR", modes: MODES_CLAUDE },
+  grok: { supported: true, provider: "grok", envKey: "GROK_HOME", modes: MODES_GROK },
+  codex: { supported: false, reason: "codex is unsupported until its headless command is verified (its native binary was missing when checked)" },
+  gemini: { supported: false, reason: "gemini is unsupported until verified (it was not installed when checked)" },
+  minimax: { supported: false, reason: "minimax is unsupported in v1 (it would need a stored key handed to a plugin)" },
+};
+
+export const expandHome = (p, home) => (p === "~" ? home : p.startsWith("~/") ? home + p.slice(1) : p);
+
+export function defaultMinionBin() {
+  return path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../bin/minion");
+}
+
+// SC18: Claude New session loads Minion MCP from this file. Omit the flag when the binary is not on disk (a DMG).
+export function writeMcpMinionJson(dir, command) {
+  if (!dir || !command) return null;
+  try { if (!fs.existsSync(command) || !fs.statSync(command).isFile()) return null; } catch { return null; }
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const file = path.join(dir, "mcp-minion.json");
+  fs.writeFileSync(file, JSON.stringify({ mcpServers: { minion: { command, args: ["mcp"] } } }), { mode: 0o600 });
+  try { fs.chmodSync(file, 0o600); } catch { /* windows */ }
+  return file;
+}
+
+// E80 S2: the interactive start the side panel makes (no -p: the agent stays open in a tmux pane). The same CLIS row, MCP file and login home as
+// scheduler/command.mjs buildCommand, but only the login's home folder crosses into the environment (its envKey and nothing else), never a key.
+// Returns {cmd, args, env, cwd}; throws Error(reason) for a CLI that is off or unknown.
+export function buildInteractive({ cli, project, account, home = process.env.HOME ?? "", dataDir, minionBin } = {}) {
+  const c = Object.hasOwn(CLIS, cli) ? CLIS[cli] : null;
+  if (!c) throw new Error(`unknown agent "${String(cli).slice(0, 30)}"`);
+  if (!c.supported) throw new Error(c.reason);
+  if (!project?.path || typeof project.path !== "string") throw new Error("project folder missing");
+  const args = [];
+  if (cli === "claude") {
+    const mcp = writeMcpMinionJson(dataDir, minionBin === undefined ? defaultMinionBin() : minionBin);
+    if (mcp) args.push("--mcp-config", mcp);
+  }
+  const loginHome = account?.launchEnv?.[c.envKey];
+  const env = typeof loginHome === "string" && loginHome ? { [c.envKey]: loginHome } : {};
+  return { cmd: cli, args, env, cwd: expandHome(project.path, home) };
+}
+
+// `mx-<cli>-<4 base32>`, in the lowercase Crockford alphabet the hub's other ids use.
+const B32 = "0123456789abcdefghjkmnpqrstvwxyz";
+export function sessionName(cli, bytes = crypto.randomBytes(4)) {
+  return `mx-${cli}-${[...bytes.subarray(0, 4)].map((b) => B32[b & 31]).join("")}`;
 }

@@ -32,7 +32,7 @@ export default async function (minion) {
   minion.hub.op("browser_open", async (args, ctx) => { try { return await state.open(args, ctx); } finally { await refresh().catch(() => {}); } });
 
   // E80 S1: the side panel's requests, asked by the hub for a linked browser (never an agent): {req, args, profile}.
-  const panel = createPanel({ exec: (cmd, args) => minion.exec(cmd, args, { timeoutMs: 5000 }) });
+  const panel = createPanel({ exec: (cmd, args) => minion.exec(cmd, args, { timeoutMs: 5000 }), projects: () => minion.projects.list(), accounts: () => minion.accounts.list(), dataDir: minion.dataDir });
   minion.hub.op("browser_panel", (a) => panel.request(a?.req, a?.args, a?.profile));
 
   minion.handle("view", () => state.view());

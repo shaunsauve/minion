@@ -1,43 +1,14 @@
 // PLUG-3 (docs/specs/minion-plugins.md SC1-SC3, SC18): the one place that turns a schedule into {cmd, args, env, cwd}. The preview and the run both
 // call buildCommand, so what the operator sees is what exec receives. The prompt is always one argv element; nothing goes through a shell.
+// The CLI table, quote and the MCP file writer moved to tray/plugins/tmux.mjs (the Browser plugin starts the same CLIs interactively) and are re-exported here.
 // See also:
+//   tray/plugins/tmux.mjs - CLIS, quote, writeMcpMinionJson and buildInteractive, shared with the Browser plugin.
 //   tray/plugins/scheduler/engine.mjs - previews with this and runs with this.
 //   tray/usage/sources.mjs signInSpec - the same {cmd, args, env, text} shape, and where a login's home env comes from.
-import fs from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
-const MODES_CLAUDE = ["default", "acceptEdits", "auto", "bypassPermissions", "manual", "dontAsk", "plan"];
-const MODES_GROK = MODES_CLAUDE.filter((m) => m !== "manual");
-const SAFE = /^[A-Za-z0-9_\/.:=@%+,-]+$/;
-export const quote = (s) => (SAFE.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`);
-
-// seen: `--help` on 2026-12-12 (spec SC2). A row is turned on by adding its build after its --help is read.
-export const CLIS = {
-  claude: { supported: true, provider: "claude", envKey: "CLAUDE_CONFIG_DIR", modes: MODES_CLAUDE },
-  grok: { supported: true, provider: "grok", envKey: "GROK_HOME", modes: MODES_GROK },
-  codex: { supported: false, reason: "codex is unsupported until its headless command is verified (its native binary was missing when checked)" },
-  gemini: { supported: false, reason: "gemini is unsupported until verified (it was not installed when checked)" },
-  minimax: { supported: false, reason: "minimax is unsupported in v1 (it would need a stored key handed to a plugin)" },
-};
+import { CLIS, defaultMinionBin, expandHome, quote, writeMcpMinionJson } from "../tmux.mjs";
+export { CLIS, defaultMinionBin, quote, writeMcpMinionJson };
 
 export const cliTable = () => Object.entries(CLIS).map(([cli, c]) => ({ cli, supported: c.supported, reason: c.reason ?? null, modes: c.modes ?? [] }));
-
-const expandHome = (p, home) => (p === "~" ? home : p.startsWith("~/") ? home + p.slice(1) : p);
-
-export function defaultMinionBin() {
-  return path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../bin/minion");
-}
-
-// SC18: Claude New session loads Minion MCP from this file. Omit the flag when the binary is not on disk (a DMG).
-export function writeMcpMinionJson(dir, command) {
-  if (!dir || !command) return null;
-  try { if (!fs.existsSync(command) || !fs.statSync(command).isFile()) return null; } catch { return null; }
-  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const file = path.join(dir, "mcp-minion.json");
-  fs.writeFileSync(file, JSON.stringify({ mcpServers: { minion: { command, args: ["mcp"] } } }), { mode: 0o600 });
-  try { fs.chmodSync(file, 0o600); } catch { /* windows */ }
-  return file;
-}
 
 // agent = {cli, account, model, permissionMode}; project = {path}; account = {launchEnv} or null for the default login.
 // Throws Error(reason) for anything that must not run. Returns {cmd, args, env, cwd, text, warning}.

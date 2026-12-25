@@ -86,6 +86,18 @@ test("A350: the panel says exactly what to do for each not-connected state and n
   assert.match(P.notice({ ok: false, error: "that session is not one of the listed agent sessions" }, "chrome"), /listed agent sessions/);
 });
 
+test("S2: the Start form's project filter shows only with more than 8 projects, and a login is offered only for its own CLI", () => {
+  const ctx = vm.createContext({});
+  vm.runInContext(src("panel.js"), ctx);
+  const P = ctx.MinionPanel;
+  const few = [{ name: "api", path: "/a" }, { name: "site", path: "/s" }];
+  assert.equal(P.filterProjects(few, "zzz").length, 2, "no filtering with eight or fewer");
+  const many = Array.from({ length: 9 }, (_, i) => ({ name: `p${i}`, path: `/w/p${i}` }));
+  assert.deepEqual(P.filterProjects(many, "P3").map((p) => p.name), ["p3"]);
+  assert.equal(P.filterProjects(many, "").length, 9);
+  assert.deepEqual(P.accountsFor([{ id: "1", provider: "claude" }, { id: "2", provider: "grok" }], "grok").map((a) => a.id), ["2"]);
+});
+
 test("S1: the manifests carry the side panel, the popup offers it, and the extension source starts no process (AP1)", () => {
   const chromium = JSON.parse(fs.readFileSync(path.join(ext, "apps", "chromium", "manifest.json"), "utf8"));
   assert.ok(chromium.permissions.includes("sidePanel"));

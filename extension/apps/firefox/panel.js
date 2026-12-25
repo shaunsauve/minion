@@ -25,7 +25,16 @@ function notice(reply, browser) {
 }
 /* The compose box sends one line: line breaks become spaces, other control bytes are dropped, tab stays (the plugin enforces the same). */
 function oneLine(text) { return String(text).replace(/\r\n|\r|\n/g, " ").replace(/[\x00-\x08\x0a-\x1f\x7f]/g, ""); }
-globalThis.MinionPanel = { browserName: browserName, notice: notice, oneLine: oneLine };
+/* Start form (E80 S2): the projects shown for what was typed into the filter box (shown only when there are more than 8). Pure, so a test runs it. */
+var FILTER_OVER = 8;
+function filterProjects(projects, text) {
+  var t = String(text || "").trim().toLowerCase();
+  if (!t || projects.length <= FILTER_OVER) return projects;
+  return projects.filter(function (p) { return (p.name + " " + p.path).toLowerCase().indexOf(t) >= 0; });
+}
+/* The logins offered for one CLI: those of its provider, by label. */
+function accountsFor(accounts, cli) { return accounts.filter(function (a) { return a.provider === cli; }); }
+globalThis.MinionPanel = { browserName: browserName, notice: notice, oneLine: oneLine, filterProjects: filterProjects, accountsFor: accountsFor };
 
 if (typeof document !== "undefined" && document.getElementById) (function () {
   var $ = function (id) { return document.getElementById(id); };
@@ -81,12 +90,62 @@ if (typeof document !== "undefined" && document.getElementById) (function () {
     $("empty").hidden = sessions.length > 0;
   }
 
+  /* ---- Start (E80 S2): the CLI, project and login the plugin offered; Start asks the plugin to run it and the new session is then watched like any other. ---- */
+  var offer = null; /* the last clis answer: {clis, projects, accounts} */
+  function fill(sel, rows, text, value) {
+    sel.textContent = "";
+    rows.forEach(function (r) { var o = document.createElement("option"); o.value = value(r); o.textContent = text(r); sel.appendChild(o); });
+  }
+  function drawProjects() {
+    var keep = $("s-project").value;
+    var shown = filterProjects(offer.projects, $("s-find").value);
+    fill($("s-project"), shown, function (p) { return p.name || p.path; }, function (p) { return p.path; });
+    if (shown.some(function (p) { return p.path === keep; })) $("s-project").value = keep;
+    $("s-find-l").hidden = offer.projects.length <= FILTER_OVER;
+    $("s-go").disabled = shown.length === 0;
+  }
+  function drawAccounts() {
+    var rows = accountsFor(offer.accounts, $("s-cli").value);
+    var keep = $("s-account").value;
+    fill($("s-account"), [{ id: "", name: "Default login" }].concat(rows), function (a) { return a.name; }, function (a) { return a.id; });
+    if (rows.some(function (a) { return a.id === keep; })) $("s-account").value = keep;
+    $("s-account-l").hidden = rows.length === 0;
+  }
+  function loadOffer() {
+    return request("clis").then(function (r) {
+      if (!(r.ok && r.result && r.result.clis)) { $("start").hidden = true; return; }
+      var first = !offer;
+      offer = r.result;
+      var cli = $("s-cli").value;
+      fill($("s-cli"), offer.clis, function (c) { return c.cli; }, function (c) { return c.cli; });
+      if (!first && offer.clis.some(function (c) { return c.cli === cli; })) $("s-cli").value = cli;
+      drawProjects();
+      drawAccounts();
+      $("start").hidden = false;
+    });
+  }
+  $("s-cli").addEventListener("change", function () { if (offer) drawAccounts(); });
+  $("s-find").addEventListener("input", function () { if (offer) drawProjects(); });
+  $("start").addEventListener("submit", function (e) {
+    e.preventDefault();
+    if (!offer || !$("s-project").value || $("s-go").disabled) return;
+    var args = { cli: $("s-cli").value, project: $("s-project").value };
+    if ($("s-account").value) args.account = $("s-account").value;
+    $("s-go").disabled = true;
+    say("Starting " + args.cli + "…");
+    request("start", args).then(function (r) {
+      $("s-go").disabled = false;
+      if (r.ok && r.result && r.result.session) { say(""); watch(r.result.session); return; }
+      say(notice(r, browser) || "Minion could not start it.");
+    });
+  });
+
   function refresh() {
     if (current) return Promise.resolve();
     return request("sessions").then(function (r) {
       var n = notice(r, browser);
       say(n);
-      if (r.ok && r.result && r.result.tmux !== false) { renderRows(r.result.sessions || []); show("list"); }
+      if (r.ok && r.result && r.result.tmux !== false) { renderRows(r.result.sessions || []); show("list"); if (!offer) loadOffer(); }
       else { $("list").hidden = true; }
     });
   }

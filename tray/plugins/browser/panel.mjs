@@ -8,7 +8,8 @@
 //   tray/hub/server.mjs - routes the panel's requests here (op browser_panel) and pushes each frame down the profile's link.
 //   extension/lib/panel.js - the page that asks for these.
 import crypto from "node:crypto";
-import { agentCli, agentsFromPanes, attachSendKeys, parseTmuxPanes, TMUX_PANE_FORMAT } from "../tmux.mjs";
+import fs from "node:fs";
+import { agentCli, agentsFromPanes, attachSendKeys, buildInteractive, CLIS, parseTmuxPanes, sessionName, TMUX_PANE_FORMAT } from "../tmux.mjs";
 
 export const VISIBLE_MS = 250;
 export const HIDDEN_MS = 1000;
@@ -22,7 +23,11 @@ const KEYS = { Enter: "Enter", Escape: "Escape", "Ctrl-C": "C-c", Tab: "Tab", Up
 const oneLine = (t) => t.replace(/\r\n|\r|\n/g, " ").replace(/[\x00-\x08\x0a-\x1f\x7f]/g, "");
 const refuse = (m) => Object.assign(new Error(m), { refusal: true });
 
-export function createPanel({ exec, realpath = (p) => p } = {}) {
+const isDir = (p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } };
+const SHOWN_CLIS = () => Object.entries(CLIS).filter(([, c]) => c.supported).map(([cli]) => cli);
+
+// `projects()` and `accounts()` are the plugin's minion.projects.list / minion.accounts.list; `dataDir` and `minionBin` place the MCP file the way the scheduler does.
+export function createPanel({ exec, realpath = (p) => p, projects = async () => [], accounts = async () => [], dataDir, minionBin, folderExists = isDir, nameOf = sessionName } = {}) {
   const watches = new Map(); // profile -> {sessionId, paneId, visible, hash}
 
   // One tmux process, its stdout, its exit code. A program that cannot start (no tmux) is code -1 and `missing`.
@@ -62,6 +67,52 @@ export function createPanel({ exec, realpath = (p) => p } = {}) {
     async sessions() {
       const { tmux: has, rows } = await listing();
       return { tmux: has, sessions: rows.map(({ paneId, ...row }) => row) };
+    },
+
+    // S2 (Flow 1 step 2): what Start offers. Names, folders and account labels only; an account's launch environment never leaves this plugin.
+    async clis() {
+      const ps = await projects().catch(() => []);
+      const as = await accounts().catch(() => []);
+      return {
+        tmux: true,
+        clis: SHOWN_CLIS().map((cli) => ({ cli })),
+        projects: ps.map((p) => ({ id: String(p.id), name: String(p.name ?? ""), path: String(p.path) })),
+        accounts: as.map((a) => ({ id: String(a.id), name: String(a.name ?? ""), provider: String(a.provider) })),
+      };
+    },
+
+    // S2 (Flow 1 steps 3-4, 7): the CLI is checked against CLIS and the project against the registered list here, because `exec: ["tmux"]` alone would
+    // let tmux run anything. Only after both pass does tmux run, and then it is the one `new-session` below, as argv (no shell).
+    async start({ cli, project, account } = {}) {
+      if (typeof cli !== "string" || !Object.hasOwn(CLIS, cli)) throw refuse("that is not an agent Minion can start");
+      if (!CLIS[cli].supported) throw refuse(`${cli} cannot be started from the panel yet`);
+      if (typeof project !== "string" || !project) throw refuse("pick a project");
+      const proj = (await projects().catch(() => [])).find((p) => p.path === project);
+      if (!proj) throw refuse("that folder is not one of your projects");
+      let acct = null;
+      if (account !== undefined && account !== null && account !== "") {
+        acct = (await accounts().catch(() => [])).find((a) => String(a.id) === String(account));
+        if (!acct || acct.provider !== CLIS[cli].provider) throw refuse(`that login is not a ${cli} login`);
+      }
+      let built;
+      try { built = buildInteractive({ cli, project: proj, account: acct, dataDir, minionBin }); } catch (e) { throw refuse(e.message); }
+      if (!folderExists(built.cwd)) throw refuse("the project folder is not there any more");
+      for (let attempt = 0; attempt < 4; attempt++) {
+        const name = nameOf(cli);
+        const env = Object.entries(built.env).flatMap(([k, v]) => ["-e", `${k}=${v}`]);
+        const r = await tmux(["new-session", "-d", "-P", "-F", "#{session_id}", "-s", name, "-c", built.cwd, ...env, "--", built.cmd, ...built.args]);
+        if (r.missing) throw refuse("Minion needs tmux for side-panel sessions (`brew install tmux`).");
+        if (r.code !== 0) continue; // a name already taken (or a hiccup): another name
+        const id = r.out.trim();
+        if (!SESSION_ID.test(id)) throw refuse("tmux did not say which session it made");
+        // The agent is listed once its pane runs it; a CLI that quit at once leaves nothing to show.
+        for (let i = 0; i < 20; i++) {
+          if ((await listing()).rows.some((x) => x.id === id)) return { session: { id, name, project: built.cwd, cli } };
+          await new Promise((res) => setTimeout(res, 100));
+        }
+        throw refuse(`${cli} did not stay running; check that it is installed`);
+      }
+      throw refuse("tmux could not start the session");
     },
 
     // `text` is one line and Enter (exactly attachSendKeys); `key` is one raw key from the list above.

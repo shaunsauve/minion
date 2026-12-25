@@ -19,10 +19,12 @@ const OP_NAME = /^[a-z][a-z0-9_]{0,31}$/;
 const BUILT_IN = new Set(["ping", "write", "link", "panel", ...READS]);
 // E80: the op the side panel's requests are answered by. Declared by the Browser plugin, called only by this hub for a linked browser, never by an agent.
 const PANEL_OP = "browser_panel";
-// S1 knows three requests; each is checked here, before the plugin hears it, so the plugin's tmux argv never comes from an unchecked frame.
+// S1 and S2 know these requests; each is checked here, before the plugin hears it, so the plugin's tmux argv never comes from an unchecked frame.
 const PANEL_REQS = {
   sessions: () => true,
   resend: () => true,
+  clis: () => true,
+  start: (a) => typeof a.cli === "string" && a.cli.length <= 20 && typeof a.project === "string" && a.project.length >= 1 && a.project.length <= 1024 && (a.account === undefined || a.account === null || (typeof a.account === "string" && a.account.length <= 100)),
   keys: (a) => typeof a.sessionId === "string" && a.sessionId.length <= 20 && ((typeof a.text === "string" && a.text.length >= 1 && a.text.length <= 4000 && a.key === undefined) || (typeof a.key === "string" && a.key.length <= 12 && a.text === undefined)),
   view: (a) => (a.sessionId === null || (typeof a.sessionId === "string" && a.sessionId.length <= 20)) && (a.visible === undefined || typeof a.visible === "boolean"),
 };
