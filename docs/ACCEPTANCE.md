@@ -6174,8 +6174,8 @@ Method:    node + ptmux + sbx Chromium; visual part via panel-tab CDP capture
 Check:     node: `panel sessions` over a fixture `list-panes` text returns exactly `agentsFromPanes(parseTmuxPanes(text))` with name, project, CLI, grant/window. `view {visible:true}` then two identical captures: one `pane` frame, not two. ptmux + sbx: a stub-agent session in the private server appears in the panel list; picking it, the panel tab's DOM terminal text contains the stub's printed line; **Just watch** makes no grant and types nothing (pane history unchanged).
 Evidence:  the session row read from the panel DOM over CDP, matched to `tmux -L … list-sessions`; the frame count in the fake link log; panel-tab capture shows the stub's line.
 Red-proof: Fail-today by absence. Mutant: send a frame every tick regardless of hash -> red; list from `list-sessions` without the agent filter -> red.
-Ran-on:    not run
-Verdict:   PENDING
+Ran-on:    node + ptmux — as declared; sbx list/show leg UNAVAILABLE
+Verdict:   PASS (node + ptmux); sbx list/show UNAVAILABLE — 2026-12-24 · Head `5da57ce` (pin `c3c303f`), graded from a `git archive 5da57ce` copy (the checkout had another session's uncommitted edits): suite 169/169 (browser+hub+scheduler). Pins: `sessions` === `agentsFromPanes(parseTmuxPanes)` with `cli`, `grant: null`; two identical captures -> one frame; hub pushes only non-null frames. QA ptmux (`tmux -L qa-<rand>`, killed by name): stub `claude` session + a plain `sh` session -> `sessions` lists only `$0 stub` (cli claude, project = its cwd), matched to `list-sessions` `$0 stub; $1 plainsh`; 10 s watch at 250 ms -> 1 frame + 38 nulls, frame holds `stub-ready`; watching typed nothing. Mutants (archive copy): drop the hash check -> 1 red; drop the agent filter -> 4 red. sbx: the temp profile's `NativeMessagingHosts/` IS read (host launched), but the listed-session/terminal leg needs a hub with the Browser plugin on the private socket, not stood up in the 30 min box. Red: head pins on `git archive 293fa04` -> panel.test module missing, hub/panel 0/3, panel-ext 0/4.
 
 ### A349 — Watching and typing never disturb the session (AP1, AP2)
 Covers:    E80 · S1 · AP1 · AP2 · Promise 2
@@ -6183,8 +6183,8 @@ Method:    node + ptmux
 Check:     node: `keys {sessionId, text}` and `{sessionId, key}` produce exactly `attachSendKeys` argv; the fake exec log over the whole S1–S5 node run holds only `tmux` (and `ps`, read-only) and never `attach-session`, `kill-session`, `kill-server`, `resize-window`, `resize-pane`, `detach-client`. Extension source: `rg -n "runtime.connectNative|spawn|exec" extension/lib` shows only the existing native port. ptmux: record `#{pane_pid}`, `#{window_width}x#{window_height}`, client count before; watch 10 s, type a line, close the panel port; the typed line is in `capture-pane`; pid, size and client count are identical after.
 Evidence:  the before/after tuple from `tmux -L … display -p`; the fake exec argv log.
 Red-proof: Mutant: implement the view with `attach-session` in a pty -> client count changes, red; send keys via `paste-buffer` without the pane target -> argv mismatch, red.
-Ran-on:    not run
-Verdict:   PENDING
+Ran-on:    node + ptmux — as declared
+Verdict:   PASS — 2026-12-24 · Head `5da57ce` (pin `c3c303f`), graded from a `git archive 5da57ce` copy (the checkout had another session's uncommitted edits): pins: `keys` text === `attachSendKeys` argv, key -> one `send-keys -t <pane> <name>`; unlisted session/key refused; exec verbs never attach/kill/resize/detach/paste-buffer; extension source has only `connectNative`. QA ptmux with one real attached client (`script` + `tmux -L qa-<rand> attach`): before/during(3 samples over 10 s)/after `24598 80x23 clients=1` identical; typed `hello qa` + Enter key -> `got:hello qa` in `capture-pane` and in the next frame; view null leaves the session; exec log verbs only `list-panes`, `capture-pane`, `send-keys` (all tmux). Mutants: `attach-session` in keys -> 2 red; `set-buffer`/`paste-buffer` -> 2 red. Red: shared — see A348.
 
 ### A350 — Not-connected states say what to do and offer nothing else
 Covers:    E80 · S1 · Failure cases (host not installed, Minion not running, tmux not installed)
@@ -6192,8 +6192,8 @@ Method:    sbx Chromium (no host manifest / fixture host answering not-running) 
 Check:     No host manifest: panel text "Minion isn't connected to this browser. In Minion, open Browsers and install for <browser>, or run `minion install --browser <name>`." and no Start/Hand off controls. Host answers not running: "Open Minion to use the side panel."; a `browser_act` from `minion mcp` answers "Minion is not running; the browser tools need it." tmux missing: empty list and "Minion needs tmux for side-panel sessions (`brew install tmux`)."
 Evidence:  panel DOM text over CDP, exact strings; the MCP reply text.
 Red-proof: Mutant: show Start with no host -> red; generic error string -> red.
-Ran-on:    not run
-Verdict:   PENDING
+Ran-on:    node + sbx Chromium — as declared; MCP `browser_act` leg not built (S3)
+Verdict:   PASS (S1 legs); `browser_act` leg PENDING (S3) — 2026-12-24 · Head `5da57ce` (pin `c3c303f`), graded from a `git archive 5da57ce` copy (the checkout had another session's uncommitted edits): sbx Chrome for Testing 146 headless, temp `--user-data-dir`, head-archive `apps/chromium`, panel tab over CDP on 127.0.0.1: no host manifest -> `#notice` exactly "Minion isn't connected to this browser. In Minion, open Browsers and install for chrome, or run `minion install --browser chrome`.", list hidden, no visible buttons (capture sha256:9c7f90f5969d); manifest -> real `minion host` with empty `IAHP_USAGE_ROOT` -> exactly "Open Minion to use the side panel.", no buttons (sha256:83981c42804d). tmux missing: pin (fake ENOENT) plus QA through the real shim (`nodeFork` + `spawnProgram`, PATH without tmux) -> `{tmux:false, sessions:[]}` in 5 ms (Electron `utilityProcess` not run). Mutants: generic not-running string -> 1 red; `native:false` ignored -> 1 red; missing tmux as empty list -> 1 red. `browser_act` does not exist at head (S3), so its sentence is not graded here. Red: shared — see A348.
 
 **S2 — new session**
 
