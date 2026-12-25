@@ -48,7 +48,7 @@ function checkPermissions(perms) {
     if (k === "serve" && v !== "lan") return 'serve is "lan"';
     if (k === "services" && !(Array.isArray(v) && v.length <= 8 && v.every((x, i) => typeof x === "string" && SERVICE_NAME.test(x) && v.indexOf(x) === i))) return "services lists at most 8 distinct service names, like activity.now";
     if (k === "notify" && v !== true) return "notify is true";
-    if (k === "tabs" && v !== "open") return 'tabs is "open"';
+    if (k === "tabs" && v !== "open" && v !== "drive") return 'tabs is "open" or "drive"';
     if (k === "files" && !(isObj(v) && Array.isArray(v.read) && v.read.every((x) => typeof x === "string"))) return "files is {read: [paths]}";
   }
   return null;
@@ -209,7 +209,8 @@ export function describePermissions(perms = {}) {
   for (const n of perms.services ?? []) out.push(SERVICE_WORDS[n] ?? `Ask another plugin: ${n}`);
   if (perms.serve === "lan") out.push("Serve to phones you pair, on your network");
   if (perms.notify === true) out.push("Show notifications");
-  if (perms.tabs === "open") out.push("Open web pages in your browsers when an agent asks");
+  if (perms.tabs === "open" || perms.tabs === "drive") out.push("Open web pages in your browsers when an agent asks");
+  if (perms.tabs === "drive") out.push("Let agents you hand a browser window to read and act in that window's tabs");
   if (perms.files?.read?.length) out.push(`Read these folders: ${perms.files.read.join(", ")}`);
   return out;
 }

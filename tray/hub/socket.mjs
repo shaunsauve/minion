@@ -61,14 +61,14 @@ export function askHub(sock, { op, args = {}, src, env }, { timeoutMs = 3000 } =
 
 // handler(req, conn) -> reply object, or null for "no reply" (a linked browser's answer to an open). Never throws out of a connection:
 // a line that fails gets an error reply. onClose(conn) hears every connection end, so a standing link can be forgotten.
-function serveConn(conn, handler, onClose) {
+function serveConn(conn, handler, onClose, lineLimit) {
   let buf = "";
   conn.setEncoding("utf8");
   conn.on("error", () => {});
   conn.on("close", () => { try { onClose?.(conn); } catch (e) { console.error(e); } });
   conn.on("data", (chunk) => {
     buf += chunk;
-    if (buf.length > MAX_LINE && !buf.includes("\n")) { conn.destroy(); return; }
+    if (buf.length > (lineLimit?.(conn) ?? MAX_LINE) && !buf.includes("\n")) { conn.destroy(); return; }
     let i;
     while ((i = buf.indexOf("\n")) >= 0) {
       const line = buf.slice(0, i);
@@ -83,7 +83,7 @@ function serveConn(conn, handler, onClose) {
   });
 }
 
-export async function claimHub(sock, handler, { onClose } = {}) {
+export async function claimHub(sock, handler, { onClose, lineLimit } = {}) {
   checkPath(sock);
   const pipe = pipeAddress(sock);
   // A pipe has no directory. mkdir on \\.\pipe would try to create a device path.
@@ -98,7 +98,7 @@ export async function claimHub(sock, handler, { onClose } = {}) {
         try { restrictHubPipe(sock); }
         catch (e) { console.error("minion hub: " + (e?.message ?? e)); }
       }
-      serveConn(conn, handler, onClose);
+      serveConn(conn, handler, onClose, lineLimit);
     });
     server.once("error", reject);
     server.listen(sock, () => {

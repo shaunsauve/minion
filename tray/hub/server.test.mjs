@@ -286,7 +286,7 @@ test("claimHub lineLimit(conn): a link conn takes a 1.2 MB line, every other con
   const claim = await claimHub(sock, (req, conn) => { seen.push(req.n); if (req.link) linked.add(conn); return { ok: true }; }, { lineLimit: (c) => (linked.has(c) ? 1_572_864 : undefined) });
   const send = (lines) => new Promise((resolve) => {
     const c = net.connect(sock, () => { for (const l of lines) c.write(l + "\n"); });
-    let closed = false;
+    let closed = false; c.on("error", () => {});
     c.on("close", () => { closed = true; resolve("closed"); });
     setTimeout(() => { c.destroy(); resolve(closed ? "closed" : "open"); }, 600);
   });

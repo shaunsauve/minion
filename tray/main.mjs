@@ -1339,6 +1339,8 @@ const plugins = createPluginHost({
     registerOp: (name, id) => { try { hubOps.register(name, id); } catch (e) { console.error("minion: plugin op refused:", e.message); } },
     unregisterOp: (name, id) => hubOps.unregister(name, id),
     linkOpen: (profile, url) => hubLinks.open(profile, url),
+    linkAsk: (profile, msg) => hubLinks.ask(profile, msg),
+    linkPush: (profile, msg) => hubLinks.push(profile, msg),
     notify: (id, n) => showNote({ title: n.title, body: n.body }, () => showApp()),
     projects: () => { projectList(); return [...projectIndex.values()].map((p) => ({ id: p.id, name: p.name, path: p.path })); },
     projectsAdd: (a) => listedProjectAdd(a),
@@ -1687,7 +1689,7 @@ async function startHub() {
       },
       userData: app.getPath("userData"),
     });
-    hubClaim = await claimHub(hubAddress(usageRoot()), hub.handle, { onClose: hub.closed });
+    hubClaim = await claimHub(hubAddress(usageRoot()), hub.handle, { onClose: hub.closed, lineLimit: hub.lineLimit });
     if (hubClaim.role === "second") console.log("minion: another copy answers the hub socket; running without the hub.");
     else console.log("minion: hub listening.");
   } catch (e) {
