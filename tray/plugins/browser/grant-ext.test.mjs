@@ -180,8 +180,9 @@ test("A362/A363: every end clears first, detaches, answers the call in flight, a
   const pending = s.ask("wait", { tabId: 11, for: "text", value: "never", timeoutMs: 5000 });
   await new Promise((x) => setTimeout(x, 20));
   s.calls.length = 0;
-  s.G.panelClosed(s.port);
+  const closed = s.G.panelClosed(s.port);
   const r = await pending;
+  await closed;
   assert.equal(r.error, "The browser was taken back.");
   const kinds = s.calls.map((c) => c[0]);
   assert.deepEqual(kinds.filter((k) => ["detach", "native", "stopUp"].includes(k)), ["detach", "native", "stopUp"], "detach, then the in-flight answer, then Minion");

@@ -25,6 +25,13 @@ main{flex:1;min-height:0;display:flex;flex-direction:column}
 #start select:focus-visible,#start input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 #watch{flex:1;min-height:0;display:flex;flex-direction:column}
 #term{flex:1;min-height:0;margin:0;padding:8px 12px;overflow:auto;background:var(--pane);font:12px/15px ui-monospace,Menlo,monospace;white-space:pre;tab-size:8}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--accent);margin-right:6px}
+#live{display:flex;align-items:center;gap:6px;padding:6px 12px;border-bottom:1px solid var(--line)}
+#live span#livetext{flex:1}
+#logwrap{border-top:1px solid var(--line);max-height:30%;overflow:auto;padding:4px 12px}
+#log{margin:0;padding:0;list-style:none;font:11px/15px ui-monospace,Menlo,monospace;color:var(--dim)}
+#log li{padding:1px 0;overflow-wrap:anywhere}
+#log li.refused{color:var(--fg)}
 .bar{display:flex;flex-wrap:wrap;gap:6px;padding:8px 12px}
 #compose{display:flex;gap:6px;padding:0 12px 12px}
 #line{flex:1;min-width:0;padding:6px 8px;font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px}
@@ -35,6 +42,7 @@ button:focus-visible,#line:focus-visible{outline:2px solid var(--accent);outline
 </style>
 <header><h1 id="title">Agent sessions</h1><span id="state"></span></header>
 <p id="notice" role="status" aria-live="polite"></p>
+<div id="live" hidden><span class="dot" aria-hidden="true"></span><span id="livetext"></span><button type="button" id="stop">Stop</button></div>
 <main>
   <section id="list" hidden>
     <form id="start" hidden>
@@ -49,10 +57,11 @@ button:focus-visible,#line:focus-visible{outline:2px solid var(--accent);outline
     <p id="empty" hidden>No agent sessions are running in tmux.</p>
   </section>
   <section id="watch" hidden>
-    <div class="bar"><button type="button" id="back">Sessions</button></div>
+    <div class="bar"><button type="button" id="back">Sessions</button><button type="button" id="handoff" hidden>Hand off browser</button><button type="button" id="movehere" hidden>Move here</button></div>
     <pre id="term" tabindex="0" aria-label="Terminal"></pre>
     <div class="bar" id="keys"></div>
     <form id="compose"><input id="line" autocomplete="off" aria-label="Message to the session"><button type="submit">Send</button></form>
   </section>
 </main>
+<section id="logwrap" hidden aria-label="Live log"><ol id="log"></ol></section>
 <script src="panel.js"></script>

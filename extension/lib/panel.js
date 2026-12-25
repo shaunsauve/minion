@@ -34,7 +34,19 @@ function filterProjects(projects, text) {
 }
 /* The logins offered for one CLI: those of its provider, by label. */
 function accountsFor(accounts, cli) { return accounts.filter(function (a) { return a.provider === cli; }); }
-globalThis.MinionPanel = { browserName: browserName, notice: notice, oneLine: oneLine, filterProjects: filterProjects, accountsFor: accountsFor };
+/* One live-log line (AP9, E80 S3b): time, tool, tab title, origin and path, target, and ok or the refusal. Pure, so a test runs it. */
+function logText(line) {
+  var d = new Date(line.t), two = function (n) { return (n < 10 ? "0" : "") + n; };
+  var time = two(d.getHours()) + ":" + two(d.getMinutes()) + ":" + two(d.getSeconds());
+  var bits = [time, String(line.tool || "")];
+  if (line.title) bits.push(line.title);
+  if (line.url) bits.push(line.url);
+  if (line.target) bits.push(line.target);
+  bits.push(line.ok ? "ok" : "refused: " + (line.note || ""));
+  return bits.join(" · ");
+}
+var END_WORDS = { stop: "the operator pressed Stop", panel: "the side panel was closed", window: "the window was closed", link: "the browser disconnected from Minion", cancel: "the operator cancelled debugging", moved: "the browser was handed to another session", session: "the session ended" };
+globalThis.MinionPanel = { browserName: browserName, notice: notice, oneLine: oneLine, filterProjects: filterProjects, accountsFor: accountsFor, logText: logText, END_WORDS: END_WORDS };
 
 if (typeof document !== "undefined" && document.getElementById) (function () {
   var $ = function (id) { return document.getElementById(id); };
@@ -44,6 +56,9 @@ if (typeof document !== "undefined" && document.getElementById) (function () {
   var nextId = 1;
   var current = null; /* {id, name} of the session being shown */
   var pollTimer = null;
+  var wid = 0;
+  var priv = false;    /* this window is a private one: no Hand off, no Start */
+  var granted = null;  /* {id, session}: the grant this panel made */
   var KEYS = [["Enter", "Enter"], ["Esc", "Escape"], ["Ctrl-C", "Ctrl-C"], ["Tab", "Tab"], ["↑", "Up"], ["↓", "Down"], ["←", "Left"], ["→", "Right"]];
 
   function windowId() {
@@ -121,7 +136,7 @@ if (typeof document !== "undefined" && document.getElementById) (function () {
       if (!first && offer.clis.some(function (c) { return c.cli === cli; })) $("s-cli").value = cli;
       drawProjects();
       drawAccounts();
-      $("start").hidden = false;
+      $("start").hidden = priv;
     });
   }
   $("s-cli").addEventListener("change", function () { if (offer) drawAccounts(); });
@@ -156,14 +171,53 @@ if (typeof document !== "undefined" && document.getElementById) (function () {
     $("term").textContent = "";
     say("");
     show("watch");
+    $("movehere").hidden = true;
+    drawGrant();
     request("view", { sessionId: s.id, visible: document.visibilityState === "visible" }).then(function (r) { if (r.ok === false) { say(notice(r, browser)); } });
   }
+  /* ---- Hand off (E80 S3b): the grant is made from this button and no other; its green dot, Stop and live log stay up while it lives ---- */
+  function addLog(line) {
+    var ol = $("log"), li = document.createElement("li");
+    li.textContent = logText(line);
+    if (!line.ok) li.className = "refused";
+    ol.appendChild(li);
+    while (ol.children.length > 200) ol.removeChild(ol.firstChild);
+    ol.parentNode.scrollTop = ol.parentNode.scrollHeight;
+  }
+  function drawGrant() {
+    $("live").hidden = !granted;
+    $("livetext").textContent = granted ? "Browser handed to " + granted.session : "";
+    $("logwrap").hidden = !granted;
+    if (!granted) $("log").textContent = "";
+    var can = !!current && !granted && !priv;
+    $("handoff").hidden = !can;
+    if (!can) $("movehere").hidden = true;
+    $("start").hidden = priv || !offer;
+  }
+  function handoff(move) {
+    if (!current || granted || priv) return;
+    var s = current;
+    request("attach", move ? { sessionId: s.id, move: true } : { sessionId: s.id }).then(function (r) {
+      if (r.ok && r.result && r.result.grant) { granted = { id: r.result.grant.id, session: s.name }; $("movehere").hidden = true; say(""); drawGrant(); return; }
+      say(notice(r, browser) || "Minion could not hand over the browser.");
+      $("movehere").hidden = !/already handed to window/.test(String(r.error));
+    });
+  }
+  $("handoff").addEventListener("click", function () { handoff(false); });
+  $("movehere").addEventListener("click", function () { handoff(true); });
+  $("stop").addEventListener("click", function () {
+    var g = granted;
+    if (!g) return;
+    request("stop", { grantId: g.id }).then(function () { if (granted === g) { granted = null; drawGrant(); say("The browser was taken back (the operator pressed Stop)."); } });
+  });
+
   function back() {
     var had = current;
     current = null;
     $("title").textContent = "Agent sessions";
     $("state").textContent = "";
     if (had) request("view", { sessionId: null });
+    drawGrant();
     refresh();
   }
 
@@ -213,6 +267,10 @@ if (typeof document !== "undefined" && document.getElementById) (function () {
     if (msg.op === "panel") {
       var done = pending.get(msg.id);
       if (done) { pending.delete(msg.id); done(msg); }
+    } else if (msg.op === "log") {
+      if (granted && msg.grantId === granted.id && msg.line) addLog(msg.line);
+    } else if (msg.op === "grant" && msg.ended) {
+      if (granted && msg.grantId === granted.id) { granted = null; drawGrant(); say("The browser was taken back (" + (END_WORDS[msg.reason] || String(msg.reason)) + ")."); }
     } else if (msg.op === "pane" && current && msg.sessionId === current.id) {
       if (msg.ended) { current.ended = true; $("state").textContent = "Session ended"; return; }
       $("state").textContent = "";
@@ -220,7 +278,10 @@ if (typeof document !== "undefined" && document.getElementById) (function () {
     }
   }
 
-  windowId().then(function (wid) {
+  windowId().then(function (w) {
+    wid = Number(w) || 0;
+    return Promise.resolve(api.windows && api.windows.get ? api.windows.get(wid) : null).then(function (win) { priv = !!(win && win.incognito); }, function () {});
+  }).then(function () {
     try {
       port = api.runtime.connect({ name: "panel:" + wid });
       port.onMessage.addListener(onMessage);

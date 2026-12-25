@@ -7,7 +7,8 @@
      lib/signin.js — per-site signed-in parsers
      lib/sites.json — AI hosts for usage/signed-in
      lib/popup.html — toolbar card
-     lib/panel.js — the side panel (E80 S1): its port "panel:<windowId>" is relayed to the native port below */
+     lib/panel.js — the side panel (E80 S1): its port "panel:<windowId>" is relayed to the native port below
+     lib/panel.grant.js — E80 S3b: the grants a panel's Hand off makes, the browser tools, the debugger (the only place it is attached) */
 "use strict";
 
 var api = globalThis.browser || globalThis.chrome;
@@ -15,7 +16,7 @@ var ALARM = "minion";
 var TAB_MS = 5000;
 var JAR_MS = 20000;
 
-if (typeof importScripts === "function") importScripts("signin.js", "snapshot.js");
+if (typeof importScripts === "function") importScripts("signin.js", "snapshot.js", "panel.grant.js");
 
 var sitesP = fetch(api.runtime.getURL("sites.json")).then(function (r) { return r.json(); });
 
@@ -53,25 +54,67 @@ var reopenTimer = null;
 
 /* ---- E80 S1: the side panel. The panel page connects with port "panel:<windowId>"; its requests ride the one native port as {op:"panel"} and the
    answers and pane frames come back the same way. Nothing else is opened or run here (AP1). One panel watches at a time per profile (the hub keeps one). ---- */
-var panelWaiting = new Map(); /* native id -> {port, id} */
+var panelWaiting = new Map(); /* native id -> {port, id, after?} */
 var viewer = null;            /* the panel port that last asked to view a session */
 
 function panelAnswer(entry, o) { try { entry.port.postMessage(Object.assign({ op: "panel", id: entry.id }, o)); } catch (e) { /* panel gone */ } }
 
+/* E80 S3b: the grants (lib/panel.grant.js). Everything they say to Minion goes up the same native port. */
+function toNative(obj) {
+  try {
+    if (!port) port = openPort();
+    port.postMessage(obj);
+    return true;
+  } catch (e) { return false; }
+}
+var grants = typeof MinionGrants !== "undefined" ? MinionGrants.create({
+  api: api,
+  send: toNative,
+  /* The end is already done here; this is only Minion being told (AP5). The answer is not needed. */
+  stopUp: function (grantId, reason) { toNative({ op: "panel", id: nextId++, req: "stop", args: { grantId: grantId, reason: reason } }); }
+}) : null;
+
 function panelUp(p, msg) {
   if (!msg || msg.op !== "panel" || typeof msg.req !== "string") return;
   var entry = { port: p, id: msg.id };
-  var nid = nextId++;
-  panelWaiting.set(nid, entry);
   var args = msg.args && typeof msg.args === "object" ? msg.args : {};
-  if (msg.req === "view") viewer = args.sessionId ? p : (viewer === p ? null : viewer);
-  try {
-    if (!port) port = openPort();
-    port.postMessage({ op: "panel", id: nid, req: msg.req, args: args });
-  } catch (e) {
-    panelWaiting.delete(nid);
-    panelAnswer(entry, { ok: false, native: false, error: String((e && e.message) || e) });
+  var wid = Number(p.name.slice(6));
+  function forward() {
+    var nid = nextId++;
+    panelWaiting.set(nid, entry);
+    if (msg.req === "view") viewer = args.sessionId ? p : (viewer === p ? null : viewer);
+    if (!toNative({ op: "panel", id: nid, req: msg.req, args: args })) {
+      panelWaiting.delete(nid);
+      panelAnswer(entry, { ok: false, native: false, error: "Minion is not installed for this browser." });
+    }
   }
+  if (msg.req === "stop" && grants && typeof args.grantId === "string" && grants.has(args.grantId)) {
+    /* the operator's Stop: clear here first, then Minion is told (stopUp) and the panel is answered */
+    grants.stop(args.grantId, args.reason === "cancel" || args.reason === "window" ? args.reason : "stop").then(function () { panelAnswer(entry, { ok: true, result: { ended: true } }); });
+    return;
+  }
+  if (msg.req === "attach" && !grants) {
+    panelAnswer(entry, { ok: false, error: "This browser cannot hand over its window yet." });
+    return;
+  }
+  if (msg.req === "attach") {
+    /* Hand off is a gesture in this window's own panel: the window is the port's, whatever the page said (AP3). */
+    args = { sessionId: args.sessionId, windowId: wid };
+    if (msg.args && msg.args.move === true) args.move = true;
+    entry.after = function (m) {
+      if (m.ok !== true || !m.result || !m.result.grant) return;
+      if (!grants || !grants.granted(p, wid, m.result.grant)) {
+        toNative({ op: "panel", id: nextId++, req: "stop", args: { grantId: String(m.result.grant.id), reason: "stop" } });
+        m.ok = false; m.error = "This browser cannot take the grant."; m.result = undefined;
+      }
+    };
+    Promise.resolve(api.windows.get(wid)).then(function (w) { return !!(w && w.incognito); }, function () { return false; }).then(function (priv) {
+      if (priv) panelAnswer(entry, { ok: false, error: "Handing over the browser is not offered in a private window." });
+      else forward();
+    });
+    return;
+  }
+  forward();
 }
 
 api.runtime.onConnect.addListener(function (p) {
@@ -79,6 +122,7 @@ api.runtime.onConnect.addListener(function (p) {
   p.onMessage.addListener(function (msg) { panelUp(p, msg); });
   p.onDisconnect.addListener(function () {
     panelWaiting.forEach(function (entry, nid) { if (entry.port === p) panelWaiting.delete(nid); });
+    if (grants) grants.panelClosed(p);
     if (viewer === p) {
       viewer = null;
       try { if (port) port.postMessage({ op: "panel", id: nextId++, req: "view", args: { sessionId: null } }); } catch (e) { /* port gone */ }
@@ -113,10 +157,14 @@ function openPort() {
   p.onMessage.addListener(function (msg) {
     reconnects = 0;
     if (msg && msg.op === "open") { handleOpen(p, msg); return; }
+    if (msg && grants && msg.op === "tool") { grants.tool(msg); return; }
+    if (msg && grants && msg.op === "grantEnded") { grants.ended(msg); return; }
+    if (msg && grants && msg.op === "log") { grants.log(msg); return; }
     if (msg && msg.op === "panel") {
       var entry = panelWaiting.get(msg.id);
       if (!entry) return;
       panelWaiting.delete(msg.id);
+      if (entry.after) entry.after(msg);
       panelAnswer(entry, { ok: msg.ok === true, result: msg.result, error: msg.error });
       return;
     }
@@ -129,6 +177,7 @@ function openPort() {
   p.onDisconnect.addListener(function () {
     var err = (api.runtime.lastError && api.runtime.lastError.message) || "Minion is not installed for this browser.";
     if (port === p) port = null;
+    if (grants) grants.nativeDown(); /* the link to Minion is gone: nothing can be told, every grant ends here */
     scheduleReopen();
     waiting.forEach(function (done) { done({ ok: false, error: err }); });
     waiting.clear();
