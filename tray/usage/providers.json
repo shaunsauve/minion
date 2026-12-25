@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "providers": [
+    {
+      "id": "claude",
+      "name": "Claude",
+      "icon": "claude.svg",
+      "glanceTemplate": "standard-bars",
+      "glanceDefault": ["5h", "week"],
+      "windows": [
+        { "key": "5h", "periodMs": 18000000, "class": "short", "label": "5h" },
+        { "key": "week", "periodMs": 604800000, "class": "week", "label": "week" },
+        { "key": "week opus", "periodMs": 604800000, "class": "week", "label": "opus" },
+        { "key": "week sonnet", "periodMs": 604800000, "class": "week", "label": "sonnet" }
+      ]
+    },
+    {
+      "id": "grok",
+      "name": "Grok",
+      "icon": "grok.svg",
+      "glanceTemplate": "grok-split",
+      "glanceDefault": ["included", "bot"],
+      "windows": [
+        { "key": "included", "periodMs": null, "class": "week", "label": "week" },
+        { "key": "bot", "periodMs": null, "class": "week", "label": "Grok Bot" },
+        { "key": "chat auto", "periodMs": 7200000, "class": "short", "label": "auto" },
+        { "key": "chat fast", "periodMs": 7200000, "class": "short", "label": "fast" },
+        { "key": "chat expert", "periodMs": 7200000, "class": "short", "label": "expert" },
+        { "key": "chat heavy", "periodMs": 7200000, "class": "short", "label": "heavy" }
+      ]
+    },
+    {
+      "id": "minimax",
+      "name": "MiniMax",
+      "icon": "minimax.svg",
+      "glanceTemplate": "standard-bars",
+      "glanceDefault": ["5h", "week"],
+      "windows": [
+        { "key": "5h", "periodMs": 18000000, "class": "short", "label": "5h" },
+        { "key": "week", "periodMs": 604800000, "class": "week", "label": "week" }
+      ]
+    },
+    {
+      "id": "chatgpt",
+      "name": "Codex",
+      "icon": "codex.svg",
+      "glanceTemplate": "standard-bars",
+      "glanceDefault": ["5h", "week"],
+      "windows": [
+        { "key": "5h", "periodMs": 18000000, "class": "short", "label": "5h" },
+        { "key": "week", "periodMs": 604800000, "class": "week", "label": "week" }
+      ]
+    },
+    {
+      "id": "gemini",
+      "name": "Gemini",
+      "icon": "gemini.svg",
+      "glanceTemplate": "gemini-models",
+      "glanceDefault": [],
+      "windows": []
+    },
+    {
+      "id": "antigravity",
+      "name": "Antigravity",
+      "icon": "antigravity.svg",
+      "glanceTemplate": "standard-bars",
+      "glanceDefault": ["5h", "week"],
+      "windows": [
+        { "key": "5h", "periodMs": 18000000, "class": "short", "label": "5h" },
+        { "key": "week", "periodMs": 604800000, "class": "week", "label": "week" },
+        { "key": "daily", "periodMs": 86400000, "class": "short", "label": "daily" }
+      ]
+    }
+  ]
+}

@@ -7,14 +7,12 @@
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
+import { PROVIDERS } from "../usage/catalog.mjs";
 
-export const MODELS = [
-  { id: "claude", name: "Claude", icon: "claude" },
-  { id: "chatgpt", name: "ChatGPT", icon: "codex" },
-  { id: "gemini", name: "Gemini", icon: "gemini" },
-  { id: "grok", name: "Grok", icon: "grok" },
-  { id: "minimax", name: "MiniMax", icon: "minimax" },
-];
+// id/name/icon come from the provider catalog; Antigravity has a usage account and no skill roots of its own (spec P7).
+// Skills says ChatGPT where the usage catalog says Codex.
+const SKILL_NAME = { chatgpt: "ChatGPT" };
+export const MODELS = PROVIDERS.filter((p) => p.id !== "antigravity").map((p) => ({ id: p.id, name: SKILL_NAME[p.id] ?? p.name, icon: p.icon.replace(/\.svg$/, "") }));
 export const MODEL_IDS = MODELS.map((m) => m.id);
 export const modelName = (id) => MODELS.find((m) => m.id === id)?.name ?? id;
 
