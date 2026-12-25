@@ -10,13 +10,14 @@
 //   tray/hub/server.mjs - `links.ask` (the 20 s tool call) and `links.push` (grantEnded, log) that `ask` and `push` are.
 //   tray/plugins/tmux.mjs - the pane listing the binding reads.
 import { agentCli } from "../tmux.mjs";
-import { lossNotice } from "./directions.mjs";
+import { lossNotice, FIREFOX_TOOLS } from "./directions.mjs";
 
 export const NO_GRANT = "No browser is handed to this session. Ask the operator to open Minion's side panel and hand this session the browser.";
 export const TAKEN_BACK = "The browser was taken back.";
 const TOO_MANY = "Too many calls; wait a moment.";
 const TOO_BIG_SHOT = "page too large to capture; try full: false";
 export const SCRIPTS_OFF = "Scripts are off for this grant; the operator can allow them when handing over the browser.";
+export const NOT_IN_FIREFOX = "That tool is not available in Firefox.";
 const NOT_WEB = "Only http and https addresses.";
 const POLL_MS = 2000;
 const DRAWN_POLL_MS = 250;   // S5: how often a started session's screen is looked at, until the CLI has drawn something
@@ -118,7 +119,7 @@ function shape(tool, res) {
 // deps: tmux(args) -> {code, out}; ps() -> Map(pid -> ppid) | null; panes() -> parsed panes | null; sessions() -> Map(id -> {name, created}) | null;
 // rowOf(sessionId) -> the listed agent session, or throws a refusal; ask(profile, msg) -> the browser's result; push(profile, msg) -> bool;
 // directionsFor(grant) -> the text typed at grant start (S5; null types nothing).
-export function createGrants({ tmux, ps, panes, sessions, rowOf, ask, push, directionsFor = async () => null, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout, log = () => {} }) {
+export function createGrants({ tmux, ps, panes, sessions, rowOf, ask, push, directionsFor = async () => null, engineOf = async () => "chromium", now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout, log = () => {} }) {
   const table = new Map(); // grant id -> grant
   let next = 1;
   let timer = null;
@@ -201,6 +202,7 @@ export function createGrants({ tmux, ps, panes, sessions, rowOf, ask, push, dire
     const row = await rowOf(sessionId);
     const live = await sessions();
     if (!live?.has(sessionId)) throw refuse("tmux did not answer; try again");
+    const engine = (await engineOf(profile).catch(() => "chromium")) === "firefox" ? "firefox" : "chromium"; // before the claims below: no await may sit between them and table.set
     const bySession = [...table.values()].find((g) => g.sessionId === sessionId);
     const byWindow = [...table.values()].find((g) => g.profile === profile && g.windowId === windowId);
     if (!move && bySession) throw refuse(`That session is already handed to window ${bySession.windowId}. Use Move here to take it.`);
@@ -213,7 +215,7 @@ export function createGrants({ tmux, ps, panes, sessions, rowOf, ask, push, dire
     const racedW = [...table.values()].find((g) => g.profile === profile && g.windowId === windowId);
     if (racedW) throw refuse(`This window already has the browser handed to ${racedW.sessionName}. Stop that first.`);
     let over;
-    const g = { id: `g${next++}`, profile, windowId, sessionId, sessionName: row.name, created: live.get(sessionId).created, startedAt: now(), scripts: allowScripts === true, cliPane: cliPane?.paneId ? { paneId: cliPane.paneId, pid: cliPane.pid } : null, told: false, chain: null, calls: [], shots: [], inflight: new Set(), ended: new Promise((r) => { over = r; }), over };
+    const g = { id: `g${next++}`, profile, windowId, sessionId, sessionName: row.name, created: live.get(sessionId).created, startedAt: now(), engine, scripts: engine !== "firefox" && allowScripts === true, cliPane: cliPane?.paneId ? { paneId: cliPane.paneId, pid: cliPane.pid } : null, told: false, chain: null, calls: [], shots: [], inflight: new Set(), ended: new Promise((r) => { over = r; }), over };
     table.set(g.id, g);
     arm();
     if (later !== true) await direct(g);
@@ -276,6 +278,7 @@ export function createGrants({ tmux, ps, panes, sessions, rowOf, ask, push, dire
     try {
       const spec = Object.hasOwn(TOOLS, name) ? TOOLS[name] : null;
       if (!spec) throw logged(refuse("That tool is not available in this version."));
+      if (g.engine === "firefox" && !FIREFOX_TOOLS.includes(`browser_${name}`)) throw logged(refuse(NOT_IN_FIREFOX)); // E80 S6: Firefox has no debugger; this is the table its extension offers
       const a = args === undefined ? {} : args;
       if (!isObj(a)) throw logged(refuse("The arguments are one JSON object."));
       for (const [k, v] of Object.entries(a)) if (!Object.hasOwn(spec.args, k) || !spec.args[k](v)) throw logged(refuse(`That argument is not allowed: ${k.slice(0, 20)}.`));

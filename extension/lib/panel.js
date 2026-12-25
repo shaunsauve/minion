@@ -16,6 +16,8 @@ function browserName(nav) {
   if (nav && nav.brave) return "brave";
   return "chrome";
 }
+/* E80 S6: Allow scripts is browser_evaluate, which needs chrome.debugger. An engine without it (Firefox) never shows the box; feature detection, not a user-agent test. */
+function scriptsOffered(a) { return !!(a && a.debugger); }
 function notice(reply, browser) {
   if (!reply) return null;
   if (reply.native === false) return "Minion isn't connected to this browser. In Minion, open Browsers and install for " + browser + ", or run `minion install --browser " + browser + "`.";
@@ -54,7 +56,7 @@ function handoffArgs(sessionId, scripts, move) {
 }
 function grantLabel(session, scripts) { return "Browser handed to " + session + (scripts ? " · Scripts allowed" : ""); }
 var END_WORDS = { stop: "the operator pressed Stop", panel: "the side panel was closed", window: "the window was closed", link: "the browser disconnected from Minion", cancel: "the operator cancelled debugging", moved: "the browser was handed to another session", session: "the session ended" };
-globalThis.MinionPanel = { browserName: browserName, notice: notice, oneLine: oneLine, filterProjects: filterProjects, accountsFor: accountsFor, logText: logText, handoffArgs: handoffArgs, grantLabel: grantLabel, END_WORDS: END_WORDS };
+globalThis.MinionPanel = { scriptsOffered: scriptsOffered, browserName: browserName, notice: notice, oneLine: oneLine, filterProjects: filterProjects, accountsFor: accountsFor, logText: logText, handoffArgs: handoffArgs, grantLabel: grantLabel, END_WORDS: END_WORDS };
 
 if (typeof document !== "undefined" && document.getElementById) (function () {
   var $ = function (id) { return document.getElementById(id); };
@@ -209,7 +211,7 @@ if (typeof document !== "undefined" && document.getElementById) (function () {
     $("livetext").textContent = granted ? grantLabel(granted.session, granted.scripts) : "";
     $("scriptsoff").hidden = !(granted && granted.scripts);
     if (!granted) $("scripts").checked = false; /* AP14: every new offer starts unticked */
-    $("scriptsask").hidden = !(!!current && !granted && !priv);
+    $("scriptsask").hidden = !(!!current && !granted && !priv && scriptsOffered(api));
     $("logwrap").hidden = !granted;
     if (!granted) $("log").textContent = "";
     var can = !!current && !granted && !priv;
@@ -310,6 +312,7 @@ if (typeof document !== "undefined" && document.getElementById) (function () {
     }
   }
 
+  $("s-scripts-l").hidden = !scriptsOffered(api);
   windowId().then(function (w) {
     wid = Number(w) || 0;
     return Promise.resolve(api.windows && api.windows.get ? api.windows.get(wid) : null).then(function (win) { priv = !!(win && win.incognito); }, function () {});

@@ -113,9 +113,11 @@ export function createPanel({ exec, realpath = (p) => p, projects = async () => 
       return row;
     },
     // S5: the directions, with the absolute path of `minion` (the CLI door) and the browser's own name and label.
+    // S6: the engine is the link's own browser (the Browsers page's name for `ext:firefox`).
+    engineOf: async (profile) => ((await Promise.resolve(profileInfo(profile)).catch(() => ({})))?.browser === "Firefox" ? "firefox" : "chromium"),
     directionsFor: async (g) => {
       const info = await Promise.resolve(profileInfo(g.profile)).catch(() => ({}));
-      return directionsText({ bin: path.resolve(minionBin ?? defaultMinionBin()), browser: info?.browser ?? "your browser", label: info?.label ?? "this profile", scripts: g.scripts });
+      return directionsText({ bin: path.resolve(minionBin ?? defaultMinionBin()), browser: info?.browser ?? "your browser", label: info?.label ?? "this profile", scripts: g.scripts, engine: g.engine });
     },
     ask, push, now, setTimer, clearTimer, log,
   });

@@ -25,11 +25,15 @@
     "https://gemini.google.com/*"
   ],
   "background": {
-    "scripts": ["signin.js", "snapshot.js", "background.js"]
+    "scripts": ["signin.js", "snapshot.js", "panel.grant.js", "background.js"]
   },
   "options_ui": {
     "page": "options.html",
     "open_in_tab": true
+  },
+  "sidebar_action": {
+    "default_title": "Minion",
+    "default_panel": "panel.html"
   },
   "action": {
     "default_title": "This profile",

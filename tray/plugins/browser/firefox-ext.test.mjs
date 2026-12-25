@@ -42,7 +42,7 @@ class El {
 class Event { constructor(type) { this.type = type; } }
 class MouseEvent extends Event {}
 class KeyboardEvent extends Event {}
-const document = { body: { innerText: "Hello fixture" }, activeElement: null, __all: [], querySelectorAll() { return this.__all.filter((e) => !(e.tagName === "INPUT" && /hidden|file/.test(e.attrs.type || ""))); }, elementFromPoint() { return this.__all[0]; } };
+const document = globalThis.document = { body: { innerText: "Hello fixture" }, activeElement: null, __all: [], querySelectorAll() { return this.__all.filter((e) => !(e.tagName === "INPUT" && /hidden|file/.test(e.attrs.type || ""))); }, elementFromPoint() { return this.__all[0]; } };
 document.activeElement = document.body;
 const window = globalThis;
 `;
@@ -145,7 +145,7 @@ test("A375: text snapshot lists refs; screenshot is captureTab of the front tab;
   assert.equal(viaPoint.ok, true);
   b.page.__all.unshift(fields.file);
   assert.equal((await b.ask("click", { x: 1, y: 1 })).ok, false, "a click that lands on a file input is refused");
-  assert.deepEqual(fields.file.events, []);
+  assert.equal(fields.file.events.length, 0);
 });
 
 // ---- Minion's half ----

@@ -422,7 +422,7 @@ test("A369: the Allow scripts box is unticked whenever Hand off is offered, incl
   let onMsg = null;
   const answer = { sessions: { ok: true, result: { tmux: true, sessions: [{ id: "$1", name: "api", cli: "claude", project: "/p" }] } }, clis: { ok: false }, view: { ok: true }, attach: { ok: true, result: { grant: { id: "g1", scripts: true } } }, stop: { ok: true } };
   const port = { postMessage: (m) => { posted.push(m); setTimeout(() => onMsg({ op: "panel", id: m.id, ...(answer[m.req] ?? { ok: true }) }), 0); }, onMessage: { addListener: (f) => { onMsg = f; } }, onDisconnect: { addListener() {} } };
-  const ctx = vm.createContext({ document, navigator: { userAgent: "Chrome/146" }, location: { search: "?windowId=7" }, setInterval: () => 0, setTimeout, clearTimeout, chrome: { runtime: { connect: () => port }, windows: { get: async () => ({ incognito: false }) } } });
+  const ctx = vm.createContext({ document, navigator: { userAgent: "Chrome/146" }, location: { search: "?windowId=7" }, setInterval: () => 0, setTimeout, clearTimeout, chrome: { debugger: {}, runtime: { connect: () => port }, windows: { get: async () => ({ incognito: false }) } } });
   vm.runInContext(fs.readFileSync(path.join(lib, "panel.js"), "utf8"), ctx);
   const tick = () => new Promise((r) => setTimeout(r, 15));
   const offered = () => !els.get("handoff").hidden && !els.get("scriptsask").hidden;
@@ -570,7 +570,7 @@ test("A369/A351: the Start form has its own Allow scripts box, unticked each tim
     view: { ok: true }, stop: { ok: true },
   };
   const port = { postMessage: (m) => { posted.push(m); setTimeout(() => onMsg({ op: "panel", id: m.id, ...(answer[m.req] ?? { ok: true }) }), 0); }, onMessage: { addListener: (f) => { onMsg = f; } }, onDisconnect: { addListener() {} } };
-  const ctx = vm.createContext({ document, navigator: { userAgent: "Chrome/146" }, location: { search: "?windowId=7" }, setInterval: () => 0, setTimeout, clearTimeout, chrome: { runtime: { connect: () => port }, windows: { get: async () => ({ incognito: false }) } } });
+  const ctx = vm.createContext({ document, navigator: { userAgent: "Chrome/146" }, location: { search: "?windowId=7" }, setInterval: () => 0, setTimeout, clearTimeout, chrome: { debugger: {}, runtime: { connect: () => port }, windows: { get: async () => ({ incognito: false }) } } });
   vm.runInContext(fs.readFileSync(path.join(lib, "panel.js"), "utf8"), ctx);
   const tick = () => new Promise((r) => setTimeout(r, 15));
   await tick();

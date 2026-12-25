@@ -86,11 +86,100 @@
     });
   }
 
+
+  /* ---- Firefox page functions (E80 S6). scripting.executeScript serialises each one into the page's own world, so none may close over anything in this file.
+     Refs live in the page (globalThis.__minionRefs, one Map per document) because there is no ax tree to hold them; a navigation drops them and the next call says stale.
+     AP7 is judged here, in the page, on the element that really holds focus after focus() ran, not on what the ref was taken to be. ---- */
+  function ffSnapshotPage() {
+    var SEL = "a[href],button,input,textarea,select,summary,[role=button],[role=link],[role=checkbox],[role=textbox],[role=tab],[role=menuitem],[contenteditable='']";
+    var map = new Map(), out = [], list = document.querySelectorAll(SEL);
+    globalThis.__minionRefs = map;
+    for (var i = 0; i < list.length && out.length < 300; i++) {
+      var el = list[i], tag = String(el.tagName).toLowerCase(), type = String(el.getAttribute("type") || "").toLowerCase();
+      if (tag === "input" && (type === "hidden" || type === "file")) continue;
+      var r = el.getBoundingClientRect();
+      if (!r.width && !r.height) continue;
+      var role = el.getAttribute("role") || (tag === "a" ? "link" : tag === "button" || tag === "summary" ? "button" : tag === "select" ? "combobox" : tag === "textarea" ? "textbox" :
+        tag === "input" ? (type === "checkbox" ? "checkbox" : type === "radio" ? "radio" : /^(submit|button|reset|image)$/.test(type) ? "button" : "textbox") : "generic");
+      var field = tag === "input" || tag === "textarea" || tag === "select";
+      /* a field is named by its label, never by its value */
+      var name = el.getAttribute("aria-label") || (field ? (el.getAttribute("placeholder") || el.getAttribute("name") || "") : String(el.textContent || ""));
+      if (tag === "input" && role === "button") name = el.getAttribute("aria-label") || el.getAttribute("value") || "";
+      var node = { ref: "e" + (out.length + 1), role: role, name: String(name).replace(/\s+/g, " ").trim().slice(0, 200) };
+      if ((type === "checkbox" || type === "radio") && el.checked) node.checked = true;
+      if (el.disabled) node.disabled = true;
+      map.set(node.ref, el);
+      out.push(node);
+    }
+    return { text: document.body ? String(document.body.innerText || "") : "", nodes: out };
+  }
+  function ffClickPage(ref, x, y, count) {
+    var el;
+    if (ref !== null) { var m = globalThis.__minionRefs; el = m && m.get(ref); if (!el || !el.isConnected) return { stale: true }; }
+    else { el = document.elementFromPoint(x, y); if (!el) return { unchecked: true }; }
+    function isFile(n) { return !!n && String(n.tagName).toLowerCase() === "input" && String(n.getAttribute("type") || n.type || "").toLowerCase() === "file"; }
+    var lab = el.closest ? el.closest("label") : null;
+    if (isFile(el) || isFile(lab && lab.control)) return { file: true };
+    if (el.scrollIntoView) el.scrollIntoView({ block: "center", inline: "center" });
+    var rect = el.getBoundingClientRect(), cx = ref !== null ? rect.left + rect.width / 2 : x, cy = ref !== null ? rect.top + rect.height / 2 : y;
+    function fire(type, n) { el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window, detail: n, clientX: cx, clientY: cy, button: 0 })); }
+    for (var n = 1; n <= count; n++) { fire("mousedown", n); fire("mouseup", n); fire("click", n); }
+    if (count === 2) fire("dblclick", 2);
+    return { ok: true };
+  }
+  function ffTypePage(ref, text, clear, submit) {
+    var el;
+    if (ref !== null) { var m = globalThis.__minionRefs; el = m && m.get(ref); if (!el || !el.isConnected) return { stale: true }; }
+    else { el = document.activeElement; if (!el || el === document.body || el === document.documentElement) return { nofocus: true }; }
+    var SECRET = /one-time-code|current-password|new-password/i, TEXTY = /^(|text|search|email|url|tel|number)$/;
+    function judge(n) {
+      var tag = String(n.tagName).toLowerCase(), type = String(n.getAttribute("type") || "").toLowerCase();
+      if (tag === "iframe" || tag === "frame" || tag === "object" || n.shadowRoot) return "unchecked";
+      if (SECRET.test(String(n.getAttribute("autocomplete") || "")) || (tag === "input" && type === "password")) return "password";
+      if (tag === "input" && type === "file") return "file";
+      if (tag === "input") return TEXTY.test(type) ? null : "notext";
+      if (tag === "textarea" || tag === "select" || n.isContentEditable || n.getAttribute("contenteditable") !== null) return null;
+      return "notext";
+    }
+    var why = judge(el);
+    if (why) return { why: why };
+    if (el.focus) el.focus();
+    /* focus can be refused or handed to another element by the page; what holds it now is what gets checked */
+    if (document.activeElement !== el) return { why: "unchecked" };
+    why = judge(document.activeElement);
+    if (why) return { why: why };
+    var tag = String(el.tagName).toLowerCase();
+    function note(t) { el.dispatchEvent(new Event(t, { bubbles: true })); }
+    if (tag === "select") {
+      var o = el.options || [], hit = -1;
+      for (var i = 0; i < o.length; i++) if (o[i].label === text || o[i].text === text) { hit = i; break; }
+      if (hit < 0) return { why: "option" };
+      el.selectedIndex = hit; note("input"); note("change");
+    } else if (tag === "input" || tag === "textarea") {
+      var proto = tag === "input" ? globalThis.HTMLInputElement : globalThis.HTMLTextAreaElement;
+      var desc = proto && Object.getOwnPropertyDescriptor(proto.prototype, "value");
+      var next = (clear === true ? "" : String(el.value || "")) + text;
+      if (desc && desc.set) desc.set.call(el, next); else el.value = next;
+      note("input"); note("change");
+    } else {
+      if (clear === true) el.textContent = "";
+      if (!(document.execCommand && document.execCommand("insertText", false, text))) el.textContent = String(el.textContent || "") + text;
+      note("input");
+    }
+    if (submit === true) {
+      ["keydown", "keypress", "keyup"].forEach(function (t) { el.dispatchEvent(new KeyboardEvent(t, { key: "Enter", code: "Enter", bubbles: true, cancelable: true })); });
+      if (el.form && el.form.requestSubmit) el.form.requestSubmit();
+    }
+    return { ok: true };
+  }
+
   function create(deps) {
     var api = deps.api, send = deps.send, stopUp = deps.stopUp || function () {};
     var shrink = deps.shrink || defaultShrink;
     var now = deps.now || Date.now;
     var pollMs = deps.pollMs || 150;
+    /* E80 S6: an engine without chrome.debugger is Firefox. Detected by the missing feature, never by a user-agent string. */
+    var FIREFOX = !api.debugger;
     var grants = new Map(); /* id -> {id, windowId, port, session, since, log, calls, running, attached, refs, attaching} */
 
     function dcall(method, target) {
@@ -601,6 +690,77 @@
       },
     };
 
+    /* ---- Firefox (E80 S6): the same tools minus everything that needs the debugger. No ax snapshot, background-tab screenshot, console, real input or evaluate; the rest is
+       tabs, scripting and tabs.captureTab. AP7 and the scope rules are the ones above: the same webTab, recheck and refusals. ---- */
+    var NOT_FIREFOX = "That tool is not available in Firefox.";
+    function pageCall(g, call, tab, fn, args) {
+      return recheck(g, call, tab.id).then(function () {
+        return Promise.resolve(api.scripting.executeScript({ target: { tabId: tab.id }, func: fn, args: args }));
+      }).then(function (r) { return r && r[0] && r[0].result; }, function (e) { if (e && e.refusal) throw e; throw refuse("The browser could not use that page."); });
+    }
+    function ffVerdict(r, tab) {
+      if (!r) throw refuse("The browser could not use that page.");
+      if (r.stale) throw refuse(STALE);
+      if (r.unchecked || r.why === "unchecked") throw refuse(UNCHECKED);
+      if (r.file || r.why === "file") throw refuse(UPLOAD);
+      if (r.why === "password") throw refuse(PASSWORD);
+      if (r.nofocus) throw refuse("No field is focused; give a ref.");
+      if (r.why === "notext") throw refuse("That element cannot take typed text.");
+      if (r.why === "option") throw refuse("That select has no such option.");
+      return r;
+    }
+    var FF = {
+      tabs: TOOLS.tabs,
+      snapshot: function (g, call, a) {
+        if (a.mode !== undefined && a.mode !== "text") throw refuse("Firefox gives page text with refs; leave mode out.");
+        return webTab(g, call, a.tabId).then(function (tab) {
+          return pageCall(g, call, tab, ffSnapshotPage, []).then(function (r) {
+            if (!r || typeof r.text !== "string") throw refuse("The browser could not read that page.");
+            var max = a.maxChars || MAX_TEXT, clipped = r.text.length > max;
+            return { url: safeUrl(tab.url), title: clip(tab.title, 300), page: { text: clipped ? r.text.slice(0, max) : r.text, nodes: r.nodes || [] }, clipped: clipped };
+          });
+        });
+      },
+      screenshot: function (g, call, a) {
+        if (a.full === true) throw refuse("Firefox captures the visible part of the front tab only.");
+        return webTab(g, call, a.tabId).then(function (tab) {
+          if (!tab.active) throw refuse("Firefox can only capture the tab in front; switch to it first.");
+          return recheck(g, call, tab.id).then(function () { return api.tabs.captureTab(tab.id, { format: "jpeg", quality: 85 }); }).then(function (url) {
+            var m = /^data:image\/jpeg;base64,([A-Za-z0-9+\/=]+)$/.exec(String(url));
+            if (!m) throw refuse("The browser did not send a screenshot.");
+            return Promise.resolve(shrink(m[1], { maxWidth: MAX_WIDTH, maxBytes: MAX_JPEG })).then(function (s) {
+              if (!s || typeof s.data !== "string" || s.data.length * 0.75 > MAX_JPEG) throw refuse(TOO_BIG);
+              return { url: safeUrl(tab.url), title: clip(tab.title, 300), width: s.width, height: s.height, image: { mime: "image/jpeg", data: s.data } };
+            });
+          }, function (e) { if (e && e.refusal) throw e; throw refuse("The browser could not capture that tab."); });
+        });
+      },
+      click: function (g, call, a) {
+        var hasPoint = typeof a.x === "number" && typeof a.y === "number";
+        if (a.ref === undefined && !hasPoint) throw refuse("browser_click needs a ref, or x and y.");
+        if (a.button && a.button !== "left") throw refuse("Firefox clicks are left clicks.");
+        return webTab(g, call, a.tabId).then(function (tab) {
+          return pageCall(g, call, tab, ffClickPage, [a.ref === undefined ? null : a.ref, hasPoint ? a.x : 0, hasPoint ? a.y : 0, a.count || 1]).then(function (r) { ffVerdict(r); return settle(g, call, tab.id, tab.url); });
+        });
+      },
+      type: function (g, call, a) {
+        if (typeof a.text !== "string" || a.text.length > 5000) throw refuse("browser_type needs `text` of at most 5,000 characters.");
+        return webTab(g, call, a.tabId).then(function (tab) {
+          return pageCall(g, call, tab, ffTypePage, [a.ref === undefined ? null : a.ref, a.text, a.clear === true, a.submit === true]).then(function (r) { ffVerdict(r); return settle(g, call, tab.id, tab.url); });
+        });
+      },
+      scroll: function (g, call, a) {
+        if (a.ref !== undefined) throw refuse("Firefox scrolls by dx and dy.");
+        return TOOLS.scroll(g, call, a);
+      },
+      wait: function (g, call, a) {
+        if (a.for === "ref" || a.for === "gone") throw refuse("Firefox waits for load or text.");
+        return TOOLS.wait(g, call, a);
+      },
+      navigate: TOOLS.navigate, tab_new: TOOLS.tab_new, tab_switch: TOOLS.tab_switch, tab_close: TOOLS.tab_close,
+    };
+    var TABLE = FIREFOX ? FF : TOOLS;
+
     function describe(tool, a) {
       var parts = [];
       if (a.tabId !== undefined) parts.push("tab " + a.tabId);
@@ -631,7 +791,7 @@
       var timeout = new Promise(function (_, rej) { timer = setTimeout(function () { call.dead = true; rej(refuse(NO_ANSWER)); }, deps.callMs || CALL_MS); });
       timeout.catch(function () {});
       g.calls.add(call);
-      var work = Object.hasOwn(TOOLS, name) ? Promise.resolve().then(function () { return TOOLS[name](g, call, a); }) : Promise.reject(refuse("That tool is not available in this version."));
+      var work = Object.hasOwn(TABLE, name) ? Promise.resolve().then(function () { return TABLE[name](g, call, a); }) : Promise.reject(refuse(Object.hasOwn(TOOLS, name) ? NOT_FIREFOX : "That tool is not available in this version."));
       var done = Promise.race([work, gone, timeout]).then(function (res) { return { ok: true, res: res }; }, function (e) {
         return { ok: false, error: e && e.refusal ? e.message : "The browser could not do that." };
       }).then(function (r) {
@@ -728,10 +888,12 @@
       /* The panel's Hand off was accepted by Minion: the grant exists here from this gesture and no other. */
       granted: function (port, windowId, grant, opts) {
         if (!grant || typeof grant.id !== "string" || grant.windowId !== windowId) return false;
-        grants.set(grant.id, { id: grant.id, windowId: windowId, port: port, session: clip(grant.session, 100), since: now(), log: [], calls: new Set(), running: new Set(), attached: new Map(), refs: new Map(), attaching: new Map(), popups: new Map(), ended: false, scripts: !!opts && opts.scripts === true });
+        grants.set(grant.id, { id: grant.id, windowId: windowId, port: port, session: clip(grant.session, 100), since: now(), log: [], calls: new Set(), running: new Set(), attached: new Map(), refs: new Map(), attaching: new Map(), popups: new Map(), ended: false, scripts: !FIREFOX && !!opts && opts.scripts === true });
         return true;
       },
       tool: tool,
+      /* the names this browser offers (A375) */
+      tools: function () { return Object.keys(TABLE); },
       /* Minion ended it (session over, moved, stopped): clear here; there is nothing to tell Minion. */
       ended: function (msg) { var g = msg && grants.get(msg.grantId); return g ? endGrant(g, String(msg.reason), { tell: false }) : Promise.resolve(); },
       /* A line Minion refused before the browser heard of it. */
