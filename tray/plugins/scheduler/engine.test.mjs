@@ -1143,10 +1143,11 @@ test("T-SCHED-AGENT S1-S6: an agent's job stays off until approved in the app; a
   assert.equal(jobsOnDisk().find((j) => j.id === "j1").approved, null);
   assert.equal(w.notes.at(-1), "mcp:claude changed job j1. It is off until you turn it on again.");
 
-  // S4: 6 writes a minute across every mcp: source (3 so far), then 10 agent jobs at most.
-  await add({ name: "a2" }); await w.eng.scheduleAdd({ ...base, name: "a3" }, { src: "mcp:grok" }); await add({ name: "a4" });
-  await assert.rejects(() => add({ name: "a5" }), /Refused: at most 6 schedule changes a minute and 50 a day from agents\./);
-  for (let i = 5; i <= 10; i++) { if (i === 8) await w.clock.advance(MIN + 1000); await add({ name: `a${i}` }); }
+  // S4: 6 writes a minute across every mcp: source (the two updates above, then four adds), then 10 agent jobs at most.
+  await add({ name: "a2" }); await w.eng.scheduleAdd({ ...base, name: "a3" }, { src: "mcp:grok" }); await add({ name: "a4" }); await add({ name: "a5" });
+  await assert.rejects(() => w.eng.scheduleAdd({ ...base, name: "a6" }, { src: "mcp:other" }), /Refused: at most 6 schedule changes a minute and 50 a day from agents\./);
+  await w.clock.advance(MIN + 1000);
+  for (let i = 6; i <= 10; i++) await add({ name: `a${i}` });
   await w.clock.advance(MIN + 1000);
   await assert.rejects(() => add({ name: "a11" }), /Refused: agents may keep at most 10 jobs; remove one first\./);
 

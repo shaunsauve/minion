@@ -27,6 +27,32 @@ const JWT = /eyJ[\w-]+\.[\w-]+\.[\w-]*/;
 const JOB_ID = /^j[1-9][0-9]*$/;
 const RUN_ID = /^j[1-9][0-9]*-[0-9]{3,}$/;
 const CROCK = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+// T-SCHED-AGENT (docs/specs/minion-hub.md S1-S6): the agent door's limits.
+const AGENT_JOBS_MAX = 10;
+const AGENT_WRITES_MIN = 6;
+const AGENT_WRITES_DAY = 50;
+const AGENT_KEEP_MS = 7 * 86_400_000;
+const AGENT_MIN_INTERVAL = 60;
+const AGENT_KINDS = new Set(["once", "daily", "weekly", "monthly", "yearly", "interval"]);
+// S2a: the allow list, at every depth. `when` keys are the ones checkWhen reads for that kind.
+const AGENT_FIELDS = ["name", "project", "prompt", "agent", "timeoutMin", "when"];
+const AGENT_AGENT = new Set(["cli", "account", "model"]);
+const ENDS = ["until", "count"];
+const AGENT_WHEN = {
+  once: ["kind", "at", ...ENDS], interval: ["kind", "everyMin", ...ENDS],
+  daily: ["kind", "time", "every", "from", ...ENDS], weekly: ["kind", "time", "days", "every", "from", ...ENDS],
+  monthly: ["kind", "time", "every", "from", ...ENDS], yearly: ["kind", "time", "every", "from", ...ENDS],
+};
+const MSG = {
+  door: "Refused: schedules are managed from an agent's MCP door.",
+  operator: "Refused: that job was made in Minion; change it there.",
+  jobs: `Refused: agents may keep at most ${AGENT_JOBS_MAX} jobs; remove one first.`,
+  rate: `Refused: at most ${AGENT_WRITES_MIN} schedule changes a minute and ${AGENT_WRITES_DAY} a day from agents.`,
+};
+// S4: the programs the plugin host lets the Scheduler start (its manifest), read once so the allow list has one source.
+const EXEC_ALLOWED = (() => {
+  try { return JSON.parse(fs.readFileSync(new URL("./package.json", import.meta.url), "utf8")).minion.permissions.exec; } catch { return []; }
+})();
 const AGENT_CMDS = new Set(["claude", "grok", "codex", "gemini", "minimax", "pi", "opencode", "cursor-agent", "aider", "amp", "goose", "qwen", "crush", "agy"]);
 
 const expandHome = (p, home) => (p === "~" ? home : p.startsWith("~/") ? home + p.slice(1) : p);
@@ -102,6 +128,8 @@ export function createEngine(deps) {
   const queue = []; // {jobId, sid, dueAt, manual}: due (or Run now) while all slots were taken
   const previews = new Set(); // hashes of commands the operator was shown this session (SC1)
   const noted = new Set(); // "jobId:day:kind" skipped/missed notifications already sent today
+  let agentWrites = []; // S4: times of accepted agent writes, every mcp: source together
+  let sweptHour = null; // S6: the whole hour the last soft-removal sweep ran in
   let timer = null, stopped = false;
 
   function newId() {
@@ -362,14 +390,15 @@ export function createEngine(deps) {
   }
 
   // SC1: the command as data and as one line. Showing it is what allows enabling it.
-  async function preview(draft) {
+  // S2b: only the page's own preview handler approves; the hub op passes {approve: false}.
+  async function preview(draft, { approve = true } = {}) {
     const jobId = draft?.jobId || (findSchedule(draft?.id) ? findSchedule(draft.id).jobId : draft?.id);
     const job = normalizeJob(draft?.prompt != null || draft?.name != null || draft?.project != null || draft?.agent
       ? draft
       : { ...(findJob(jobId) ?? {}), ...draft }, findJob(jobId), { loose: true });
     const spec = await commandFor(job, draft?.when ? { when: draft.when } : null);
     // promptOnly: seeing the prompt is not seeing the command (SC1), so it never approves anything.
-    if (draft?.promptOnly !== true) previews.add(spec.hash);
+    if (approve && draft?.promptOnly !== true) previews.add(spec.hash);
     return { text: spec.text, cmd: spec.cmd, args: spec.args, env: spec.env, cwd: spec.cwd, warning: spec.warning, hash: spec.hash, id: job.id, prompt: spec.prompt, footer: spec.footer };
   }
 
@@ -481,7 +510,7 @@ export function createEngine(deps) {
 
   async function saveSchedule(draft) {
     const jobId = draft?.jobId;
-    if (!jobId || !findJob(jobId)) throw new Error("a schedule needs a job");
+    if (!jobId || !findJob(jobId) || findJob(jobId).removedAt) throw new Error("a schedule needs a job");
     const existing = draft?.id ? findSchedule(draft.id) : null;
     const s = normalizeSchedule(draft, existing);
     if (s.enabled) await requireJobCommand(findJob(jobId));
@@ -524,11 +553,12 @@ export function createEngine(deps) {
     if (stopped) return;
     const { graceMs, keepRuns } = await prefs();
     const t = now();
+    if (sweptHour !== Math.floor(t / 3_600_000)) sweepRemoved();
     let dirty = false;
     for (const s of schedules) {
       if (!s.enabled) continue;
       const job = jobOfSchedule(s);
-      if (!job) continue;
+      if (!job || job.removedAt) continue;
       const due = dueOf(s);
       const what = decide(due, t, graceMs);
       if (what === "wait") continue;
@@ -574,7 +604,7 @@ export function createEngine(deps) {
   }
 
   // SC11: every notify attempt is one jsonl line + log(), even when we do not send (once-per-day or drain).
-  const WHY = ["finished", "failed", "timed_out", "cancelled", "missed", "skipped", "command_changed", "not_on_path", "project_missing", "login_missing", "other"];
+  const WHY = ["agent", "finished", "failed", "timed_out", "cancelled", "missed", "skipped", "command_changed", "not_on_path", "project_missing", "login_missing", "other"];
   function whyOf(result, detail) {
     if (result === "ok") return "finished";
     if (result === "timed out") return "timed_out";
@@ -965,7 +995,7 @@ export function createEngine(deps) {
 
   async function runNow(id) {
     const job = findJob(id);
-    if (!job) throw new Error("no such schedule");
+    if (!job || job.removedAt) throw new Error("no such schedule");
     if (running.has(id)) throw new Error("already running");
     const c = await commandFor(job).catch(() => null);
     if (c && !approved(job, c)) throw new Error("show the exact command before running this schedule");
@@ -981,7 +1011,7 @@ export function createEngine(deps) {
 
   // The "Run next schedule now" menu item: the enabled schedule due soonest that is not already running.
   async function runNext() {
-    const next = schedules.filter((s) => s.enabled && !running.has(s.jobId) && s.nextRun).sort((a, b) => dueOf(a) - dueOf(b))[0];
+    const next = schedules.filter((s) => s.enabled && !running.has(s.jobId) && s.nextRun && !findJob(s.jobId)?.removedAt).sort((a, b) => dueOf(a) - dueOf(b))[0];
     if (!next) return null;
     const job = jobOfSchedule(next);
     if (!job) return null;
@@ -989,10 +1019,210 @@ export function createEngine(deps) {
     return job.name;
   }
 
+  // ---- T-SCHED-AGENT: agents manage their own jobs through the hub (docs/specs/minion-hub.md S1-S6) ----
+  // Promise 4: nothing written here can make Minion run anything until the operator approves it in the app.
+  const isAgentJob = (j) => typeof j?.createdBy === "string" && j.createdBy.startsWith("mcp:");
+  const plainObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+  function agentDoor(ctx) {
+    if (typeof ctx?.src !== "string" || !ctx.src.startsWith("mcp:")) refuse(MSG.door);
+    return ctx.src;
+  }
+  function onlyKeys(obj, allowed, what) {
+    if (!plainObj(obj)) refuse(`Refused: ${what} must be an object.`);
+    for (const k of Object.keys(obj)) if (!allowed.has(k)) refuse(`Refused: unknown field ${String(k).slice(0, 40)}.`);
+  }
+  function agentRate() {
+    const t = now();
+    agentWrites = agentWrites.filter((x) => t - x < 86_400_000);
+    if (agentWrites.filter((x) => t - x < 60_000).length >= AGENT_WRITES_MIN || agentWrites.length >= AGENT_WRITES_DAY) refuse(MSG.rate);
+  }
+  const agentWrote = () => agentWrites.push(now());
+  const liveAgentJobs = () => jobs.filter((j) => isAgentJob(j) && !j.removedAt).length;
+  // S4 scope: the one place that decides which project an agent may name. Today: any registered project (open question to the operator);
+  // a stricter "the caller's own project" rule replaces this body alone.
+  async function agentProject(id, _ctx) {
+    if (typeof id !== "string" || !(await projects()).some((p) => p.id === id)) refuse("Refused: project must be the id of a project registered in Minion.");
+    return id;
+  }
+  function agentWhen(w) {
+    if (!plainObj(w)) refuse("Refused: when must be an object.");
+    if (!AGENT_KINDS.has(w.kind)) refuse(`Refused: when kind ${String(w.kind).slice(0, 20)} is not for agents; use once, daily, weekly, monthly, yearly or interval.`);
+    onlyKeys(w, new Set(AGENT_WHEN[w.kind]), "when");
+    if (w.kind === "interval" && !(Number.isInteger(w.everyMin) && w.everyMin >= AGENT_MIN_INTERVAL)) refuse(`Refused: an agent's interval is at least ${AGENT_MIN_INTERVAL} minutes.`);
+    const bad = checkWhen(w);
+    if (bad) refuse(`Refused: ${bad}.`);
+    return w;
+  }
+  async function agentAgent(a) {
+    onlyKeys(a, AGENT_AGENT, "agent");
+    const cli = a.cli;
+    const row = cliTable().find((c) => c.cli === cli);
+    if (typeof cli !== "string" || cli === "tmux" || !EXEC_ALLOWED.includes(cli) || !row?.supported) refuse(`Refused: agent cli must be one of ${EXEC_ALLOWED.filter((c) => c !== "tmux" && cliTable().find((r) => r.cli === c)?.supported).join(", ")}.`);
+    if (a.account !== undefined && a.account !== null) {
+      const acc = (await accounts()).find((x) => x.id === a.account);
+      if (typeof a.account !== "string" || !acc || acc.provider !== CLIS[cli]?.provider) refuse(`Refused: account must be a ${cli} account in Minion, or left out.`);
+    }
+    if (a.model !== undefined && (typeof a.model !== "string" || a.model.length > 60)) refuse("Refused: model is a string of at most 60 characters.");
+    return { cli, account: a.account ?? null, model: a.model ?? "" };
+  }
+  // Checks the job fields an agent sent (all of them on add, any of them on update) and returns them in the engine's own shape.
+  async function agentFields(args, ctx, { all }) {
+    const out = {};
+    for (const k of AGENT_FIELDS) if (all && k !== "timeoutMin" && args[k] === undefined) refuse(`Refused: ${k} is required.`);
+    if (args.name !== undefined && (typeof args.name !== "string" || !args.name.trim())) refuse("Refused: name is a non-empty string.");
+    if (args.prompt !== undefined && (typeof args.prompt !== "string" || !args.prompt.trim())) refuse("Refused: prompt is a non-empty string.");
+    if (args.timeoutMin !== undefined && !Number.isInteger(args.timeoutMin)) refuse("Refused: timeoutMin is a whole number of minutes.");
+    for (const k of ["name", "prompt", "timeoutMin"]) if (args[k] !== undefined) out[k] = args[k];
+    if (args.project !== undefined) out.project = await agentProject(args.project, ctx);
+    if (args.agent !== undefined) out.agent = await agentAgent(args.agent);
+    if (args.when !== undefined) out.when = agentWhen(args.when);
+    return out;
+  }
+  // An agent's own job, live (removed false) or soft-removed (removed true); an operator job is refused whatever its state.
+  function agentJobOf(jobId, { removed = false } = {}) {
+    const job = typeof jobId === "string" ? findJob(jobId) : null;
+    if (!job || !!job.removedAt !== removed) refuse(removed ? "Refused: no removed job with that id." : "Refused: no such job.");
+    if (!isAgentJob(job)) refuse(MSG.operator);
+    return job;
+  }
+  function agentNotify(job, body) {
+    const text = body.slice(0, 200);
+    recordNotify(job, "agent", true, text);
+    notify?.({ title: "Scheduler", body: text, open: true, why: "agent" });
+  }
+  function nextFive(when, prev, occurred) {
+    const out = [];
+    let after = now();
+    let p = prev;
+    let n = occurred ?? 0;
+    while (out.length < 5) {
+      const t = nextRun(when, after, p, n);
+      if (t == null) break;
+      out.push(toLocalISO(t));
+      after = t; p = t; n += 1;
+    }
+    return out;
+  }
+
+  async function scheduleList(args = {}, ctx = {}) {
+    agentDoor(ctx);
+    onlyKeys(args ?? {}, new Set(), "arguments");
+    return {
+      jobs: jobs.filter((j) => !j.removedAt).map((j) => ({
+        id: j.id, name: j.name, project: j.project, agent: { cli: j.agent.cli, account: j.agent.account, model: j.agent.model },
+        prompt: j.prompt, timeoutMin: j.timeoutMin, createdBy: j.createdBy ?? null, approved: !!j.approved,
+        schedules: schedules.filter((s) => s.jobId === j.id).map((s) => ({ id: s.id, when: s.when, whenLabel: formatWhen(s.when), enabled: s.enabled, nextRun: s.nextRun })),
+      })),
+    };
+  }
+  async function schedulePreview(args = {}, ctx = {}) {
+    agentDoor(ctx);
+    onlyKeys(args, new Set(["jobId", "draft"]), "arguments");
+    if ((args.jobId === undefined) === (args.draft === undefined)) refuse("Refused: give jobId or draft.");
+    let p, when, occurred;
+    if (args.draft !== undefined) {
+      onlyKeys(args.draft, new Set(AGENT_FIELDS), "draft");
+      const d = await agentFields(args.draft, ctx, { all: true });
+      p = await preview(d, { approve: false });
+      when = d.when;
+    } else {
+      const job = typeof args.jobId === "string" ? findJob(args.jobId) : null;
+      if (!job || job.removedAt) refuse("Refused: no such job.");
+      p = await preview({ id: job.id }, { approve: false });
+      const s = schedules.find((x) => x.jobId === job.id);
+      when = s?.when; occurred = s?.occurred;
+    }
+    return { text: p.text, cmd: p.cmd, args: p.args, cwd: p.cwd, hash: p.hash, next: when ? nextFive(when, undefined, occurred) : [] };
+  }
+  async function scheduleAdd(args = {}, ctx = {}) {
+    const src = agentDoor(ctx);
+    onlyKeys(args, new Set(AGENT_FIELDS), "arguments");
+    const d = await agentFields(args, ctx, { all: true });
+    if (liveAgentJobs() >= AGENT_JOBS_MAX) refuse(MSG.jobs);
+    agentRate();
+    // S2a: the engine's own defaults for what an agent may not set; `approved` starts null.
+    const job = normalizeJob({ name: d.name, project: d.project, prompt: d.prompt, agent: d.agent, timeoutMin: d.timeoutMin, runHow: { kind: "new" } }, null);
+    if (job.agent.permissionMode !== "default" || job.approved !== null) refuse("Refused: the job could not be made safe.");
+    Object.assign(job, { createdBy: src, createdAt: toLocalISO(now()) });
+    jobs.push(job);
+    let s;
+    try { s = normalizeSchedule({ jobId: job.id, when: d.when, enabled: false }, null); } catch (e) { jobs.pop(); throw e; }
+    bumpJobSeq(job.id);
+    schedules.push(s);
+    armSchedule(s, null);
+    agentWrote();
+    persist(); arm(); onChange();
+    agentNotify(job, `${src} added job ${job.id} “${job.name}”. It stays off until you approve it.`);
+    return { jobId: job.id, scheduleId: s.id, approved: false, enabled: false };
+  }
+  async function scheduleUpdate(args = {}, ctx = {}) {
+    const src = agentDoor(ctx);
+    if (plainObj(args) && args.restore !== undefined) {
+      onlyKeys(args, new Set(["jobId", "restore"]), "arguments");
+      if (args.restore !== true) refuse("Refused: restore is true.");
+      const job = agentJobOf(args.jobId, { removed: true });
+      if (liveAgentJobs() >= AGENT_JOBS_MAX) refuse(MSG.jobs);
+      agentRate();
+      delete job.removedAt;
+      for (const s of schedules) if (s.jobId === job.id) { s.enabled = false; s.nextRun = null; }
+      agentWrote();
+      persist(); arm(); onChange();
+      agentNotify(job, `${src} restored job ${job.id}. It is off until you turn it on again.`);
+      return { jobId: job.id, restored: true, enabled: false };
+    }
+    onlyKeys(args, new Set(["jobId", ...AGENT_FIELDS]), "arguments");
+    const job = agentJobOf(args.jobId);
+    const { jobId: _j, ...rest } = args;
+    const d = await agentFields(rest, ctx, { all: false });
+    agentRate();
+    const { when, ...fields } = d;
+    // S2c: a change to anything the command is built from clears the approval; any update turns the schedule off.
+    const changed = Object.entries(fields).some(([k, v]) => JSON.stringify(k === "agent" ? { cli: job.agent.cli, account: job.agent.account, model: job.agent.model } : job[k]) !== JSON.stringify(v));
+    if (Object.keys(fields).length) {
+      const next = normalizeJob({ ...fields, agent: fields.agent ? { ...fields.agent, permissionMode: "default" } : undefined, runHow: { kind: "new" } }, job);
+      Object.assign(job, next, { runHow: { kind: "new" } });
+      job.agent.permissionMode = "default";
+    }
+    if (changed) job.approved = null;
+    const s = schedules.find((x) => x.jobId === job.id);
+    if (s) {
+      const ns = normalizeSchedule({ jobId: job.id, when: when ?? s.when, enabled: false }, s);
+      Object.assign(s, ns);
+      armSchedule(s, s);
+    }
+    agentWrote();
+    persist(); arm(); onChange();
+    agentNotify(job, `${src} changed job ${job.id}. It is off until you turn it on again.`);
+    return { jobId: job.id, approved: !!job.approved, enabled: false };
+  }
+  async function scheduleRemove(args = {}, ctx = {}) {
+    const src = agentDoor(ctx);
+    onlyKeys(args, new Set(["jobId"]), "arguments");
+    const job = agentJobOf(args.jobId);
+    agentRate();
+    job.removedAt = toLocalISO(now());
+    for (const s of schedules) if (s.jobId === job.id) { s.enabled = false; s.nextRun = null; }
+    for (let i = queue.length - 1; i >= 0; i--) if (queue[i].jobId === job.id) queue.splice(i, 1);
+    agentWrote();
+    persist(); arm(); onChange();
+    agentNotify(job, `${src} removed job ${job.id}. It is kept 7 days.`);
+    return { jobId: job.id, removed: true, keptDays: 7 };
+  }
+  // S6: at start and on the first tick of each whole hour, a job soft-removed more than 7 days ago goes for good (removeJob).
+  function sweepRemoved() {
+    sweptHour = Math.floor(now() / 3_600_000);
+    for (const j of [...jobs]) {
+      const at = j.removedAt ? Date.parse(j.removedAt) : NaN;
+      if (!Number.isFinite(at) || now() - at <= AGENT_KEEP_MS || running.has(j.id)) continue;
+      removeJob(j.id);
+    }
+  }
+
   // ---- lifecycle ----
   async function start() {
     stopped = false;
     loadStore();
+    sweepRemoved();
     for (const s of schedules) {
       if (!s.enabled) continue;
       if (!s.nextRun) computeNext(s, now());
@@ -1030,12 +1260,12 @@ export function createEngine(deps) {
     const ps = await projects().catch(() => []);
     const as = await accounts().catch(() => []);
     return {
-      jobs: jobs.map((j) => ({
+      jobs: jobs.filter((j) => !j.removedAt).map((j) => ({
         ...viewJob(j),
         projectName: ps.find((p) => p.id === j.project)?.name ?? null,
         accountName: as.find((a) => a.id === j.agent.account)?.name ?? null,
       })),
-      schedules: schedules.map(viewSchedule),
+      schedules: schedules.filter((s) => !findJob(s.jobId)?.removedAt).map(viewSchedule),
       projects: ps.map((p) => ({ id: p.id, name: p.name, path: p.path })),
       accounts: as.map((a) => ({ id: a.id, name: a.name, provider: a.provider })),
       clis: cliTable(),
@@ -1070,5 +1300,5 @@ export function createEngine(deps) {
   }
   const fmtIn = (ms) => (ms < 60_000 ? "under a minute" : ms < 3_600_000 ? `${Math.round(ms / 60_000)} min` : ms < 86_400_000 ? `${Math.round(ms / 3_600_000)} h` : `${Math.round(ms / 86_400_000)} d`);
 
-  return { start, stop, wake, tick, list, runsOf, logOf, preview, save, saveSchedule, remove, removeJob, removeSchedule, runNow, runNext, fireTrigger, cancel, glance, tmuxSessions, tmuxAgents, scheduleProgress, scheduleResult, _running: running, _finishing: finishing };
+  return { start, stop, wake, tick, list, runsOf, logOf, preview, save, saveSchedule, remove, removeJob, removeSchedule, runNow, runNext, fireTrigger, cancel, glance, tmuxSessions, tmuxAgents, scheduleProgress, scheduleResult, scheduleList, schedulePreview, scheduleAdd, scheduleUpdate, scheduleRemove, _running: running, _finishing: finishing };
 }
