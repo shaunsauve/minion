@@ -39,7 +39,7 @@ const mk = (handler, extra = {}) => {
   const panel = createPanel({ exec: f.exec, projects: async () => PROJECTS, accounts: async () => ACCOUNTS, dataDir: dir, minionBin: bin, folderExists: () => true, ...extra });
   return { ...f, panel, dir };
 };
-const NEW = "$9\tmx-claude-aaaa\t1000\n";
+const NEW = "$9\tmx-claude-aaaa\t1000\t%9\t910\n";
 const SESS = "$9\tmx-claude-aaaa\t1000\n";
 const listing = (name) => `$9\t${name}\t%9\t/work/api\tclaude\t900\n`;
 

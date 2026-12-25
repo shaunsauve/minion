@@ -17,6 +17,7 @@ const PROJECTS = [{ id: "p1", name: "api", path: "/work/api" }];
 // sessions: id -> {name, created, panes:[{pane, pid}]}; ps: pid -> ppid. Both are live: a test edits them.
 function world({ ask, notice = 0 } = {}) {
   const L = [];
+  let lastSet = "";
   const sessions = new Map([["$1", { name: "api", created: "1000", panes: [{ pane: "%1", pid: 700, cmd: "claude" }] }], ["$2", { name: "other", created: "1001", panes: [{ pane: "%2", pid: 710, cmd: "claude" }] }]]);
   const ps = new Map([[900, 800], [800, 700], [700, 1], [910, 711], [711, 710], [710, 1], [720, 1]]);
   const exec = async (cmd, args) => {
@@ -25,7 +26,8 @@ function world({ ask, notice = 0 } = {}) {
     if (cmd === "ps") out = [...ps].map(([p, pp]) => `${p} ${pp}`).join("\n");
     else if (args[0] === "list-sessions") out = [...sessions].map(([id, s]) => `${id}\t${s.name}\t${s.created}`).join("\n");
     else if (args[0] === "list-panes") out = [...sessions].flatMap(([id, s]) => s.panes.map((p) => `${id}\t${s.name}\t${p.pane}\t/work/api\t${p.cmd}\t${p.pid}`)).join("\n");
-    else if (args[0] === "paste-buffer" && notice) code = 1;
+    else if (args[0] === "set-buffer") lastSet = String(args.at(-1));
+    else if (args[0] === "paste-buffer" && notice && lastSet.includes("was taken back")) code = 1; // only the notice's paste fails; the directions went in
     return { pid: 1, onOutput: (f) => setImmediate(() => f({ stream: "stdout", data: out })), onExit: (f) => setImmediate(() => setImmediate(() => f({ code }))) };
   };
   const clock = makeClock();

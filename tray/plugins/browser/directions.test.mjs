@@ -16,7 +16,7 @@ const SPEC = fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pat
 const BLOCKS = [...SPEC.slice(SPEC.indexOf("## The directions")).matchAll(/```\n([\s\S]*?)\n```/g)].map((m) => m[1]);
 const fill = (t) => t.split("<bin>").join(BIN).split("<browser>").join(INFO.browser).split("<label>").join(INFO.label);
 
-function world({ screens = [] } = {}) {
+function world({ screens = [], hook } = {}) {
   const L = [];
   const sessions = new Map([["$1", { name: "api", created: "1000", panes: [{ pane: "%1", pid: 700, cmd: "claude" }] }]]);
   const ps = new Map([[900, 800], [800, 700], [700, 1]]);
@@ -24,11 +24,12 @@ function world({ screens = [] } = {}) {
   const exec = async (cmd, args) => {
     L.push(["exec", cmd, ...args]);
     let out = "", code = 0;
+    if (hook) { const h = await hook(cmd, args); if (h?.code !== undefined) code = h.code; }
     if (cmd === "ps") out = [...ps].map(([p, pp]) => `${p} ${pp}`).join("\n");
     else if (args[0] === "list-sessions") out = [...sessions].map(([id, s]) => `${id}\t${s.name}\t${s.created}`).join("\n");
     else if (args[0] === "list-panes") out = [...sessions].flatMap(([id, s]) => s.panes.map((p) => `${id}\t${s.name}\t${p.pane}\t/work/api\t${p.cmd}\t${p.pid}`)).join("\n");
     else if (args[0] === "capture-pane") out = queue.length ? queue.shift() : "";
-    else if (args[0] === "new-session") { sessions.set("$9", { name: args[args.indexOf("-s") + 1], created: "2000", panes: [{ pane: "%9", pid: 910, cmd: "claude" }] }); ps.set(910, 1); out = `$9\t${args[args.indexOf("-s") + 1]}\t2000\n`; }
+    else if (args[0] === "new-session") { sessions.set("$9", { name: args[args.indexOf("-s") + 1], created: "2000", panes: [{ pane: "%9", pid: 910, cmd: "claude" }] }); ps.set(910, 1); out = `$9\t${args[args.indexOf("-s") + 1]}\t2000\t%9\t910\n`; }
     return { pid: 1, onOutput: (f) => setImmediate(() => f({ stream: "stdout", data: out })), onExit: (f) => setImmediate(() => setImmediate(() => f({ code }))) };
   };
   const clock = makeClock();
@@ -63,20 +64,20 @@ function world({ screens = [] } = {}) {
 test("A372: the directions equal the spec's fenced blocks with only <bin>, <browser> and <label> filled; scripts on adds browser_evaluate and swaps the Rules line; no id or token", () => {
   assert.equal(BLOCKS.length, 3, "base, scripts-on Rules line, loss notice");
   const [base, rules, loss] = BLOCKS;
-  assert.equal(directionsText({ bin: BIN, ...INFO }), fill(base));
+  assert.equal(directionsText({ bin: BIN, ...INFO, binExists: () => true }), fill(base));
   const on = base.split("\n");
   on[1] = on[1].replace(/\.$/, ", browser_evaluate.");
   on[on.findIndex((l) => l.startsWith("Rules:"))] = rules;
-  assert.equal(directionsText({ bin: BIN, ...INFO, scripts: true }), fill(on.join("\n")));
-  assert.ok(!directionsText({ bin: BIN, ...INFO }).includes("browser_evaluate"));
-  for (const t of [directionsText({ bin: BIN, ...INFO }), directionsText({ bin: BIN, ...INFO, scripts: true })]) {
+  assert.equal(directionsText({ bin: BIN, ...INFO, scripts: true, binExists: () => true }), fill(on.join("\n")));
+  assert.ok(!directionsText({ bin: BIN, ...INFO, binExists: () => true }).includes("browser_evaluate"));
+  for (const t of [directionsText({ bin: BIN, ...INFO, binExists: () => true }), directionsText({ bin: BIN, ...INFO, scripts: true, binExists: () => true })]) {
     assert.ok(!/<(bin|browser|label)>/.test(t), "every placeholder is filled");
     assert.ok(t.includes("<tool>") && t.includes("<json args>"), "the CLI line keeps its own placeholders");
     assert.ok(!/[A-Za-z0-9]{16,}/.test(t), "no long random token");
     assert.ok(!/\bg\d+\b|\$\d+|\b700\b/.test(t), "no grant, session or pid");
   }
   assert.equal(lossNotice("the operator pressed Stop"), loss.replace("<reason>", "the operator pressed Stop"));
-  assert.equal(directionsText({ bin: BIN, browser: "Chrome", label: "a\nb\x1b[31m\"" }).split("\n").length, 6, "a label cannot add a line or a key");
+  assert.equal(directionsText({ bin: BIN, browser: "Chrome", label: "a\nb\x1b[31m\"", binExists: () => true }).split("\n").length, 6, "a label cannot add a line or a key");
 });
 
 test("A372/A373: Hand off types the directions once, as set-buffer, paste-buffer -p, Enter into the agent pane; 20 calls, a refusal, a rate-limit hit and an untick type nothing; Stop types the loss notice after the clear", async () => {
@@ -178,4 +179,55 @@ test("A351: Start in a window that already holds a grant is refused before tmux 
   assert.equal(r.grant, undefined);
   await n.clock.advance(6000);
   assert.equal(n.typed().length, 0);
+});
+
+// ---- E80 S5 review fixes ----
+const startIn = (w) => w.panel.request("start", { cli: "claude", project: "/work/api", windowId: 4 }, PROFILE);
+const pastesTo = (w) => w.L.filter((l) => l[0] === "exec" && l[2] === "paste-buffer").map((l) => l.at(-1));
+
+test("review 1: Start records the CLI's own pane; a shell split in before it never gets the directions, and a shell left after the CLI quits gets no notice", async () => {
+  const w = world();
+  const r = await startIn(w);
+  // a plain shell placed first in the session, then the directions fall due
+  w.sessions.set("$9", { ...w.sessions.get("$9"), panes: [{ pane: "%8", pid: 920, cmd: "zsh" }, ...w.sessions.get("$9").panes] });
+  await w.clock.advance(6000);
+  assert.deepEqual(pastesTo(w), ["%9"], "the CLI pane, not the shell");
+  // the CLI quits and a shell is left where it was
+  w.sessions.get("$9").panes = [{ pane: "%9", pid: 930, cmd: "zsh" }];
+  await w.panel.request("stop", { grantId: r.grant.id }, PROFILE);
+  assert.deepEqual(pastesTo(w), ["%9"], "no notice typed into the surviving shell");
+  assert.equal(w.typed().length, 1);
+  assert.ok(w.logged.some((l) => /loss notice not typed/.test(l)));
+});
+
+test("review 2: a failed directions paste is not followed by a loss notice", async () => {
+  const w = world({ hook: (cmd, args) => (args[0] === "paste-buffer" ? { code: 1 } : undefined) });
+  const r = await startIn(w);
+  await w.clock.advance(6000);
+  await w.panel.request("stop", { grantId: r.grant.id }, PROFILE);
+  assert.equal(w.typed().filter((x) => x.text.includes("was taken back")).length, 0, "never told, so no notice");
+});
+
+test("review 2: Stop during the directions paste waits for its Enter; the notice then follows, never between", async () => {
+  let release, hold = false;
+  const gate = new Promise((r) => { release = r; });
+  const w = world({ hook: async (cmd, args) => { if (args[0] === "paste-buffer" && !hold) { hold = true; await gate; } } });
+  const r = await startIn(w);
+  await w.clock.advance(6000);
+  const stopped = w.panel.request("stop", { grantId: r.grant.id }, PROFILE);
+  for (let i = 0; i < 40; i++) await new Promise((x) => setImmediate(x));
+  assert.equal(w.typed().length, 1, "the notice has not started while the directions paste is open");
+  release();
+  await stopped;
+  const kinds = w.L.filter((l) => l[0] === "exec" && ["set-buffer", "paste-buffer", "send-keys"].includes(l[2])).map((l) => (l[2] === "set-buffer" ? (l.at(-1).includes("was taken back") ? "notice" : "directions") : l[2]));
+  assert.deepEqual(kinds, ["directions", "paste-buffer", "send-keys", "notice", "paste-buffer", "send-keys"]);
+});
+
+test("review 3: a bin path that needs quoting is quoted; a bin path that does not exist drops the CLI-door line", () => {
+  const q = directionsText({ bin: "/Users/a b/it's/minion", ...INFO, binExists: () => true });
+  assert.ok(q.includes("<tool>") && q.includes("'/Users/a b/it'\\''s/minion' browser <tool>"), q);
+  assert.ok(q.includes("/opt/x") === false);
+  assert.ok(directionsText({ bin: "/opt/minion/bin/minion", ...INFO, binExists: () => true }).includes(" /opt/minion/bin/minion browser <tool>"), "a safe path stays bare");
+  const none = directionsText({ bin: "/nope/minion", ...INFO, binExists: () => false });
+  assert.ok(!none.includes("/nope") && !none.includes("No such tools?") && none.split("\n").length === 5);
 });
