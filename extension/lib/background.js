@@ -171,9 +171,26 @@ function scheduleReopen() {
   }, wait);
 }
 
+/* T-HUB-VERSION (docs/specs/minion-hub.md V1-V6): the version of the extension-to-host wire, a whole number. It goes up by one only when a message changes
+   shape so the other side cannot read it. The host decides; this side makes no version decision of its own, it only says its number and shows the host's sentence. */
+var WIRE = 1;
+
+/* The host's refusal of a hello (older or newer than the app) is shown where refusals already are: the button's "!" and its tooltip. */
+function showWireError(text) {
+  try {
+    api.action.setBadgeText({ text: "!" });
+    api.action.setBadgeBackgroundColor({ color: "#c62828" });
+    api.action.setTitle({ title: clip(text || "Minion refused this extension.", 200) });
+  } catch (e) { /* no action button here */ }
+}
+
 function openPort() {
   var p = api.runtime.connectNative("com.snowcreeksoftware.minion");
-  installId().then(function (id) { p.postMessage({ op: "hello", id: nextId++, installId: id }); }, function () {});
+  installId().then(function (id) {
+    var helloId = nextId++;
+    waiting.set(helloId, function (reply) { if (reply && reply.ok === false && typeof reply.v === "number") showWireError(reply.error); });
+    p.postMessage({ op: "hello", v: WIRE, id: helloId, installId: id });
+  }, function () {});
   p.onMessage.addListener(function (msg) {
     reconnects = 0;
     if (msg && msg.op === "open") { handleOpen(p, msg); return; }
@@ -213,7 +230,7 @@ function send(rec) {
     waiting.set(id, resolve);
     try {
       if (!port) port = openPort();
-      port.postMessage(Object.assign({ id: id }, rec));
+      port.postMessage(Object.assign({ id: id, v: WIRE }, rec));
     } catch (e) {
       waiting.delete(id);
       resolve({ ok: false, error: String((e && e.message) || e) });

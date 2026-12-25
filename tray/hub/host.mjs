@@ -31,6 +31,21 @@ export const BROWSERS = ["chrome", "arc", "brave", "edge", "firefox"];
 const MAX_FRAME = 64 * 1024; // a record is at most 16 KB; anything far bigger is not ours and is not read
 const MAX_ANSWER_FRAME = 1024 * 1024 + 64 * 1024; // a tool's answer: 1 MB of reply and its envelope (AP12)
 const INSTALL_ID = /^[0-9a-hjkmnp-tv-z]{26}$/;
+// T-HUB-VERSION (docs/specs/minion-hub.md V1-V6): the version of the extension-to-host wire, a whole number. The host ships in the app, so WIRE is the app's.
+// A frame with no v counts as 1. The host checks, before anything is relayed or a link opened; the extension only shows the sentence.
+export const WIRE = 1;
+export const MIN_WIRE = 1;
+const V_NEWER = "This extension is newer than Minion. Update Minion, then try again.";
+const V_OLDER = "This extension is older than Minion. Update the extension, then try again.";
+const V_WHOLE = "Refused: v is a whole number.";
+// null when the frame's v is acceptable, else the sentence to answer with.
+export function wireError(msg, minWire = MIN_WIRE) {
+  const v = msg.v === undefined ? 1 : msg.v;
+  if (!Number.isInteger(v)) return V_WHOLE;
+  if (v > WIRE) return V_NEWER;
+  if (v < minWire) return V_OLDER;
+  return null;
+}
 export const LINK_RETRY_MS = [1000, 5000, 30000, 60000];
 const NOT_RUNNING = "Minion is not running; nothing was recorded.";
 const PANEL_NOT_RUNNING = "Minion is not running.";
@@ -68,9 +83,11 @@ const frame = (obj) => {
   return Buffer.concat([head, body]);
 };
 
-async function relay(msg, { browser, sock }) {
+async function relay(msg, { browser, sock, minWire }) {
   const id = msg && typeof msg === "object" ? msg.id ?? null : null;
   if (!msg || typeof msg !== "object" || Array.isArray(msg)) return { id, ok: false, error: "A message is one record object." };
+  const tooNew = wireError(msg, minWire);
+  if (tooNew) return { id, ok: false, error: tooNew }; // nothing reaches the socket (V2)
   // Only the record's own fields travel on; src comes from --browser, never from the message (spec Decisions).
   const rec = { kind: msg.kind, p: msg.p };
   if (msg.subj !== undefined) rec.subj = msg.subj;
@@ -83,7 +100,7 @@ async function relay(msg, { browser, sock }) {
 }
 
 // Resolves with the exit code. stdin end is the browser closing the port.
-export function runHost({ args, input = process.stdin, output = process.stdout, log = (s) => process.stderr.write(s + "\n"), connect = (s) => net.connect(s), setTimer = setTimeout, clearTimer = clearTimeout }) {
+export function runHost({ args, input = process.stdin, output = process.stdout, log = (s) => process.stderr.write(s + "\n"), connect = (s) => net.connect(s), setTimer = setTimeout, clearTimer = clearTimeout, minWire = MIN_WIRE }) {
   const bi = args.indexOf("--browser");
   const browser = bi >= 0 ? args[bi + 1] : undefined;
   const positional = args.filter((_, i) => bi < 0 || (i !== bi && i !== bi + 1));
@@ -201,14 +218,16 @@ export function runHost({ args, input = process.stdin, output = process.stdout, 
         let msg = null;
         try { msg = JSON.parse(body.toString("utf8")); } catch { /* answered as not a record */ }
         if (msg && typeof msg === "object" && msg.op === "hello") {
+          const refused = wireError(msg, minWire);
+          if (refused) { toExtension({ id: msg.id ?? null, ok: false, v: WIRE, error: refused }); continue; } // no link opens (V5)
           const ok = typeof msg.installId === "string" && INSTALL_ID.test(msg.installId);
           if (ok && !profile) { profile = msg.installId; startLink(); }
-          toExtension({ id: msg.id ?? null, ok });
+          toExtension({ id: msg.id ?? null, ok, ...(ok ? { v: WIRE } : {}) });
           continue;
         }
         if (msg && typeof msg === "object" && msg.op === "panel") { panelRequest(msg); continue; }
         if (msg && typeof msg === "object" && msg.kind === undefined && msg.reqId !== undefined) { answerOpen(msg); continue; }
-        chain = chain.then(() => relay(msg, { browser, sock })).then((reply) => new Promise((done) => output.write(frame(reply), done)));
+        chain = chain.then(() => relay(msg, { browser, sock, minWire })).then((reply) => new Promise((done) => output.write(frame(reply), done)));
       }
     });
     const stop = () => { ending = true; if (retryTimer) clearTimer(retryTimer); link?.destroy(); };
