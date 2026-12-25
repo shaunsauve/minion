@@ -227,3 +227,21 @@ test("BR9: opening a tab needs no cookie value; packs are 0.6.0", () => {
   assert.equal(chromium.action.default_popup, "popup.html");
   assert.doesNotMatch(src("background.js").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, ""), /cookies\.getAll\(\{url/i);
 });
+
+test("review 7: pack.sh --check fails when a packed panel.js drifts from lib/", async () => {
+  const os = await import("node:os");
+  const cp = await import("node:child_process");
+  const pth = await import("node:path");
+  const fsm = await import("node:fs");
+  const real = pth.join(pth.dirname(new URL(import.meta.url).pathname), "..", "..", "..", "extension");
+  const tmp = fsm.mkdtempSync(pth.join(os.tmpdir(), "pack-"));
+  try {
+    fsm.cpSync(real, tmp, { recursive: true, filter: (s) => !s.includes("node_modules") });
+    const run = () => cp.spawnSync("bash", [pth.join(tmp, "scripts", "pack.sh"), "--check"], { encoding: "utf8" });
+    assert.equal(run().status, 0, "a copy that matches passes");
+    fsm.appendFileSync(pth.join(tmp, "apps", "chromium", "panel.js"), "\n// drift\n");
+    const r = run();
+    assert.notEqual(r.status, 0);
+    assert.match(r.stderr, /drift: lib\/panel\.js/);
+  } finally { fsm.rmSync(tmp, { recursive: true, force: true }); }
+});

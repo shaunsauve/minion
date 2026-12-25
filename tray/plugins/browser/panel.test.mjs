@@ -178,3 +178,20 @@ test("review 6: the pane is resolved again every frame; a restarted tmux that mo
   list = LIST.split("\n").filter((l) => !l.startsWith("$1")).join("\n") + "\n";
   assert.deepEqual(await panel.request("frame", {}, "p"), { sessionId: "$1", ended: true });
 });
+
+test("review 7: a view during a tmux timeout is answered ok, keeps the watch, and the next good frame is sent in full", async () => {
+  let mode = "ok";
+  const { exec } = fakeExec((c, a) => {
+    if (a[0] === "list-panes") return mode === "ok" ? { out: LIST } : { out: "", code: null };
+    return { out: "same\n" };
+  });
+  const panel = createPanel({ exec });
+  await panel.request("view", { sessionId: "$1", visible: true }, "p");
+  assert.equal((await panel.request("frame", {}, "p")).text, "same");
+  mode = "timeout";
+  assert.deepEqual(await panel.request("view", { sessionId: "$1", visible: true }, "p"), { intervalMs: 250 }, "not a refusal");
+  assert.equal(await panel.request("frame", {}, "p"), null, "the slow beat is skipped, the watch stays");
+  mode = "ok";
+  assert.equal((await panel.request("frame", {}, "p")).text, "same", "recovered: the current screen is sent again");
+  assert.equal(await panel.request("frame", {}, "p"), null);
+});

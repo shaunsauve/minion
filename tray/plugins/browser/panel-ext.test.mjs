@@ -149,3 +149,38 @@ test("review 5: the compose box sends one line: newlines become spaces and contr
   p.el("compose").handlers.submit({ preventDefault() {} });
   assert.equal(p.sent.filter((m) => m.req === "keys").at(-1).args.text, "a bc");
 });
+
+async function openWatch(p) {
+  await p.tick(); await p.tick();
+  p.answer(true, { result: { tmux: true, sessions: [{ id: "$1", name: "api", cli: "claude", project: "/p" }] } });
+  await p.tick();
+  p.el("rows").children[0].children[1].handlers.click();
+  p.answer(true, { result: { intervalMs: 250 } });
+  p.port.deliver({ op: "pane", sessionId: "$1", cols: 1, rows: 1, text: "SCREEN" });
+}
+
+test("review 7: after the session ended the heartbeat stops and the final frame and label stay", async () => {
+  const p = bootPage();
+  await openWatch(p);
+  p.port.deliver({ op: "pane", sessionId: "$1", ended: true });
+  assert.equal(p.el("state").textContent, "Session ended");
+  const before = p.sent.length;
+  p.timers[0]();
+  assert.equal(p.sent.length, before, "no view is sent for an ended session");
+  assert.equal(p.el("term").textContent, "SCREEN");
+  assert.equal(p.el("state").textContent, "Session ended");
+});
+
+test("review 7: a refused heartbeat view keeps the screen; only a link-down error clears it", async () => {
+  const p = bootPage();
+  await openWatch(p);
+  p.timers[0]();
+  p.answer(false, { error: "that session is not one of the listed agent sessions" });
+  await p.tick();
+  assert.equal(p.el("term").textContent, "SCREEN", "a refusal does not wipe the screen");
+  p.timers[0]();
+  p.answer(false, { error: "Minion is not running; nothing was recorded." });
+  await p.tick();
+  assert.equal(p.el("term").textContent, "", "link down shows the notice instead");
+  assert.equal(p.el("notice").textContent, "Open Minion to use the side panel.");
+});
