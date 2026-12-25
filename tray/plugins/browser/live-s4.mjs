@@ -22,6 +22,8 @@ const CHROME = path.join(process.env.HOME, ".cache/puppeteer/chrome/mac-146.0.76
 const SCRIPTS_OFF = "Scripts are off for this grant; the operator can allow them when handing over the browser.";
 const PASSWORD = "Typing into password fields is not allowed; ask the operator to sign in.";
 const NOT_WEB = "Only http and https addresses.";
+const UPLOAD = "Uploading files is not allowed.";
+const UNCHECKED = "That field cannot be checked for a password; click a plain field first, or ask the operator to type it.";
 const OUT = "That tab is not in the window you were given.";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const results = [];
@@ -51,6 +53,11 @@ fixture = http.createServer((req, res) => {
     return res.end(page(`<h1>Form</h1><form method=post action=/submit><label>Name <input id=n name=name></label><label>Password <input id=p name=pw type=password></label><label>Code <input id=o name=otp autocomplete=one-time-code></label>
 <label>Color <select id=c name=color><option value=r>Red</option><option value=b>Blue</option></select></label><input id=f type=file name=up><button id=go type=submit>Send</button></form><div style="height:3000px"></div>
 <script>document.getElementById("go").addEventListener("click",function(e){navigator.sendBeacon("/beacon?trusted="+e.isTrusted)})</script>`));
+  }
+  if (req.url.startsWith("/traps")) {
+    return res.end(page(`<h1>Traps</h1><input id=trap aria-label=Trap onfocus="document.getElementById('pw').focus()"><input id=flip aria-label=Flip onfocus="this.type='password'"><input id=pw type=password aria-label=Secret>
+<iframe id=fr title=Frame srcdoc="<input id=ip type=password aria-label=Inner>"></iframe><div id=host></div><button id=pick onclick="document.getElementById('fi').click()">Pick</button><label for=fi id=lab>Label</label><input id=fi type=file style="position:absolute;left:-999px">
+<script>var r=document.getElementById("host").attachShadow({mode:"closed",delegatesFocus:true});r.innerHTML="<input id=sp type=password>";window.focusShadow=function(){r.getElementById("sp").focus()}</script>`));
   }
   res.end(page(`<h1>Other ${req.url}</h1>`));
 });
@@ -212,6 +219,34 @@ try {
   check("A366: browser_tab_switch flips the active tab", sw1.code === 0 && act1 === tabA && sw2.code === 0 && act2 === newId, `${act1} ${act2}`);
   const outside = await cli(S1.id, "tab_switch", { tabId: B.tabId });
   check("AP4: a tab of window B cannot be switched to or closed from A", outside.err === OUT && (await cli(S1.id, "tab_close", { tabId: B.tabId })).err === OUT);
+
+  // ---- AP7 review fixes: what actually took focus is judged by the browser; the file picker never opens ----
+  await cli(S1.id, "navigate", { tabId: newId, url: FX + "/traps" });
+  const T = await until(() => pageTarget(`${FX}/traps`), 10000, "traps page");
+  const tval = (id) => evalIn(T, `document.getElementById(${JSON.stringify(id)}).value`);
+  const tsnap = await cli(S1.id, "snapshot", { tabId: newId });
+  const tref = (n) => tsnap.json?.p?.page?.nodes?.find((x) => x.name.trim() === n)?.ref;
+  for (const [what, name] of [["an onfocus handler that moves focus to a password field", "Trap"], ["a field that flips to type=password on focus", "Flip"]]) {
+    const r = tref(name) ? await cli(S1.id, "type", { tabId: newId, ref: tref(name), text: "hunter2" }) : { err: "no ref", out: tsnap.out.slice(0, 600) };
+    check(`AP7: type into ${what} is refused and the password field stays empty`, [PASSWORD, UNCHECKED].includes(r.err) && (await tval("pw")) === "" && (await tval("flip")) === "", r.err + r.out);
+  }
+  const fr = tref("Frame") ? await cli(S1.id, "type", { tabId: newId, ref: tref("Frame"), text: "hunter2" }) : { err: "no ref" };
+  check("AP7: type onto an iframe ref is refused (nothing typed into its password field)", [PASSWORD, UNCHECKED].includes(fr.err) && (await evalIn(T, `document.getElementById("fr").contentDocument.getElementById("ip").value`)) === "", fr.err + (fr.out ?? ""));
+  await evalIn(T, `window.focusShadow()`); // a password inside a closed shadow root: page script cannot see it, the browser's tree can
+  const sh = await cli(S1.id, "key", { tabId: newId, key: "a" });
+  check("AP7: a key into a password field inside a closed shadow root is refused", sh.err === PASSWORD || sh.err === UNCHECKED, sh.err + sh.out);
+  const shT = await cli(S1.id, "type", { tabId: newId, text: "a" });
+  check("AP7: and so is type with no ref", shT.err === PASSWORD || shT.err === UNCHECKED, shT.err + shT.out);
+  await evalIn(T, `document.getElementById("fi").focus()`);
+  const kf = await cli(S1.id, "key", { tabId: newId, key: " " }), ke = await cli(S1.id, "key", { tabId: newId, key: "Enter" });
+  check("AP7: Space and Enter on a focused file input are refused", kf.err === UPLOAD && ke.err === UPLOAD, kf.err + ke.err);
+  const pk = tref("Pick") ? await cli(S1.id, "click", { tabId: newId, ref: tref("Pick") }) : { err: "no ref" };
+  check("AP7: a button whose handler calls input.click() is refused with the upload sentence", pk.err === UPLOAD, pk.err + (pk.out ?? ""));
+  const lab = tref("Label") ? await cli(S1.id, "click", { tabId: newId, ref: tref("Label") }) : { err: "no ref", out: "" };
+  check("AP7: a <label for=file> click is refused too (or hits nothing)", lab.err === UPLOAD || lab.err === "no ref", lab.err + lab.out);
+  const still = await cli(S1.id, "tabs", {});
+  check("AP7: the tab still answers after the picker was held back", still.code === 0 && still.json.p.page.tabs.some((t) => t.tabId === newId), still.err);
+  await cli(S1.id, "navigate", { tabId: newId, url: FX + "/two" });
 
   // ---- window B, S2, ticked ----
   const offeredB = await handOff(PB, S2.name, true);

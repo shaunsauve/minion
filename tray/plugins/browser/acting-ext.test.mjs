@@ -13,6 +13,7 @@ const PASSWORD = "Typing into password fields is not allowed; ask the operator t
 const NOT_WEB = "Only http and https addresses.";
 const SCRIPTS_OFF = "Scripts are off for this grant; the operator can allow them when handing over the browser.";
 const UPLOAD = "Uploading files is not allowed.";
+const UNCHECKED = "That field cannot be checked for a password; click a plain field first, or ask the operator to type it.";
 const NO_GRANT = "No browser is handed to this session. Ask the operator to open Minion's side panel and hand this session the browser.";
 
 // backend node id -> what DOM.describeNode says. 3 name field, 4 password, 6 one-time code, 8 current-password, 9 file input, 10 select, 11 submit button, 12 new-password.
@@ -20,9 +21,14 @@ const NODES = {
   3: { nodeName: "INPUT", attributes: ["type", "text", "name", "name"] }, 4: { nodeName: "INPUT", attributes: ["type", "password"] }, 6: { nodeName: "INPUT", attributes: ["type", "text", "autocomplete", "one-time-code"] },
   8: { nodeName: "INPUT", attributes: ["type", "text", "autocomplete", "current-password"] }, 9: { nodeName: "INPUT", attributes: ["type", "file"] }, 10: { nodeName: "SELECT", attributes: ["name", "color"] },
   11: { nodeName: "BUTTON", attributes: ["type", "submit"] }, 12: { nodeName: "INPUT", attributes: ["autocomplete", "new-password"] },
+  // focus traps: 13 moves focus to the password field on focus, 14 flips itself to type=password on focus, 15 is a delegatesFocus host whose focus lands on 16 (a password inside a closed shadow root),
+  // 17 is an iframe whose focus lands on 18 (a password inside it), 19 is a button that calls input.click() on a file input
+  13: { nodeName: "INPUT", attributes: ["type", "text", "name", "trap"] }, 14: { nodeName: "INPUT", attributes: ["type", "text", "name", "flip"] }, 15: { nodeName: "DIV", attributes: ["id", "host"] },
+  16: { nodeName: "INPUT", attributes: ["type", "password"] }, 17: { nodeName: "IFRAME", attributes: ["src", "/inner"] }, 18: { nodeName: "INPUT", attributes: ["type", "password"] }, 19: { nodeName: "BUTTON", attributes: ["id", "pick"] },
 };
 const AX = [
   ["textbox", "Name", 3], ["textbox", "Password", 4], ["textbox", "Code", 6], ["textbox", "Old", 8], ["button", "Choose file", 9], ["combobox", "Color", 10], ["button", "Send", 11], ["textbox", "New", 12],
+  ["textbox", "Trap", 13], ["textbox", "Flip", 14], ["textbox", "Host", 15], ["textbox", "Hidden", 16], ["Iframe", "Frame", 17], ["textbox", "Inner", 18], ["button", "Pick", 19],
 ].map(([role, name, id], i) => ({ nodeId: String(i + 2), parentId: "1", ignored: false, role: { value: role }, name: { value: name }, backendDOMNodeId: id }));
 
 function world() {
@@ -31,9 +37,11 @@ function world() {
   const wins = new Map([[1, { id: 1, type: "normal", incognito: false, focused: true }], [2, { id: 2, type: "normal", incognito: false, focused: false }]]);
   const tab = (id, windowId, url, extra = {}) => ({ id, windowId, url, title: `T${id}`, active: id === 11 || id === 21, status: "complete", incognito: false, ...extra });
   const tabs = new Map([[11, tab(11, 1, "http://127.0.0.1:8000/form")], [12, tab(12, 1, "http://127.0.0.1:8000/two")], [21, tab(21, 2, "http://127.0.0.1:8000/other")]]);
+  const nodes = structuredClone(NODES);
   const attached = new Set();
   const cmds = [];
-  const hooks = { focus: { editable: true, secret: false, file: false }, evalResult: null, evalHang: false, script: { scrollX: 0, scrollY: 400 }, nextTabId: 40 };
+  // focused: the backend node the browser says has focus (null: it cannot say); onFocus: DOM.focus on key lands focus on the value instead; flip: a node whose attributes change when focused; atPoint: what is under a click's x,y
+  const hooks = { focused: 3, onFocus: {}, flip: {}, atPoint: 11, chooserOnClick: false, onAttach: null, evalResult: null, evalHang: false, script: { scrollX: 0, scrollY: 400 }, nextTabId: 40 };
   const E = { tabs: ev(), win: ev() };
   const chrome = {
     runtime: { lastError: null },
@@ -52,14 +60,20 @@ function world() {
     debugger: {
       onDetach: ev(), onEvent: ev(),
       getTargets: (cb) => cb([]),
-      attach: (t, _v, cb) => { calls.push(["attach", t.tabId]); attached.add(t.tabId); cb(); },
+      attach: (t, _v, cb) => { calls.push(["attach", t.tabId]); attached.add(t.tabId); hooks.onAttach?.(); cb(); },
       detach: (t, cb) => { calls.push(["detach", t.tabId]); attached.delete(t.tabId); cb(); },
       sendCommand: (t, method, params, cb) => {
         calls.push(["cmd", t.tabId, method]);
         cmds.push({ tabId: t.tabId, method, params });
         let r = {};
-        if (method === "Accessibility.getFullAXTree") r = { nodes: [{ nodeId: "1", ignored: false, role: { value: "RootWebArea" }, name: { value: "F" }, backendDOMNodeId: 1 }, ...AX] };
-        else if (method === "DOM.describeNode") { const n = NODES[params.backendNodeId]; if (!n) { chrome.runtime.lastError = { message: "Could not find node with given id" }; } else r = { node: n }; }
+        if (method === "Accessibility.getFullAXTree") {
+          const foc = (id) => (hooks.focused === id ? [{ name: "focused", value: { value: true } }] : undefined);
+          r = { nodes: [{ nodeId: "1", ignored: false, role: { value: "RootWebArea" }, name: { value: "F" }, backendDOMNodeId: 1, properties: foc(1) }, ...AX.map((n) => ({ ...n, properties: foc(n.backendDOMNodeId) }))] };
+        }
+        else if (method === "DOM.focus") { const to = params.backendNodeId in hooks.onFocus ? hooks.onFocus[params.backendNodeId] : params.backendNodeId; hooks.focused = to; if (hooks.flip[params.backendNodeId]) nodes[params.backendNodeId] = hooks.flip[params.backendNodeId]; }
+        else if (method === "DOM.getNodeForLocation") r = { backendNodeId: hooks.atPoint };
+        else if (method === "Input.dispatchMouseEvent") { if (hooks.chooserOnClick && params.type === "mousePressed") chrome.debugger.onEvent.fire({ tabId: t.tabId }, "Page.fileChooserOpened", { frameId: "f", mode: "selectSingle" }); }
+        else if (method === "DOM.describeNode") { const n = nodes[params.backendNodeId]; if (!n) { chrome.runtime.lastError = { message: "Could not find node with given id" }; } else r = { node: n }; }
         else if (method === "DOM.getBoxModel") r = { model: { content: [100, 200, 140, 200, 140, 220, 100, 220] } };
         else if (method === "DOM.resolveNode") r = { object: { objectId: `o${params.backendNodeId}` } };
         else if (method === "Runtime.callFunctionOn") r = { result: { value: true } };
@@ -67,7 +81,7 @@ function world() {
           if (params.awaitPromise === true) {
             if (hooks.evalHang) return; // never answers
             r = hooks.evalResult ?? { result: { type: "string", value: "Fixture" } };
-          } else r = { result: { value: hooks.focus } };
+          }
         }
         cb(r); chrome.runtime.lastError = null;
       },
@@ -184,14 +198,76 @@ test("A367: typing into a password, one-time-code, current- or new-password fiel
   assert.equal((await s.ask("type", { tabId: 11, ref: file, text: "x" })).error, UPLOAD);
   assert.equal(s.has("Input.dispatchMouseEvent"), false);
   // the focused field, no ref
-  s.hooks.focus = { editable: true, secret: true, file: false };
+  s.hooks.focused = 4;
   assert.equal((await s.ask("type", { tabId: 11, text: "hunter2" })).error, PASSWORD);
   assert.equal((await s.ask("key", { tabId: 11, key: "a" })).error, PASSWORD);
   assert.equal((await s.ask("key", { tabId: 11, key: "Enter" })).ok, true, "Enter is not a character");
-  s.hooks.focus = null; // cannot be checked: nothing is typed
+  s.hooks.focused = null; // cannot be checked: nothing is typed
   assert.equal((await s.ask("type", { tabId: 11, text: "x" })).ok, false);
   assert.equal(s.has("Input.insertText"), false);
   assert.equal(new RegExp("setFile" + "InputFiles").test(fs.readFileSync(path.join(lib, "panel.grant.js"), "utf8")), false);
+});
+
+// Each of these put the text in a password field on the head that probed only before the focus move (or inside the page): the browser's own idea of "focused" is what is judged, after the move.
+test("A367: type is judged by what actually took focus - an onfocus redirect, a type flip, a delegatesFocus host, a frame, a focus nobody can name", async () => {
+  const s = setup();
+  s.grant();
+  const trap = await refOf(s, "Trap"), flip = await refOf(s, "Flip"), host = await refOf(s, "Host"), frame = await refOf(s, "Frame");
+  s.hooks.onFocus = { 13: 4, 15: 16, 17: 18 }; // onfocus moves focus to the password field; the host delegates into a closed shadow root; the frame's inner field takes it
+  s.hooks.flip = { 14: { nodeName: "INPUT", attributes: ["type", "password"] } };
+  for (const [what, ref] of [["onfocus moves focus", trap], ["type flips on focus", flip], ["delegatesFocus host", host], ["iframe ref", frame]]) {
+    const r = await s.ask("type", { tabId: 11, ref, text: "hunter2" });
+    assert.equal(r.ok, false, what);
+    assert.ok([PASSWORD, UNCHECKED].includes(r.error), `${what}: ${r.error}`);
+  }
+  assert.equal(s.has("Input.insertText"), false, "nothing was inserted anywhere");
+  s.hooks.onFocus = { 13: null }; // focus goes nowhere the browser can name: fail closed
+  assert.equal((await s.ask("type", { tabId: 11, ref: trap, text: "x" })).error, UNCHECKED);
+  assert.equal(s.has("Input.insertText"), false);
+  s.hooks.onFocus = {}; s.hooks.focused = 3;
+  assert.equal((await s.ask("type", { tabId: 11, ref: await refOf(s, "Name"), text: "Ann" })).ok, true, "a plain field still takes text");
+});
+
+test("A367: key sees a password inside a closed shadow root (the page cannot hide it), and Space or Enter on a focused file input is refused", async () => {
+  const s = setup();
+  s.grant();
+  s.hooks.focused = 16; // password in a closed shadow root: only the browser's tree names it
+  assert.equal((await s.ask("key", { tabId: 11, key: "a" })).error, PASSWORD);
+  assert.equal((await s.ask("type", { tabId: 11, text: "a" })).error, PASSWORD);
+  s.hooks.focused = 18; // inside a frame
+  assert.equal((await s.ask("key", { tabId: 11, key: "a" })).error, PASSWORD);
+  assert.equal(s.has("Input.dispatchKeyEvent"), false);
+  s.hooks.focused = 9; // a file input
+  for (const key of [" ", "Enter", "Return"]) assert.equal((await s.ask("key", { tabId: 11, key })).error, UPLOAD, key);
+  assert.equal(s.has("Input.dispatchKeyEvent"), false, "no key reached the file input");
+  assert.equal((await s.ask("key", { tabId: 11, key: "Tab" })).ok, true, "Tab can leave it");
+  assert.equal(s.has("Runtime.evaluate"), false, "focus is never asked of the page's own script");
+});
+
+test("A367: a file chooser is never shown: interception is on from the attach, and one that opens answers the call that opened it with the upload refusal", async () => {
+  const s = setup();
+  s.grant();
+  const pick = (await s.ask("snapshot", { tabId: 11 })).result.page.nodes.find((x) => x.name === "Pick").ref;
+  assert.ok(s.has("Page.setInterceptFileChooserDialog", (p) => p.enabled === true), "the picker is intercepted");
+  s.hooks.chooserOnClick = true; // a button whose handler calls input.click()
+  let r = await s.ask("click", { tabId: 11, ref: pick });
+  assert.deepEqual([r.ok, r.error], [false, UPLOAD]);
+  assert.equal(s.cmds.some((c) => c.method === "DOM.setFile" + "InputFiles"), false, "no file was ever given to it");
+  r = await s.ask("click", { tabId: 11, x: 5, y: 6 });
+  assert.deepEqual([r.ok, r.error], [false, UPLOAD], "by position too");
+  s.hooks.chooserOnClick = false;
+  assert.equal((await s.ask("tabs")).ok, true, "the tab still answers");
+  s.hooks.atPoint = 9; // a click on the file input itself, by position
+  assert.equal((await s.ask("click", { tabId: 11, x: 5, y: 6 })).error, UPLOAD);
+});
+
+test("A369: unticking Allow scripts while the debugger is still attaching stops the script", async () => {
+  const s = setup();
+  s.grant({ scripts: true });
+  s.hooks.onAttach = () => s.G.scriptsOff("g1");
+  const r = await s.ask("evaluate", { tabId: 11, script: "window.__ran=1" });
+  assert.deepEqual([r.ok, r.error], [false, SCRIPTS_OFF]);
+  assert.equal(s.cmds.some((c) => c.params?.awaitPromise === true), false, "the script never reached the page");
 });
 
 test("A367: an address that is not http or https (about:blank allowed) is refused by navigate and tab_new, and a tab sitting on one refuses every tool", async () => {
@@ -324,4 +400,46 @@ test("A369: the panel's Hand off request is built from the checkbox and is untic
   assert.deepEqual(JSON.parse(JSON.stringify(P.handoffArgs("$1", true, true))), { sessionId: "$1", allowScripts: true, move: true });
   assert.equal(P.grantLabel("api", true), "Browser handed to api · Scripts allowed");
   assert.equal(P.grantLabel("api", false), "Browser handed to api");
+});
+
+// AP14 default: the panel's own page, run over a stub DOM built from panel.html, starts every Hand off offer with Allow scripts unticked - the first, and the one after a grant ends.
+test("A369: the Allow scripts box is unticked whenever Hand off is offered, including after a grant ends; a tick is sent only when the operator made it", async () => {
+  const html = fs.readFileSync(path.join(lib, "panel.html"), "utf8");
+  const els = new Map();
+  const mk = (id, tag = "div", attrs = "") => {
+    const l = {};
+    const e = { id, tag, hidden: /\bhidden\b/.test(attrs), checked: tag === "input" && /\bchecked\b/.test(attrs), value: "", disabled: false, textContent: "", className: "", children: [], parentNode: { scrollTop: 0, scrollHeight: 0 },
+      addEventListener: (t, f) => { (l[t] ??= []).push(f); }, fire: (t) => (l[t] ?? []).forEach((f) => f({ preventDefault() {} })), click() { e.fire("click"); },
+      appendChild(c) { e.children.push(c); return c; }, removeChild: () => {}, get firstChild() { return e.children[0]; } };
+    return e;
+  };
+  for (const m of html.matchAll(/<(\w+)([^>]*?)\bid="([^"]+)"([^>]*)>/g)) els.set(m[3], mk(m[3], m[1], m[2] + " " + m[4]));
+  const document = { getElementById: (id) => els.get(id), createElement: (t) => mk("", t), addEventListener() {}, visibilityState: "visible" };
+  const posted = [];
+  let onMsg = null;
+  const answer = { sessions: { ok: true, result: { tmux: true, sessions: [{ id: "$1", name: "api", cli: "claude", project: "/p" }] } }, clis: { ok: false }, view: { ok: true }, attach: { ok: true, result: { grant: { id: "g1", scripts: true } } }, stop: { ok: true } };
+  const port = { postMessage: (m) => { posted.push(m); setTimeout(() => onMsg({ op: "panel", id: m.id, ...(answer[m.req] ?? { ok: true }) }), 0); }, onMessage: { addListener: (f) => { onMsg = f; } }, onDisconnect: { addListener() {} } };
+  const ctx = vm.createContext({ document, navigator: { userAgent: "Chrome/146" }, location: { search: "?windowId=7" }, setInterval: () => 0, setTimeout, clearTimeout, chrome: { runtime: { connect: () => port }, windows: { get: async () => ({ incognito: false }) } } });
+  vm.runInContext(fs.readFileSync(path.join(lib, "panel.js"), "utf8"), ctx);
+  const tick = () => new Promise((r) => setTimeout(r, 15));
+  const offered = () => !els.get("handoff").hidden && !els.get("scriptsask").hidden;
+  await tick();
+  els.get("rows").children[0].children[1].click(); // "Just watch" on the listed session
+  await tick();
+  assert.equal(offered(), true, "Hand off and the Allow scripts box are offered");
+  assert.equal(els.get("scripts").checked, false, "first offer: unticked");
+  els.get("handoff").click();
+  await tick();
+  assert.equal("allowScripts" in posted.find((m) => m.req === "attach").args, false, "an untouched box sends no tick");
+  els.get("stop").click();
+  await tick();
+  assert.equal(offered(), true, "offered again after the grant ended");
+  assert.equal(els.get("scripts").checked, false, "second offer: unticked");
+  els.get("scripts").checked = true; // the operator's own tick
+  els.get("handoff").click();
+  await tick();
+  assert.equal(posted.filter((m) => m.req === "attach").at(-1).args.allowScripts, true, "a tick the operator made is sent");
+  els.get("stop").click();
+  await tick();
+  assert.equal(offered() && els.get("scripts").checked === false, true, "and the tick does not survive the grant");
 });
