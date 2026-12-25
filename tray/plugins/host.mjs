@@ -270,7 +270,7 @@ export function createPluginHost({
       case "services.call": if (!(perms.services ?? []).includes(a?.name)) deny("services"); return callService(a.name, a.args);
       // Is a provider running right now? Lets a caller tell "turned off" (say so) from "slow" (say nothing), which `call` deliberately cannot.
       case "services.has": if (!(perms.services ?? []).includes(a?.name)) deny("services"); return [...plugins.values()].some((q) => running(q) && q.enabled && q.reg.serviceNames.has(a.name));
-      case "projects.list": if (!projectsRead(perms)) deny("projects"); return services.projects?.() ?? [];
+      case "projects.list": if (!projectsRead(perms)) deny("projects"); return (services.projects?.() ?? []).map(({ lastBy, ...row }) => (perms.accounts === "read" && lastBy ? { ...row, lastBy } : row)); // lastBy (account id -> last-used ms, T-LAST-ACCOUNT) names accounts: only with accounts: "read"
       case "projects.add": {
         if (perms.projects !== "write") deny("projects");
         if (!services.projectsAdd) throw new Error("projects.add is not available");

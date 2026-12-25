@@ -122,6 +122,16 @@ export function aiSessionId(file) {
 // AI session log matched.
 export const accountText = (log) => (!log ? "unknown" : log.accountId ? log.login : `${log.login} login, not in Usage yet`);
 
+// T-LAST-ACCOUNT (AG-USE): a log folder several accounts share (`log.candidates`, accounts.json order) belongs to the one that last spent tokens on
+// this project: the largest `project.lastBy[accountId]` (ms). No data, or a tie: the first candidate, so `account` is still sent.
+export function withLastAccount(log, project) {
+  if (!log?.candidates?.length) return log;
+  const by = project?.lastBy ?? {};
+  let pick = log.candidates[0];
+  for (const c of log.candidates) if ((by[c.id] ?? 0) > (by[pick.id] ?? 0)) pick = c;
+  return { ...log, accountId: pick.id, login: pick.name || log.login };
+}
+
 // -> [{pid, provider, cwd, project, projectId, login, model, matched, state, idleMs, started, cpu, cmd, children: [...]}], newest first.
 // opts: {now, home, roots, projects, workingMs, cpuPercent, find (log lookup, default bestLog)}
 export function buildRows(procs, cwds, opts) {
@@ -148,6 +158,7 @@ export function buildRows(procs, cwds, opts) {
     // A short name, never a path (operator 2026-12-15: "a simple agent name should be inferred, not just the full path"): the Minion project, else
     // the repo the worktree belongs to, else the folder of the repo it runs in (or its own folder), "~" for the home folder itself. The path is in Folder.
     const simple = !cwd ? "unknown" : realOr(cwd) === realOr(home) ? "~" : path.basename(where && realOr(where) !== realOr(home) ? where : cwd) || tilde(cwd, home);
+    if (log) log = withLastAccount(log, proj);
     if (proj) listed.add(a.pid);
     rows.set(a.pid, {
       pid: a.pid,

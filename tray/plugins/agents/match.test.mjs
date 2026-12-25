@@ -257,7 +257,7 @@ test("logRoots: a folder that belongs to one account carries that account's id a
   fs.mkdirSync(path.join(home, ".grok"));
   const roots = logRoots({ home, env: {}, usageRoot: path.join(home, "u"), accounts: [{ id: "k3f9a2c1", provider: "claude", name: "Max (work)" }, { id: "g1", provider: "grok", name: "Grok A" }, { id: "g2", provider: "grok", name: "Grok B" }] });
   assert.deepEqual(roots.find((r) => r.family === "claude"), { family: "claude", dir: path.join(home, ".claude"), login: "Max (work)", accountId: "k3f9a2c1" });
-  assert.deepEqual(roots.find((r) => r.family === "grok"), { family: "grok", dir: path.join(home, ".grok"), login: "grok", accountId: null }, "two grok accounts: the default folder is neither");
+  assert.deepEqual(roots.find((r) => r.family === "grok"), { family: "grok", dir: path.join(home, ".grok"), login: "Grok A", accountId: "g1", candidates: [{ id: "g1", name: "Grok A" }, { id: "g2", name: "Grok B" }] }, "T-LAST-ACCOUNT: two grok accounts share the default folder: both are candidates, the first in accounts order by default");
 });
 
 test("logRoots: a login folder Minion matched to an account by identity (accounts[].dirs) carries that account, whatever its folder is called", () => {
@@ -310,4 +310,20 @@ test("names: the folder's name, not its path; a tmux name chosen by the operator
   assert.equal(name(11), "a", "session 'work' spans two repos and its windows are default names: the folder's name");
   assert.equal(name(12), "b");
   assert.equal(name(13), "Wiki", "a Minion project's name wins over the window name 'api'");
+});
+
+test("T-LAST-ACCOUNT (AG-USE): a shared log folder's row names the account with the newest lastBy on that project; no data is the first candidate", () => {
+  const x = world();
+  const cwd = path.join(x.home, "src", "iahp");
+  x.mkdir(cwd);
+  const now = at("12 Dec 2026 12:00:00");
+  x.claudeLog(path.join(x.home, ".claude"), cwd, "live", { start: at("12 Dec 2026 10:00:05"), last: now - 60_000 });
+  const accounts = [{ id: "A", provider: "claude", name: "Claude A" }, { id: "B", provider: "claude", name: "Claude B" }];
+  const roots = logRoots({ home: x.home, usageRoot: path.join(x.root, "usage"), accounts, env: {} });
+  const procs = parsePs("100 99 Sat 12 Dec 10:00:00 2026 0.0 claude");
+  const row = (lastBy) => buildRows(procs, new Map([[100, cwd]]), opts(x, now, { roots, projects: [{ id: "p1", name: "iahp", path: cwd, ...(lastBy ? { lastBy } : {}) }] }))[0];
+  assert.deepEqual([row({ A: 2, B: 9 }).accountId, row({ A: 2, B: 9 }).account], ["B", "Claude B"]);
+  assert.equal(row({ A: 9, B: 2 }).accountId, "A");
+  assert.equal(row({}).accountId, "A", "no data: first candidate, account still sent");
+  assert.equal(row(null).accountId, "A");
 });

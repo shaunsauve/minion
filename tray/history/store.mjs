@@ -404,7 +404,7 @@ const spent = (e) => (e.in || 0) + (e.out || 0) + (e.cw || 0);
 const subSpent = (e) => (e.subt != null ? Number(e.subt) || 0 : e.sub ? spent(e) : 0);
 
 // Every repo the logs charged tokens to in the last 13 months, one entry per recorded folder: [{path (absolute), name, tokens30,
-// accounts {id: tokens30}, last}]. Names and paths only (R14); the caller merges by real path.
+// accounts {id: tokens30}, lastBy {id: ms}, last}]. `lastBy` (T-LAST-ACCOUNT): the newest record time (`l`) of any 30-day line per account. Names and paths only (R14); the caller merges by real path.
 export function projectsUsed({ now = Date.now(), days = 30 } = {}) {
   const known = readJson(path.join(historyDir(), "repos.json"))?.repos ?? {};
   const from13 = now - RANGES["13mo"], from30 = now - days * DAY, from3m = now - RANGES["3mo"];
@@ -414,12 +414,12 @@ export function projectsUsed({ now = Date.now(), days = 30 } = {}) {
     const p = repoPath(k);
     if (!p || !k.name || hs < from13 || hs > now || !spent(e) && !e.cr) continue;
     let cur = per.get(p);
-    if (!cur) per.set(p, (cur = { path: p, name: k.name, tokens30: 0, tokens3m: 0, tokens13: 0, accounts: {}, last: 0 }));
+    if (!cur) per.set(p, (cur = { path: p, name: k.name, tokens30: 0, tokens3m: 0, tokens13: 0, accounts: {}, lastBy: {}, last: 0 }));
     const last = Date.parse(e.l) || hs;
     if (last > cur.last) cur.last = last;
     cur.tokens13 += spent(e);
     if (hs >= from3m) cur.tokens3m += spent(e);
-    if (hs >= from30) { cur.tokens30 += spent(e); cur.accounts[e.a] = (cur.accounts[e.a] || 0) + spent(e); }
+    if (hs >= from30) { cur.tokens30 += spent(e); cur.accounts[e.a] = (cur.accounts[e.a] || 0) + spent(e); if (last > (cur.lastBy[e.a] || 0)) cur.lastBy[e.a] = last; }
   }
   return [...per.values()];
 }
