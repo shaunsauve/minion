@@ -101,25 +101,32 @@ function panelUp(p, msg) {
     forward();
     return;
   }
-  if (msg.req === "attach" && !grants) {
+  if ((msg.req === "attach" || msg.req === "start") && !grants) {
     panelAnswer(entry, { ok: false, error: "This browser cannot hand over its window yet." });
     return;
   }
-  if (msg.req === "attach") {
-    /* Hand off is a gesture in this window's own panel: the window is the port's, whatever the page said (AP3). */
-    args = { sessionId: args.sessionId, windowId: wid };
-    if (msg.args && msg.args.move === true) args.move = true;
+  if (msg.req === "attach" || msg.req === "start") {
+    /* Hand off and Start are gestures in this window's own panel: the window is the port's, whatever the page said (AP3). */
+    if (msg.req === "attach") args = { sessionId: args.sessionId, windowId: wid };
+    else { /* E80 S5: Start makes the same grant, so it carries the same two things and nothing else the page might add */
+      var s = { cli: args.cli, project: args.project };
+      if (args.account !== undefined && args.account !== null && args.account !== "") s.account = args.account;
+      s.windowId = wid;
+      args = s;
+    }
+    if (msg.args && msg.args.move === true && msg.req === "attach") args.move = true;
     /* AP14: this side's copy of the tick is the panel's own boolean; what Minion answers cannot turn scripts on here (gate 2). */
     if (msg.args && msg.args.allowScripts === true) { args.allowScripts = true; entry.scripts = true; }
     entry.after = function (m) {
-      if (m.ok !== true || !m.result || !m.result.grant) return;
+      if (m.ok !== true || !m.result || !m.result.grant) return; /* a Start that made a session but no grant is the panel's to explain */
       if (!grants || !grants.granted(p, wid, m.result.grant, { scripts: entry.scripts === true })) {
         toNative({ op: "panel", id: nextId++, req: "stop", args: { grantId: String(m.result.grant.id), reason: "stop" } });
-        m.ok = false; m.error = "This browser cannot take the grant."; m.result = undefined;
+        if (msg.req === "attach") { m.ok = false; m.error = "This browser cannot take the grant."; m.result = undefined; }
+        else m.result = { session: m.result.session, grantError: "This browser cannot take the grant." };
       }
     };
     Promise.resolve(api.windows.get(wid)).then(function (w) { return !!(w && w.incognito); }, function () { return false; }).then(function (priv) {
-      if (priv) panelAnswer(entry, { ok: false, error: "Handing over the browser is not offered in a private window." });
+      if (priv) panelAnswer(entry, { ok: false, error: msg.req === "start" ? "Starting a session is not offered in a private window." : "Handing over the browser is not offered in a private window." });
       else forward();
     });
     return;

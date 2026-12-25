@@ -54,7 +54,10 @@ function world({ screens = [] } = {}) {
     });
     return out;
   };
-  return { L, sessions, panel, attach, act, clock, logged, dir, bin, typed };
+  // the fake exec answers on later turns of the loop: let a timer's work finish before the test looks
+  // in 250 ms steps, because a poll re-arms itself only after its own tmux calls have answered
+  const settled = { advance: async (ms) => { for (let left = ms; left > 0; left -= 250) { await clock.advance(Math.min(250, left)); for (let i = 0; i < 40; i++) await new Promise((r) => setImmediate(r)); } } };
+  return { L, sessions, panel, attach, act, clock: settled, logged, dir, bin, typed };
 }
 
 test("A372: the directions equal the spec's fenced blocks with only <bin>, <browser> and <label> filled; scripts on adds browser_evaluate and swaps the Rules line; no id or token", () => {
@@ -83,7 +86,7 @@ test("A372/A373: Hand off types the directions once, as set-buffer, paste-buffer
   const [d] = w.typed();
   assert.equal(w.typed().length, 1);
   assert.equal(d.text, directionsText({ bin: w.bin, ...INFO, scripts: true }));
-  assert.deepEqual(d.paste.slice(2, 4), ["-p", "-d"]);
+  assert.deepEqual(d.paste.slice(3, 5), ["-p", "-d"]);
   assert.equal(d.paste[d.paste.indexOf("-t") + 1], "%1");
   assert.deepEqual(d.enter, ["exec", "tmux", "send-keys", "-t", "%1", "Enter"]);
   for (let i = 0; i < 20; i++) await w.act("tabs");
@@ -125,9 +128,10 @@ test("A373: each end event maps to its exact reason; the tmux session ending typ
   gone.sessions.clear();
   await gone.clock.advance(2100);
   assert.equal(gone.typed().length, 1, "a session that ended is told nothing");
-  const sh = world(); sh.sessions.get("$1").panes[0].cmd = "zsh";
-  await sh.attach();
-  assert.equal(sh.typed().length, 0, "a plain shell pane is never typed into");
+  const sh = world(); const sg = await sh.attach();
+  sh.sessions.get("$1").panes[0].cmd = "zsh"; // the agent quit and left a shell
+  await sh.panel.request("stop", { grantId: sg.grant.id }, PROFILE);
+  assert.equal(sh.typed().length, 1, "a plain shell pane is never typed into");
   assert.ok(sh.logged.some((l) => /not typed/.test(l)));
 });
 
@@ -160,7 +164,7 @@ test("A351: Start makes the grant for the panel's window, then types the directi
   const q = await quick.panel.request("start", { cli: "claude", project: "/work/api", windowId: 4 }, PROFILE);
   await quick.panel.request("stop", { grantId: q.grant.id }, PROFILE);
   await quick.clock.advance(6000);
-  assert.ok(quick.typed().every((t) => !t.text.includes("handed you a browser window")), "no directions into a session whose grant is gone");
+  assert.deepEqual(quick.typed(), [], "no directions into a session whose grant is gone, and no notice to a session never told");
 });
 
 test("A351: Start in a window that already holds a grant is refused before tmux makes a session; Start with no windowId makes no grant", async () => {

@@ -21,6 +21,7 @@ main{flex:1;min-height:0;display:flex;flex-direction:column}
 #start{padding:8px 12px 12px;border-bottom:1px solid var(--line);display:grid;gap:6px}
 #start h2{font-size:13px;margin:0}
 #start label{display:grid;gap:2px;color:var(--dim)}
+#start label.check{display:flex;gap:6px;align-items:center}
 #start select,#start input{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 8px;min-width:0}
 #start select:focus-visible,#start input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 #watch{flex:1;min-height:0;display:flex;flex-direction:column}
@@ -51,6 +52,7 @@ button:focus-visible,#line:focus-visible{outline:2px solid var(--accent);outline
       <label id="s-find-l" hidden>Find a project<input id="s-find" autocomplete="off"></label>
       <label>Project<select id="s-project"></select></label>
       <label id="s-account-l" hidden>Login<select id="s-account"></select></label>
+      <label id="s-scripts-l" class="check" title="Lets the agent run JavaScript in the pages of this window with browser_evaluate. It can read what the page can read."><input type="checkbox" id="s-scripts"> Allow scripts</label>
       <button type="submit" id="s-go">Start</button>
     </form>
     <ul id="rows"></ul>

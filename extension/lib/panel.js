@@ -144,6 +144,7 @@ if (typeof document !== "undefined" && document.getElementById) (function () {
       if (!first && offer.clis.some(function (c) { return c.cli === cli; })) $("s-cli").value = cli;
       drawProjects();
       drawAccounts();
+      $("s-scripts").checked = false;
       $("start").hidden = priv;
     });
   }
@@ -154,11 +155,21 @@ if (typeof document !== "undefined" && document.getElementById) (function () {
     if (!offer || !$("s-project").value || $("s-go").disabled) return;
     var args = { cli: $("s-cli").value, project: $("s-project").value };
     if ($("s-account").value) args.account = $("s-account").value;
+    /* AP14: Start makes a grant too, so it has its own Allow scripts box; the tick is sent only when exactly true and never carried to the next Start */
+    var ticked = $("s-scripts").checked === true;
+    if (ticked) args.allowScripts = true;
+    $("s-scripts").checked = false;
     $("s-go").disabled = true;
     say("Starting " + args.cli + "…");
     request("start", args).then(function (r) {
       $("s-go").disabled = false;
-      if (r.ok && r.result && r.result.session) { say(""); watch(r.result.session); return; }
+      if (r.ok && r.result && r.result.session) {
+        var made = r.result.grant;
+        if (made && !granted) granted = { id: made.id, session: r.result.session.name, scripts: ticked && made.scripts === true };
+        watch(r.result.session);
+        if (r.result.grantError) say(r.result.grantError + " Use Hand off browser when ready.");
+        return;
+      }
       say(notice(r, browser) || "Minion could not start it.");
     });
   });
@@ -237,6 +248,7 @@ if (typeof document !== "undefined" && document.getElementById) (function () {
     $("title").textContent = "Agent sessions";
     $("state").textContent = "";
     if (had) request("view", { sessionId: null });
+    $("s-scripts").checked = false; /* the Start form is shown again: unticked */
     drawGrant();
     refresh();
   }

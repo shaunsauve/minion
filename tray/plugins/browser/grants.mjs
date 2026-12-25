@@ -10,6 +10,7 @@
 //   tray/hub/server.mjs - `links.ask` (the 20 s tool call) and `links.push` (grantEnded, log) that `ask` and `push` are.
 //   tray/plugins/tmux.mjs - the pane listing the binding reads.
 import { agentCli } from "../tmux.mjs";
+import { lossNotice } from "./directions.mjs";
 
 export const NO_GRANT = "No browser is handed to this session. Ask the operator to open Minion's side panel and hand this session the browser.";
 export const TAKEN_BACK = "The browser was taken back.";
@@ -18,6 +19,8 @@ const TOO_BIG_SHOT = "page too large to capture; try full: false";
 export const SCRIPTS_OFF = "Scripts are off for this grant; the operator can allow them when handing over the browser.";
 const NOT_WEB = "Only http and https addresses.";
 const POLL_MS = 2000;
+const DRAWN_POLL_MS = 250;   // S5: how often a started session's screen is looked at, until the CLI has drawn something
+const DRAWN_GIVE_UP_MS = 5000;
 const MINUTE = 60_000;
 const MAX_CALLS = 120;
 const MAX_SHOTS = 20;
@@ -113,8 +116,9 @@ function shape(tool, res) {
 }
 
 // deps: tmux(args) -> {code, out}; ps() -> Map(pid -> ppid) | null; panes() -> parsed panes | null; sessions() -> Map(id -> {name, created}) | null;
-// rowOf(sessionId) -> the listed agent session, or throws a refusal; ask(profile, msg) -> the browser's result; push(profile, msg) -> bool.
-export function createGrants({ tmux, ps, panes, sessions, rowOf, ask, push, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout, log = () => {} }) {
+// rowOf(sessionId) -> the listed agent session, or throws a refusal; ask(profile, msg) -> the browser's result; push(profile, msg) -> bool;
+// directionsFor(grant) -> the text typed at grant start (S5; null types nothing); ours(sessionId) -> true for a session this plugin started, whose first pane is the CLI.
+export function createGrants({ tmux, ps, panes, sessions, rowOf, ask, push, directionsFor = async () => null, ours = () => false, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout, log = () => {} }) {
   const table = new Map(); // grant id -> grant
   let next = 1;
   let timer = null;
@@ -130,20 +134,51 @@ export function createGrants({ tmux, ps, panes, sessions, rowOf, ask, push, now 
     await Promise.allSettled([...g.inflight]);
     if (!table.size && timer) { clearTimer(timer); timer = null; }
     const why = REASONS[key];
-    if (why) await notice(g, `[Minion] The browser window was taken back (${why}). The browser tools now refuse; do not retry them.`);
+    // A session whose directions were still waiting to be typed was never told it had a browser: it is not told it lost one.
+    if (why && !g.waiting) await typeInto(g, lossNotice(why), "loss notice", `mxn-${g.id}`);
+    g.waiting = false;
   }
-  // A bracketed paste then Enter, so a TUI takes it as one message. set-buffer carries the text as argv: exec gives no stdin to load-buffer.
-  async function notice(g, text) {
+  // The only two things Minion ever types (AP13): the directions at grant start and the loss notice at grant end, both by this one route. A bracketed paste then
+  // Enter, so a TUI takes it as one message. set-buffer carries the text as argv: exec gives no stdin to load-buffer.
+  async function agentPane(g) {
+    const all = await panes();
+    const mine = (all ?? []).filter((p) => p.sessionId === g.sessionId);
+    // never a plain shell: the text would run as a command. A session this plugin started runs the CLI in its first pane, whatever that command is called.
+    return mine.find((p) => agentCli(p.command)) ?? (ours(g.sessionId) ? mine[0] : undefined);
+  }
+  async function typeInto(g, text, what, buf) {
     try {
-      const all = await panes();
-      const mine = (all ?? []).filter((p) => p.sessionId === g.sessionId);
-      const pane = mine.find((p) => agentCli(p.command)); // never a plain shell: the text would run as a command
-      if (!pane) { log("loss notice not typed: no agent pane left in the session"); return; }
-      const buf = `mxn-${g.id}`;
-      if ((await tmux(["set-buffer", "-b", buf, "--", text])).code !== 0) return;
-      if ((await tmux(["paste-buffer", "-p", "-d", "-b", buf, "-t", pane.paneId])).code !== 0) { await tmux(["delete-buffer", "-b", buf]); return; }
-      await tmux(["send-keys", "-t", pane.paneId, "Enter"]);
-    } catch (e) { log(`loss notice not typed: ${e?.message ?? e}`); }
+      const pane = await agentPane(g);
+      if (!pane) { log(`${what} not typed: no agent pane left in the session`); return false; }
+      if ((await tmux(["set-buffer", "-b", buf, "--", text])).code !== 0) return false;
+      if ((await tmux(["paste-buffer", "-p", "-d", "-b", buf, "-t", pane.paneId])).code !== 0) { await tmux(["delete-buffer", "-b", buf]); return false; }
+      return (await tmux(["send-keys", "-t", pane.paneId, "Enter"])).code === 0;
+    } catch (e) { log(`${what} not typed: ${e?.message ?? e}`); return false; }
+  }
+  // The directions, once per grant, with the Allow scripts state as it is now (the operator may have unticked it while the CLI was starting).
+  async function direct(g) {
+    if (g.directed || !table.has(g.id)) return;
+    g.directed = true;
+    g.waiting = false;
+    const text = await directionsFor(g);
+    if (text && table.has(g.id)) await typeInto(g, text, "directions", `mxd-${g.id}`);
+  }
+  // Start (Flow 1 step 6): the CLI has drawn when its pane shows any text, or 5 s have passed.
+  function directWhenDrawn(grantId) {
+    const g = table.get(grantId);
+    if (!g || g.directed) return;
+    g.waiting = true;
+    const deadline = now() + DRAWN_GIVE_UP_MS;
+    const look = async () => {
+      if (!table.has(g.id) || g.directed) return;
+      let drawn = now() >= deadline;
+      if (!drawn) {
+        try { const pane = await agentPane(g); if (pane) { const r = await tmux(["capture-pane", "-p", "-t", pane.paneId]); drawn = r.code === 0 && r.out.trim() !== ""; } } catch { /* look again */ }
+      }
+      if (drawn) await direct(g);
+      else setTimer(look, DRAWN_POLL_MS);
+    };
+    setTimer(look, DRAWN_POLL_MS);
   }
   const endWhere = (pred, key, opts) => Promise.all([...table.values()].filter(pred).map((g) => end(g, key, opts)));
 
@@ -161,7 +196,8 @@ export function createGrants({ tmux, ps, panes, sessions, rowOf, ask, push, now 
   }
 
   // ---- the hand-off ----
-  async function attach(profile, { sessionId, windowId, move, allowScripts } = {}) {
+  // `later` is Start: the directions wait for the CLI to draw (directWhenDrawn); Hand off types them as soon as the grant exists.
+  async function attach(profile, { sessionId, windowId, move, allowScripts, later } = {}) {
     if (!Number.isInteger(windowId) || windowId < 0) throw refuse("that is not a window");
     const row = await rowOf(sessionId);
     const live = await sessions();
@@ -181,6 +217,7 @@ export function createGrants({ tmux, ps, panes, sessions, rowOf, ask, push, now 
     const g = { id: `g${next++}`, profile, windowId, sessionId, sessionName: row.name, created: live.get(sessionId).created, startedAt: now(), scripts: allowScripts === true, calls: [], shots: [], inflight: new Set(), ended: new Promise((r) => { over = r; }), over };
     table.set(g.id, g);
     arm();
+    if (later !== true) await direct(g);
     return { grant: { id: g.id, windowId, sessionId, session: g.sessionName, scripts: g.scripts } };
   }
 
@@ -263,7 +300,8 @@ export function createGrants({ tmux, ps, panes, sessions, rowOf, ask, push, now 
   }
 
   return {
-    attach, stop, act, heldBy, scriptsOff,
+    attach, stop, act, heldBy, scriptsOff, directWhenDrawn,
+    windowHeld: (profile, windowId) => [...table.values()].find((g) => g.profile === profile && g.windowId === windowId)?.sessionName ?? null,
     // The link to a profile's browser is gone (nothing can be told): its grants end.
     linkDown: (profile) => endWhere((g) => g.profile === profile, "link", { tell: false }),
     // Minion stops: tell each browser and each session while there is still time.

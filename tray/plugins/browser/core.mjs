@@ -193,6 +193,13 @@ export function createState({ store, sites = loadSites(), now = Date.now, link =
     return { browsers, opens: (await store.get("opens")) ?? [] };
   }
 
+  // E80 S5: the browser's name and the profile's label, as the Browsers page shows them (what the directions call this window).
+  async function profileInfo(id) {
+    const v = await view();
+    for (const b of v.browsers) { const pr = b.profiles.find((x) => x.id === id); if (pr) return { browser: b.name, label: pr.label }; }
+    return {};
+  }
+
   // BR8: every profile heard from in the last 30 days, signed in to `host` first, then newest. signedIn only when a host is asked about.
   async function profiles({ host } = {}) {
     if (host !== undefined && (typeof host !== "string" || host.length > 100)) throw refuse("host is a site host such as claude.ai.");
@@ -274,5 +281,5 @@ export function createState({ store, sites = loadSites(), now = Date.now, link =
     });
   }
 
-  return { recordTabs, recordSignin, rename, forget, setAllow, profiles, open, view, rows, glanceRows };
+  return { recordTabs, recordSignin, rename, forget, setAllow, profiles, profileInfo, open, view, rows, glanceRows };
 }

@@ -42,7 +42,8 @@ function world({ ask, notice = 0 } = {}) {
   return { L, sessions, ps, panel, attach, act, clock, logged, dir, sent };
 }
 const idx = (L, pred) => L.findIndex(pred);
-const notices = (L) => L.filter((l) => l[0] === "exec" && l[2] === "set-buffer");
+// The loss notices only: since S5 the directions are typed too, at grant start (directions.test.mjs holds those).
+const notices = (L) => L.filter((l) => l[0] === "exec" && l[2] === "set-buffer" && String(l.at(-1)).includes("was taken back"));
 
 test("A353: only a caller whose process ancestry reaches a pane of the granted session is answered; every other caller is refused and nothing goes down the link", async () => {
   const w = world();
@@ -206,7 +207,7 @@ test("A362: every end event clears the grant, tells the link, answers the call i
       assert.equal(w.sent.length, 1, "the call is in flight");
       await end(w, g);
       assert.equal(await flight, "The browser was taken back.", name);
-      const at = { pushed: idx(w.L, (l) => l[0] === "push" && l[2].op === "grantEnded"), answered: idx(w.L, (l) => l[0] === "inflight"), typed: idx(w.L, (l) => l[0] === "exec" && l[2] === "set-buffer") };
+      const at = { pushed: idx(w.L, (l) => l[0] === "push" && l[2].op === "grantEnded"), answered: idx(w.L, (l) => l[0] === "inflight"), typed: idx(w.L, (l) => l[0] === "exec" && l[2] === "set-buffer" && String(l.at(-1)).includes("was taken back")) };
       if (name !== "link drop" && name !== "Minion stops") assert.ok(at.pushed >= 0, `${name}: the link is told`);
       assert.ok(at.answered >= 0 && at.typed > at.answered, `${name}: answered before the notice`);
       if (at.pushed >= 0) assert.ok(at.pushed < at.answered, `${name}: link cleared before the answer`);
@@ -266,9 +267,11 @@ test("review 2: a loss notice is never pasted into a plain shell; with no agent 
   const w = world();
   const g = await w.attach();
   w.sessions.get("$1").panes[0].cmd = "zsh";
+  const pastes = () => w.L.filter((l) => l[0] === "exec" && (l[2] === "paste-buffer" || l[2] === "send-keys")).length;
+  const before = pastes(); // the directions, typed while the agent was still there
   await w.panel.request("stop", { grantId: g.grant.id }, PROFILE);
   assert.equal(notices(w.L).length, 0, "nothing typed");
-  assert.equal(w.L.filter((l) => l[0] === "exec" && (l[2] === "paste-buffer" || l[2] === "send-keys")).length, 0);
+  assert.equal(pastes(), before);
   assert.ok(w.logged.some((l) => /notice not typed/.test(l)), w.logged.join("|"));
 });
 

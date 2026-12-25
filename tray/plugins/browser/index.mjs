@@ -34,6 +34,7 @@ export default async function (minion) {
   // E80 S1: the side panel's requests, asked by the hub for a linked browser (never an agent): {req, args, profile}.
   // E80 S3a: `ask` and `push` are the profile's link (tabs: "drive"); `ps` runs under processes: "read" for the binding.
   const panel = createPanel({
+    profileInfo: (id) => state.profileInfo(id),
     exec: (cmd, args) => minion.exec(cmd, args, { timeoutMs: 5000 }), projects: () => minion.projects.list(), accounts: () => minion.accounts.list(), dataDir: minion.dataDir,
     ask: (profile, msg) => minion.hub.ask(profile, msg), push: (profile, msg) => minion.hub.push(profile, msg).catch(() => false), log: (...a) => minion.log(...a),
   });

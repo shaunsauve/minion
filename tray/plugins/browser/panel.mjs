@@ -10,7 +10,9 @@
 //   extension/lib/panel.js - the page that asks for these.
 import crypto from "node:crypto";
 import fs from "node:fs";
-import { agentCli, agentsFromPanes, attachSendKeys, buildInteractive, CLIS, parseTmuxPanes, sessionName, TMUX_PANE_FORMAT } from "../tmux.mjs";
+import path from "node:path";
+import { agentCli, agentsFromPanes, attachSendKeys, buildInteractive, CLIS, defaultMinionBin, parseTmuxPanes, sessionName, TMUX_PANE_FORMAT } from "../tmux.mjs";
+import { directionsText } from "./directions.mjs";
 import { createGrants } from "./grants.mjs";
 
 export const VISIBLE_MS = 250;
@@ -28,8 +30,9 @@ const refuse = (m) => Object.assign(new Error(m), { refusal: true });
 const isDir = (p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } };
 const SHOWN_CLIS = () => Object.entries(CLIS).filter(([, c]) => c.supported).map(([cli]) => cli);
 
+// `profileInfo(profile)` answers {browser, label}: the browser's name and the profile's label from the Browsers page, which the directions name.
 // `projects()` and `accounts()` are the plugin's minion.projects.list / minion.accounts.list; `dataDir` and `minionBin` place the MCP file the way the scheduler does.
-export function createPanel({ exec, realpath = (p) => p, projects = async () => [], accounts = async () => [], dataDir, minionBin, folderExists = isDir, nameOf = sessionName,
+export function createPanel({ exec, realpath = (p) => p, projects = async () => [], accounts = async () => [], dataDir, minionBin, folderExists = isDir, nameOf = sessionName, profileInfo = async () => ({}),
   ask = async () => { throw refuse("The browser is not connected."); }, push = () => false, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout, log = () => {} } = {}) {
   const watches = new Map(); // profile -> {sessionId, paneId, visible, hash}
   const own = new Map(); // session id -> {cli, name, created}: sessions this panel started; ours only while id, name AND created all match the live listing (tmux renumbers from $0 after a restart)
@@ -109,6 +112,12 @@ export function createPanel({ exec, realpath = (p) => p, projects = async () => 
       if (!row) throw refuse("that session is not one of the listed agent sessions");
       return row;
     },
+    // S5: the directions, with the absolute path of `minion` (the CLI door) and the browser's own name and label.
+    directionsFor: async (g) => {
+      const info = await Promise.resolve(profileInfo(g.profile)).catch(() => ({}));
+      return directionsText({ bin: path.resolve(minionBin ?? defaultMinionBin()), browser: info?.browser ?? "your browser", label: info?.label ?? "this profile", scripts: g.scripts });
+    },
+    ours: (sessionId) => own.has(sessionId),
     ask, push, now, setTimer, clearTimer, log,
   });
 
@@ -139,7 +148,9 @@ export function createPanel({ exec, realpath = (p) => p, projects = async () => 
 
     // S2 (Flow 1 steps 3-4, 7): the CLI is checked against CLIS and the project against the registered list here, because `exec: ["tmux"]` alone would
     // let tmux run anything. Only after both pass does tmux run, and then it is the one `new-session` below, as argv (no shell).
-    async start({ cli, project, account } = {}) {
+    // S5 (Flow 1 steps 5-6): with `windowId` (the panel's own, put there by the extension from its port) the grant for that window is made once the session is up,
+    // and the directions are typed after the first non-empty frame or 5 s.
+    async start({ cli, project, account, windowId, allowScripts } = {}, profile) {
       if (typeof cli !== "string" || !Object.hasOwn(CLIS, cli)) throw refuse("that is not an agent Minion can start");
       if (!CLIS[cli].supported) throw refuse(`${cli} cannot be started from the panel yet`);
       if (typeof project !== "string" || !project) throw refuse("pick a project");
@@ -153,6 +164,11 @@ export function createPanel({ exec, realpath = (p) => p, projects = async () => 
       let built;
       try { built = buildInteractive({ cli, project: proj, account: acct, dataDir, minionBin }); } catch (e) { throw refuse(e.message); }
       if (!folderExists(built.cwd)) throw refuse("the project folder is not there any more");
+      if (windowId !== undefined) {
+        if (!Number.isInteger(windowId) || windowId < 0) throw refuse("that is not a window");
+        const held = grants.windowHeld(profile, windowId);
+        if (held) throw refuse(`This window already has the browser handed to ${held}. Stop that first.`);
+      }
       const sessionNamed = async (name) => {
         const m = await liveSessions();
         if (!m) return null;
@@ -191,7 +207,16 @@ export function createPanel({ exec, realpath = (p) => p, projects = async () => 
           if (h.code === null) h = await tmux(["has-session", "-t", id]);
           state = h.code === 0 ? "up" : h.code === null ? "unknown" : "gone";
         }
-        if (state === "up") { own.set(id, { cli, ...mine }); return { session: { id, name, project: built.cwd, cli } }; }
+        if (state === "up") {
+          own.set(id, { cli, ...mine });
+          const session = { id, name, project: built.cwd, cli };
+          if (windowId === undefined) return { session };
+          try {
+            const { grant } = await grants.attach(profile, { sessionId: id, windowId, allowScripts, later: true });
+            grants.directWhenDrawn(grant.id);
+            return { session, grant };
+          } catch (e) { return { session, grantError: String(e?.message ?? e).slice(0, 200) }; } // the session is running; the operator can still Hand off
+        }
         // Never leave a session behind that the panel refused, but kill only what is still the one this call made.
         if (state !== "gone" && isOurs(mine, await liveSessions())) await tmux(["kill-session", "-t", id]);
         throw refuse(`${cli} did not stay running; check that it is installed`);

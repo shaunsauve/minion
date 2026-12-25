@@ -26,7 +26,7 @@ const PANEL_REQS = {
   sessions: () => true,
   resend: () => true,
   clis: () => true,
-  start: (a) => typeof a.cli === "string" && a.cli.length <= 20 && typeof a.project === "string" && a.project.length >= 1 && a.project.length <= 1024 && (a.account === undefined || a.account === null || (typeof a.account === "string" && a.account.length <= 100)),
+  start: (a) => typeof a.cli === "string" && a.cli.length <= 20 && typeof a.project === "string" && a.project.length >= 1 && a.project.length <= 1024 && (a.account === undefined || a.account === null || (typeof a.account === "string" && a.account.length <= 100)) && (a.windowId === undefined || (Number.isInteger(a.windowId) && a.windowId >= 0)) && (a.allowScripts === undefined || typeof a.allowScripts === "boolean"),
   keys: (a) => typeof a.sessionId === "string" && a.sessionId.length <= 20 && ((typeof a.text === "string" && a.text.length >= 1 && a.text.length <= 4000 && a.key === undefined) || (typeof a.key === "string" && a.key.length <= 12 && a.text === undefined)),
   attach: (a) => typeof a.sessionId === "string" && a.sessionId.length <= 20 && Number.isInteger(a.windowId) && a.windowId >= 0 && (a.move === undefined || typeof a.move === "boolean"),
   stop: (a) => typeof a.grantId === "string" && a.grantId.length <= 20 && (a.reason === undefined || ["stop", "panel", "window", "cancel"].includes(a.reason)),

@@ -575,6 +575,7 @@ test("A369/A351: the Start form has its own Allow scripts box, unticked each tim
   const tick = () => new Promise((r) => setTimeout(r, 15));
   await tick();
   assert.equal(els.get("s-scripts").checked, false, "first showing: unticked");
+  els.get("s-cli").value = "claude"; els.get("s-project").value = "/work/api"; // a stub select does not pick its first option
   els.get("start").fire("submit");
   await tick();
   assert.equal("allowScripts" in posted.find((m) => m.req === "start").args, false, "an untouched box sends no tick");
