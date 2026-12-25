@@ -65,33 +65,40 @@ export function logRoots({ home = os.homedir(), usageRoot = path.join(home, ".co
   // Minion tells us which login folders are each account's (accounts[].dirs, matched by identity in core); a CLAUDE_CONFIG_DIR an account
   // is started with is the other way to know. No match: no account, never a guess from the folder's name.
   const sameDir = (x, d) => realOr(x) === realOr(d);
-  const accountOfDir = (provider, d) => accounts.find((a) => a.provider === provider && (a.dirs ?? []).some((x) => sameDir(x, d)));
-  const accountOfConfigDir = (d) => accountOfDir("claude", d) ?? accounts.find((a) => a.provider === "claude" && a.launchEnv?.CLAUDE_CONFIG_DIR && sameDir(a.launchEnv.CLAUDE_CONFIG_DIR, d));
-  const nameOfConfigDir = (d) => accountOfConfigDir(d)?.name;
+  // T-LAST-ACCOUNT: a folder can be several accounts' (a shared login). Each lookup answers every candidate, in accounts.json order; the
+  // first is the default and match.mjs picks the one last used on the project.
+  const accountsOfDir = (provider, d) => accounts.filter((a) => a.provider === provider && (a.dirs ?? []).some((x) => sameDir(x, d)));
+  const accountsOfConfigDir = (d) => { const by = accountsOfDir("claude", d); return by.length ? by : accounts.filter((a) => a.provider === "claude" && a.launchEnv?.CLAUDE_CONFIG_DIR && sameDir(a.launchEnv.CLAUDE_CONFIG_DIR, d)); };
+  const nameOfConfigDir = (d) => accountsOfConfigDir(d)[0]?.name;
   // The account a default folder (~/.claude, ~/.codex, …) belongs to: the one account of that provider with no folder of its own (no
   // CLAUDE_CONFIG_DIR / CODEX_HOME, no homes/<id>); none when there are several. An id, never a name, is what other modules join on
   // (docs/specs/minion-modules.md "Subjects").
   const homeIds = new Set(dirs(path.join(usageRoot, "homes")));
-  const soleDefault = (provider) => { const c = accounts.filter((a) => a.provider === provider && !homeIds.has(a.id) && !a.launchEnv?.CLAUDE_CONFIG_DIR && !a.launchEnv?.CODEX_HOME); return c.length === 1 ? c[0].id : null; };
-  const add = (family, dir, login, accountId = null) => {
+  const defaultsOf = (provider) => accounts.filter((a) => a.provider === provider && !homeIds.has(a.id) && !a.launchEnv?.CLAUDE_CONFIG_DIR && !a.launchEnv?.CODEX_HOME);
+  const orDefaults = (by, provider) => (by.length ? by : defaultsOf(provider));
+  // `who`: a list of accounts (candidates), an account id, or null. With one candidate the root is as before; with several it also
+  // carries `candidates: [{id, name}]` and defaults to the first.
+  const add = (family, dir, login, who = null) => {
     const key = `${family}:${realOr(dir)}`;
     if (seen.has(key) || !stat(dir)?.isDirectory()) return;
     seen.add(key);
-    // A folder that belongs to one Minion account is shown by that account's name, as Usage shows it (operator, 2026-12-13).
-    out.push({ family, dir, login: (accountId && accounts.find((a) => a.id === accountId)?.name) || login, accountId });
+    const list = Array.isArray(who) ? who : who ? [accounts.find((a) => a.id === who) ?? { id: who }] : [];
+    const first = list[0] ?? null;
+    // A folder that belongs to an account is shown by that account's name, as Usage shows it (operator, 2026-12-13).
+    out.push({ family, dir, login: first?.name || login, accountId: first?.id ?? null, ...(list.length > 1 ? { candidates: list.map((a) => ({ id: a.id, name: a.name })) } : {}) });
   };
-  if (env.CLAUDE_CONFIG_DIR) add("claude", env.CLAUDE_CONFIG_DIR, nameOfConfigDir(env.CLAUDE_CONFIG_DIR) ?? path.basename(env.CLAUDE_CONFIG_DIR).replace(hexSuffix, ""), accountOfConfigDir(env.CLAUDE_CONFIG_DIR)?.id ?? null);
-  add("claude", path.join(home, ".claude"), nameOfConfigDir(path.join(home, ".claude")) ?? "default", accountOfConfigDir(path.join(home, ".claude"))?.id ?? soleDefault("claude"));
+  if (env.CLAUDE_CONFIG_DIR) add("claude", env.CLAUDE_CONFIG_DIR, nameOfConfigDir(env.CLAUDE_CONFIG_DIR) ?? path.basename(env.CLAUDE_CONFIG_DIR).replace(hexSuffix, ""), accountsOfConfigDir(env.CLAUDE_CONFIG_DIR));
+  add("claude", path.join(home, ".claude"), nameOfConfigDir(path.join(home, ".claude")) ?? "default", orDefaults(accountsOfConfigDir(path.join(home, ".claude")), "claude"));
   for (const d of dirs(path.join(home, ".claude-domains")).sort()) {
     const dir = path.join(home, ".claude-domains", d);
-    add("claude", dir, nameOfConfigDir(dir) ?? d.replace(hexSuffix, ""), accountOfConfigDir(dir)?.id ?? null);
+    add("claude", dir, nameOfConfigDir(dir) ?? d.replace(hexSuffix, ""), accountsOfConfigDir(dir));
   }
   const codexDir = env.CODEX_HOME || path.join(home, ".codex");
-  add("codex", codexDir, "codex", accountOfDir("chatgpt", codexDir)?.id ?? soleDefault("chatgpt"));
-  add("grok", path.join(home, ".grok"), "grok", accountOfDir("grok", path.join(home, ".grok"))?.id ?? soleDefault("grok"));
-  add("gemini", path.join(home, ".gemini"), "gemini", accountOfDir("gemini", path.join(home, ".gemini"))?.id ?? soleDefault("gemini"));
+  add("codex", codexDir, "codex", orDefaults(accountsOfDir("chatgpt", codexDir), "chatgpt"));
+  add("grok", path.join(home, ".grok"), "grok", orDefaults(accountsOfDir("grok", path.join(home, ".grok")), "grok"));
+  add("gemini", path.join(home, ".gemini"), "gemini", orDefaults(accountsOfDir("gemini", path.join(home, ".gemini")), "gemini"));
   // The Antigravity CLI keeps its state under ~/.gemini/antigravity-cli. Its login is the Usage account of provider antigravity.
-  add("agy", path.join(home, ".gemini", "antigravity-cli"), "Antigravity", accountOfDir("antigravity", path.join(home, ".gemini", "antigravity-cli"))?.id ?? soleDefault("antigravity"));
+  add("agy", path.join(home, ".gemini", "antigravity-cli"), "Antigravity", orDefaults(accountsOfDir("antigravity", path.join(home, ".gemini", "antigravity-cli")), "antigravity"));
   add("pi", path.join(home, ".pi", "agent"), "pi");
   add("opencode", path.join(env.XDG_DATA_HOME || path.join(home, ".local", "share"), "opencode"), "opencode");
   for (const id of dirs(path.join(usageRoot, "homes")).sort()) {
@@ -177,7 +184,7 @@ export function candidates(root, cwds, sinceMs, proc = null) {
   const cwdSet = new Set(cwds);
   const out = [];
   // `written` (when given) is the file's own mtime: whether the log was written since the process started. `mtime` is when it last recorded work.
-  const keep = (c) => { if ((c.written ?? c.mtime) >= sinceMs) out.push({ root: root.dir, family: root.family, login: root.login, accountId: root.accountId ?? null, ...c }); };
+  const keep = (c) => { if ((c.written ?? c.mtime) >= sinceMs) out.push({ root: root.dir, family: root.family, login: root.login, accountId: root.accountId ?? null, ...(root.candidates ? { candidates: root.candidates } : {}), ...c }); };
   if (root.family === "claude") {
     for (const cwd of cwdSet) {
       const d = path.join(root.dir, "projects", claudeDirName(cwd));
