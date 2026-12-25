@@ -1,0 +1,327 @@
+// E80 S4 (docs/specs/agent-proxy.md AP7, AP9, AP14; A366-A371), the extension's half of the acting tools and Allow scripts, with no browser.
+// extension/lib/panel.grant.js runs in a vm against a fake `chrome` that logs, in order, every tab and debugger command. The real-browser leg is live-s4.mjs.
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import test from "node:test";
+import vm from "node:vm";
+import { fileURLToPath } from "node:url";
+
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
+const lib = path.join(root, "extension", "lib");
+const PASSWORD = "Typing into password fields is not allowed; ask the operator to sign in.";
+const NOT_WEB = "Only http and https addresses.";
+const SCRIPTS_OFF = "Scripts are off for this grant; the operator can allow them when handing over the browser.";
+const UPLOAD = "Uploading files is not allowed.";
+const NO_GRANT = "No browser is handed to this session. Ask the operator to open Minion's side panel and hand this session the browser.";
+
+// backend node id -> what DOM.describeNode says. 3 name field, 4 password, 6 one-time code, 8 current-password, 9 file input, 10 select, 11 submit button, 12 new-password.
+const NODES = {
+  3: { nodeName: "INPUT", attributes: ["type", "text", "name", "name"] }, 4: { nodeName: "INPUT", attributes: ["type", "password"] }, 6: { nodeName: "INPUT", attributes: ["type", "text", "autocomplete", "one-time-code"] },
+  8: { nodeName: "INPUT", attributes: ["type", "text", "autocomplete", "current-password"] }, 9: { nodeName: "INPUT", attributes: ["type", "file"] }, 10: { nodeName: "SELECT", attributes: ["name", "color"] },
+  11: { nodeName: "BUTTON", attributes: ["type", "submit"] }, 12: { nodeName: "INPUT", attributes: ["autocomplete", "new-password"] },
+};
+const AX = [
+  ["textbox", "Name", 3], ["textbox", "Password", 4], ["textbox", "Code", 6], ["textbox", "Old", 8], ["button", "Choose file", 9], ["combobox", "Color", 10], ["button", "Send", 11], ["textbox", "New", 12],
+].map(([role, name, id], i) => ({ nodeId: String(i + 2), parentId: "1", ignored: false, role: { value: role }, name: { value: name }, backendDOMNodeId: id }));
+
+function world() {
+  const calls = [];
+  const ev = () => { const f = []; return { addListener: (x) => f.push(x), fire: (...a) => f.forEach((x) => x(...a)) }; };
+  const wins = new Map([[1, { id: 1, type: "normal", incognito: false, focused: true }], [2, { id: 2, type: "normal", incognito: false, focused: false }]]);
+  const tab = (id, windowId, url, extra = {}) => ({ id, windowId, url, title: `T${id}`, active: id === 11 || id === 21, status: "complete", incognito: false, ...extra });
+  const tabs = new Map([[11, tab(11, 1, "http://127.0.0.1:8000/form")], [12, tab(12, 1, "http://127.0.0.1:8000/two")], [21, tab(21, 2, "http://127.0.0.1:8000/other")]]);
+  const attached = new Set();
+  const cmds = [];
+  const hooks = { focus: { editable: true, secret: false, file: false }, evalResult: null, evalHang: false, script: { scrollX: 0, scrollY: 400 }, nextTabId: 40 };
+  const E = { tabs: ev(), win: ev() };
+  const chrome = {
+    runtime: { lastError: null },
+    webNavigation: { onCreatedNavigationTarget: ev() },
+    tabs: {
+      get: async (id) => { if (!tabs.has(id)) throw new Error(`No tab with id: ${id}`); return { ...tabs.get(id) }; },
+      query: async (q = {}) => [...tabs.values()].filter((t) => (q.windowId === undefined || t.windowId === q.windowId) && (q.active === undefined || t.active === q.active)).map((t) => ({ ...t })),
+      create: async (o) => { calls.push(["create", o]); const id = hooks.nextTabId++; tabs.set(id, tab(id, o.windowId ?? 2, o.url ?? "about:blank", { active: false })); return { ...tabs.get(id) }; },
+      update: async (id, o) => { calls.push(["update", id, o]); const t = tabs.get(id); if (o.active) for (const x of tabs.values()) if (x.windowId === t.windowId) x.active = x.id === id; if (o.url) t.url = o.url; return { ...t }; },
+      remove: async (id) => { calls.push(["remove", id]); const t = tabs.get(id); tabs.delete(id); E.tabs.fire(id, { windowId: t.windowId }); if (![...tabs.values()].some((x) => x.windowId === t.windowId)) { wins.delete(t.windowId); E.win.fire(t.windowId); } },
+      goBack: async (id) => { calls.push(["goBack", id]); }, goForward: async (id) => { calls.push(["goForward", id]); }, reload: async (id) => { calls.push(["reload", id]); },
+      onRemoved: E.tabs, onAttached: ev(), onDetached: ev(), onUpdated: ev(),
+    },
+    windows: { get: async (id) => { if (!wins.has(id)) throw new Error("No window"); return { ...wins.get(id) }; }, onRemoved: E.win },
+    scripting: { executeScript: async ({ target }) => { calls.push(["script", target.tabId]); return [{ result: hooks.script }]; } },
+    debugger: {
+      onDetach: ev(), onEvent: ev(),
+      getTargets: (cb) => cb([]),
+      attach: (t, _v, cb) => { calls.push(["attach", t.tabId]); attached.add(t.tabId); cb(); },
+      detach: (t, cb) => { calls.push(["detach", t.tabId]); attached.delete(t.tabId); cb(); },
+      sendCommand: (t, method, params, cb) => {
+        calls.push(["cmd", t.tabId, method]);
+        cmds.push({ tabId: t.tabId, method, params });
+        let r = {};
+        if (method === "Accessibility.getFullAXTree") r = { nodes: [{ nodeId: "1", ignored: false, role: { value: "RootWebArea" }, name: { value: "F" }, backendDOMNodeId: 1 }, ...AX] };
+        else if (method === "DOM.describeNode") { const n = NODES[params.backendNodeId]; if (!n) { chrome.runtime.lastError = { message: "Could not find node with given id" }; } else r = { node: n }; }
+        else if (method === "DOM.getBoxModel") r = { model: { content: [100, 200, 140, 200, 140, 220, 100, 220] } };
+        else if (method === "DOM.resolveNode") r = { object: { objectId: `o${params.backendNodeId}` } };
+        else if (method === "Runtime.callFunctionOn") r = { result: { value: true } };
+        else if (method === "Runtime.evaluate") {
+          if (params.awaitPromise === true) {
+            if (hooks.evalHang) return; // never answers
+            r = hooks.evalResult ?? { result: { type: "string", value: "Fixture" } };
+          } else r = { result: { value: hooks.focus } };
+        }
+        cb(r); chrome.runtime.lastError = null;
+      },
+    },
+  };
+  return { chrome, calls, tabs, wins, attached, cmds, hooks };
+}
+
+function setup() {
+  const w = world();
+  const ctx = vm.createContext({ globalThis: null, URL, console, setTimeout, clearTimeout, OffscreenCanvas: undefined });
+  ctx.globalThis = ctx;
+  vm.runInContext(fs.readFileSync(path.join(lib, "panel.grant.js"), "utf8"), ctx);
+  const port = { name: "panel:1", postMessage: (m) => w.calls.push(["panel", JSON.parse(JSON.stringify(m))]) };
+  const G = ctx.MinionGrants.create({
+    api: w.chrome,
+    send: (m) => { w.calls.push(["native", JSON.parse(JSON.stringify(m))]); return true; },
+    stopUp: (grantId, reason) => w.calls.push(["stopUp", grantId, reason]),
+    now: () => 1_000_000, pollMs: 5,
+  });
+  let n = 0;
+  const ask = async (tool, args = {}, grantId = "g1") => { const reqId = `r${++n}`; await G.tool({ op: "tool", reqId, grantId, tool, args }); return w.calls.filter((c) => c[0] === "native" && c[1].reqId === reqId).map((c) => c[1])[0]; };
+  const grant = (opts, id = "g1", windowId = 1) => G.granted(port, windowId, { id, windowId, sessionId: "$1", session: "api" }, opts);
+  const has = (method, pred = () => true) => w.cmds.some((c) => c.method === method && pred(c.params));
+  return { ...w, G, ask, grant, port, has };
+}
+const refOf = async (s, name) => (await s.ask("snapshot", { tabId: 11 })).result.page.nodes.find((x) => x.name === name).ref;
+
+test("A366: type and click are real input events on the ref's element; select picks by label; key, scroll, navigate and the tab tools do their work in the granted window", async () => {
+  const s = setup();
+  s.grant();
+  const name = await refOf(s, "Name"), send = await refOf(s, "Send"), color = await refOf(s, "Color");
+  let r = await s.ask("type", { tabId: 11, ref: name, text: "Ann", clear: true });
+  assert.equal(r.ok, true, r.error);
+  assert.deepEqual(s.cmds.filter((c) => c.method === "Input.insertText").map((c) => c.params.text), ["Ann"]);
+  assert.ok(s.has("DOM.focus", (p) => p.backendNodeId === 3), "focused by backend node");
+  assert.equal(JSON.stringify(r).includes("Ann"), false, "the typed text is not echoed");
+  s.cmds.length = 0;
+  r = await s.ask("click", { tabId: 11, ref: send });
+  assert.equal(r.ok, true, r.error);
+  const mouse = s.cmds.filter((c) => c.method === "Input.dispatchMouseEvent").map((c) => [c.params.type, c.params.x, c.params.y, c.params.button, c.params.clickCount]);
+  assert.deepEqual(mouse.map((m) => m[0]), ["mouseMoved", "mousePressed", "mouseReleased"], "real mouse events, not a DOM click()");
+  assert.deepEqual(mouse[1].slice(1), [120, 210, "left", 1], "the middle of the element's box");
+  assert.equal(s.has("Runtime.evaluate"), false);
+  assert.equal(typeof r.result.navigated, "boolean");
+  s.cmds.length = 0;
+  r = await s.ask("click", { tabId: 11, x: 5, y: 6, button: "right", count: 2 });
+  assert.deepEqual(s.cmds.filter((c) => c.method === "Input.dispatchMouseEvent" && c.params.type === "mousePressed").map((c) => [c.params.x, c.params.y, c.params.button, c.params.clickCount]), [[5, 6, "right", 2]]);
+  s.cmds.length = 0;
+  r = await s.ask("type", { tabId: 11, ref: color, text: "Blue" });
+  assert.equal(r.ok, true, r.error);
+  assert.ok(s.cmds.some((c) => c.method === "Runtime.callFunctionOn" && JSON.stringify(c.params.arguments ?? []).includes("Blue")), "the option is chosen by its label");
+  assert.equal(s.has("Input.insertText"), false, "a select is not typed into");
+  s.cmds.length = 0;
+  r = await s.ask("key", { tabId: 11, key: "Enter" });
+  assert.equal(r.ok, true, r.error);
+  assert.deepEqual(s.cmds.filter((c) => c.method === "Input.dispatchKeyEvent").map((c) => [c.params.type, c.params.key]).slice(0, 1), [["keyDown", "Enter"]]);
+  assert.equal((await s.ask("key", { tabId: 11, key: "NoSuchKey" })).ok, false);
+  r = await s.ask("scroll", { tabId: 11, dy: 400 });
+  assert.deepEqual([r.ok, r.result.scrollX, r.result.scrollY], [true, 0, 400]);
+  assert.equal((await s.ask("scroll", { tabId: 11 })).ok, false, "a scroll needs a ref, dy or dx");
+
+  s.calls.length = 0;
+  r = await s.ask("navigate", { tabId: 12, url: "http://127.0.0.1:8000/three" });
+  assert.equal(r.ok, true, r.error);
+  assert.deepEqual(s.calls.find((c) => c[0] === "update"), ["update", 12, { url: "http://127.0.0.1:8000/three" }]);
+  await s.ask("navigate", { tabId: 12, url: "back" }); await s.ask("navigate", { tabId: 12, url: "forward" }); await s.ask("navigate", { tabId: 12, url: "reload" });
+  assert.deepEqual(s.calls.filter((c) => ["goBack", "goForward", "reload"].includes(c[0])).map((c) => c[0]), ["goBack", "goForward", "reload"]);
+
+  r = await s.ask("tab_new", { url: "http://127.0.0.1:8000/new" });
+  assert.equal(r.ok, true, r.error);
+  assert.equal(s.calls.find((c) => c[0] === "create")[1].windowId, 1, "opened in the granted window");
+  const tid = r.result.tabId;
+  assert.ok((await s.ask("tabs")).result.tabs.some((t) => t.tabId === tid), "and listed");
+  assert.equal((await s.ask("tab_new", {})).ok, true);
+  assert.equal(s.calls.filter((c) => c[0] === "create").at(-1)[1].url, "about:blank");
+  assert.equal((await s.ask("tab_switch", { tabId: 12 })).ok, true);
+  assert.equal(s.tabs.get(12).active, true);
+  assert.equal((await s.ask("tab_switch", { tabId: 21 })).error, "That tab is not in the window you were given.");
+  assert.equal((await s.ask("tab_close", { tabId: tid })).result.closed, true);
+  assert.equal(s.tabs.has(tid), false);
+  assert.equal(s.G.has("g1"), true, "other tabs remain, the grant stays");
+  assert.equal((await s.ask("tab_close", { tabId: 21 })).error, "That tab is not in the window you were given.");
+});
+
+test("A366: closing the last tab of the window answers, then ends the grant in AP5 order with reason window", async () => {
+  const s = setup();
+  s.grant();
+  for (const id of [40, 41]) s.tabs.set(id, { id, windowId: 1, url: "about:blank", title: "", active: false, status: "complete", incognito: false });
+  for (const id of [12, 40, 41]) assert.equal((await s.ask("tab_close", { tabId: id })).result.closed, true);
+  s.calls.length = 0;
+  const r = await s.ask("tab_close", { tabId: 11 });
+  await new Promise((x) => setTimeout(x, 30));
+  assert.equal(r.ok, true);
+  assert.equal(s.G.has("g1"), false, "the grant ended");
+  const at = (pred) => s.calls.findIndex(pred);
+  assert.ok(at((c) => c[0] === "native" && c[1].ok === true) < at((c) => c[0] === "stopUp"), "answered before Minion is told");
+  assert.deepEqual(s.calls.find((c) => c[0] === "stopUp"), ["stopUp", "g1", "window"]);
+  assert.ok(s.calls.some((c) => c[0] === "panel" && c[1].ended === true && c[1].reason === "window"));
+});
+
+test("A367: typing into a password, one-time-code, current- or new-password field is refused and nothing is inserted; no upload; a printable key into a secret field is refused", async () => {
+  const s = setup();
+  s.grant();
+  for (const name of ["Password", "Code", "Old", "New"]) {
+    const ref = await refOf(s, name);
+    const r = await s.ask("type", { tabId: 11, ref, text: "hunter2" });
+    assert.deepEqual([r.ok, r.error], [false, PASSWORD], name);
+  }
+  assert.equal(s.has("Input.insertText"), false, "no text reached any field");
+  assert.equal(s.has("Input.dispatchKeyEvent"), false);
+  const file = await refOf(s, "Choose file");
+  assert.equal((await s.ask("click", { tabId: 11, ref: file })).error, UPLOAD);
+  assert.equal((await s.ask("type", { tabId: 11, ref: file, text: "x" })).error, UPLOAD);
+  assert.equal(s.has("Input.dispatchMouseEvent"), false);
+  // the focused field, no ref
+  s.hooks.focus = { editable: true, secret: true, file: false };
+  assert.equal((await s.ask("type", { tabId: 11, text: "hunter2" })).error, PASSWORD);
+  assert.equal((await s.ask("key", { tabId: 11, key: "a" })).error, PASSWORD);
+  assert.equal((await s.ask("key", { tabId: 11, key: "Enter" })).ok, true, "Enter is not a character");
+  s.hooks.focus = null; // cannot be checked: nothing is typed
+  assert.equal((await s.ask("type", { tabId: 11, text: "x" })).ok, false);
+  assert.equal(s.has("Input.insertText"), false);
+  assert.equal(/setFileInputFiles/.test(fs.readFileSync(path.join(lib, "panel.grant.js"), "utf8")), false);
+});
+
+test("A367: an address that is not http or https (about:blank allowed) is refused by navigate and tab_new, and a tab sitting on one refuses every tool", async () => {
+  const s = setup();
+  s.grant();
+  const bad = ["file:///etc/passwd", "chrome://settings", "chrome-extension://abc/x.html", "devtools://devtools/x", "view-source:http://a.example/", "data:text/html,x", "javascript:alert(1)", "about:config", " javascript:1", "https://chromewebstore.google.com/detail/x", "https://chrome.google.com/webstore/x", "x".repeat(2001)];
+  for (const url of bad) for (const tool of ["navigate", "tab_new"]) assert.equal((await s.ask(tool, { tabId: 12, url })).error, NOT_WEB, `${tool} ${url.slice(0, 40)}`);
+  assert.equal(s.calls.some((c) => c[0] === "create" || c[0] === "update"), false, "the browser was never asked to go there");
+  assert.equal(s.tabs.get(12).url, "http://127.0.0.1:8000/two");
+  assert.equal((await s.ask("navigate", { tabId: 12, url: "about:blank" })).ok, true);
+  s.tabs.get(12).url = "chrome://settings";
+  for (const [tool, a] of [["click", { x: 1, y: 1 }], ["type", { text: "a" }], ["key", { key: "Enter" }], ["scroll", { dy: 1 }], ["evaluate", { script: "1" }]]) assert.equal((await s.ask(tool, { tabId: 12, ...a })).error, tool === "evaluate" ? SCRIPTS_OFF : NOT_WEB, tool);
+});
+
+test("A369/A370: scripts run only on a grant made with Allow scripts; the script's first 200 characters are logged before it runs; replies are JSON text, errors stay under page", async () => {
+  const s = setup();
+  s.grant();
+  let r = await s.ask("evaluate", { tabId: 11, script: "window.__ran=1" });
+  assert.deepEqual([r.ok, r.error], [false, SCRIPTS_OFF]);
+  assert.equal(s.calls.some((c) => c[0] === "attach"), false, "no debugger attach for a refused script");
+  assert.equal(s.has("Runtime.evaluate"), false, "the extension refuses on its own, whatever Minion said");
+  const refused = s.calls.filter((c) => c[0] === "panel" && c[1].op === "log").map((c) => c[1].line);
+  assert.deepEqual([refused.at(-1).tool, refused.at(-1).ok], ["evaluate", false]);
+
+  const s2 = setup();
+  s2.grant({ scripts: true });
+  const script = "(window.__ran=1, document.title) /* " + "z".repeat(400) + " */";
+  r = await s2.ask("evaluate", { tabId: 11, script });
+  assert.equal(r.ok, true, r.error);
+  assert.deepEqual([r.result.url, r.result.page.value], ["http://127.0.0.1:8000/form", '"Fixture"']);
+  const runAt = s2.calls.findIndex((c) => c[0] === "cmd" && c[2] === "Runtime.evaluate");
+  const logAt = s2.calls.findIndex((c) => c[0] === "panel" && c[1].op === "log" && String(c[1].line.target).includes(script.slice(0, 200)));
+  assert.ok(logAt >= 0 && logAt < runAt, "the script's first 200 characters are logged before it runs");
+  assert.equal(JSON.stringify(s2.calls.filter((c) => c[0] === "panel")).includes(script.slice(0, 201)), false, "and no more than 200");
+  const sent = s2.cmds.find((c) => c.params.awaitPromise === true).params;
+  assert.deepEqual([sent.returnByValue, sent.expression], [true, script]);
+
+  s2.hooks.evalResult = { exceptionDetails: { text: "Uncaught", exception: { description: "Error: boom" } } };
+  r = await s2.ask("evaluate", { tabId: 11, script: "throw new Error('boom')" });
+  assert.deepEqual([r.ok, typeof r.result.page.error, r.result.page.value], [true, "string", undefined]);
+  assert.match(r.result.page.error, /boom/);
+  assert.equal(s2.G.has("g1"), true, "the grant stays");
+  s2.hooks.evalResult = { result: { type: "string", value: "a".repeat(200_000) } };
+  r = await s2.ask("evaluate", { tabId: 11, script: "big" });
+  assert.deepEqual([r.result.page.value.length <= 60_000, r.result.clipped], [true, true]);
+  s2.hooks.evalHang = true;
+  r = await s2.ask("evaluate", { tabId: 11, script: "new Promise(()=>{})", timeoutMs: 100 });
+  assert.deepEqual([r.ok, r.error], [false, "the script did not finish in time"]);
+  // a tab outside the window, and an address that is not web
+  assert.equal((await s2.ask("evaluate", { tabId: 21, script: "1" })).error, "That tab is not in the window you were given.");
+  assert.equal((await s2.ask("evaluate", { script: 5 })).ok, false);
+});
+
+test("A371: the switch goes off and never on; it belongs to one grant", async () => {
+  const s = setup();
+  s.grant({ scripts: true });
+  assert.equal((await s.ask("evaluate", { tabId: 11, script: "1" })).ok, true);
+  assert.equal(s.G.scriptsOff("g1"), true);
+  assert.equal((await s.ask("evaluate", { tabId: 11, script: "1" })).error, SCRIPTS_OFF);
+  assert.equal(s.G.scriptsOn, undefined, "there is no way to turn it on");
+  assert.equal(s.G.scriptsAllowed("g1"), false);
+  await s.G.stop("g1");
+  s.grant(undefined, "g2");
+  assert.equal(s.G.scriptsAllowed("g2"), false, "the next grant starts off");
+  assert.equal((await s.ask("evaluate", { tabId: 11, script: "1" }, "g2")).error, SCRIPTS_OFF);
+  for (const bad of [{ scripts: "true" }, { scripts: 1 }, {}]) { const x = setup(); x.grant(bad); assert.equal(x.G.scriptsAllowed("g1"), false); }
+  assert.equal((await s.ask("evaluate", { script: "1" }, "g1")).error, NO_GRANT, "the old grant id is gone");
+});
+
+// ---- background.js: the panel's Hand off and untick requests ----
+function boot() {
+  const native = [];
+  const nativePort = { onMessage: { addListener: (fn) => { nativePort.deliver = fn; } }, onDisconnect: { addListener: (fn) => { nativePort.disconnect = fn; } }, postMessage: (m) => native.push(JSON.parse(JSON.stringify(m))) };
+  let onConnect = null;
+  const w = world();
+  const chrome = {
+    ...w.chrome,
+    runtime: { getURL: (p) => `chrome-extension://x/${p}`, lastError: null, onMessage: { addListener() {} }, onConnect: { addListener: (fn) => { onConnect = fn; } }, connectNative: () => nativePort },
+    tabs: { ...w.chrome.tabs, create: async () => ({}), onCreated: { addListener() {} }, onActivated: { addListener() {} } },
+    alarms: { onAlarm: { addListener() {} }, get: async () => ({}), create() {} },
+    action: { onClicked: { addListener() {} }, setBadgeText() {}, setBadgeBackgroundColor() {}, setTitle() {} },
+    storage: { local: { get: async (k) => ({ [k]: undefined }), set: async () => {} } },
+  };
+  const ctx = vm.createContext({ chrome, document: {}, crypto: globalThis.crypto, URL, TextEncoder, console, fetch: async () => ({ ok: true, json: async () => [] }), setTimeout: (fn, ms) => setTimeout(fn, ms >= 1000 ? 100000 : ms), clearTimeout, importScripts: (...f) => { for (const x of f) vm.runInContext(fs.readFileSync(path.join(lib, x), "utf8"), ctx); } });
+  vm.runInContext(fs.readFileSync(path.join(lib, "background.js"), "utf8"), ctx);
+  const got = [];
+  const port = { name: "panel:1", postMessage: (m) => got.push(JSON.parse(JSON.stringify(m))), onMessage: { addListener: (fn) => { port.say = fn; } }, onDisconnect: { addListener: (fn) => { port.close = fn; } } };
+  onConnect(port);
+  return { native, nativePort, port, got, ...w, tick: () => new Promise((r) => setTimeout(r, 20)) };
+}
+
+test("A369/A371: Hand off carries Allow scripts only as the panel's own boolean; the extension keeps its own copy; the untick clears it here, then tells Minion; no request turns it on", async () => {
+  const b = boot();
+  b.port.say({ op: "panel", id: 1, req: "attach", args: { sessionId: "$1", windowId: 99, allowScripts: true } });
+  await b.tick();
+  const up = b.native.find((m) => m.op === "panel" && m.req === "attach");
+  assert.deepEqual(up.args, { sessionId: "$1", windowId: 1, allowScripts: true }, "this window's id, the panel's tick");
+  b.nativePort.deliver({ op: "panel", id: up.id, ok: true, result: { grant: { id: "g1", windowId: 1, sessionId: "$1", session: "api", scripts: true } } });
+  await b.tick();
+  const tool = (reqId, args) => b.nativePort.deliver({ op: "tool", reqId, grantId: "g1", tool: "evaluate", args });
+  tool("r1", { tabId: 11, script: "1" });
+  await b.tick();
+  assert.equal(b.native.find((m) => m.reqId === "r1").ok, true, "ticked: runs");
+  b.port.say({ op: "panel", id: 2, req: "scriptsOff", args: { grantId: "g1" } });
+  await b.tick();
+  tool("r2", { tabId: 11, script: "1" });
+  await b.tick();
+  assert.equal(b.native.find((m) => m.reqId === "r2").error, SCRIPTS_OFF);
+  const off = b.native.find((m) => m.op === "panel" && m.req === "scriptsOff");
+  assert.deepEqual(off.args, { grantId: "g1" }, "Minion is told");
+  assert.equal(b.native.some((m) => m.op === "panel" && /^scripts?On$|allow/i.test(m.req)), false);
+  b.port.say({ op: "panel", id: 3, req: "scriptsOn", args: { grantId: "g1" } });
+  await b.tick();
+  tool("r3", { tabId: 11, script: "1" });
+  await b.tick();
+  assert.equal(b.native.find((m) => m.reqId === "r3").error, SCRIPTS_OFF, "a tick request is not honoured");
+  // an attach whose panel did not tick: Minion's echo cannot turn it on
+  b.port.say({ op: "panel", id: 4, req: "attach", args: { sessionId: "$2" } });
+  await b.tick();
+  const up2 = b.native.filter((m) => m.op === "panel" && m.req === "attach").at(-1);
+  assert.equal("allowScripts" in up2.args, false);
+});
+
+test("A369: the panel's Hand off request is built from the checkbox and is unticked by default", () => {
+  const ctx = vm.createContext({});
+  vm.runInContext(fs.readFileSync(path.join(lib, "panel.js"), "utf8"), ctx);
+  const P = ctx.MinionPanel;
+  assert.deepEqual(JSON.parse(JSON.stringify(P.handoffArgs("$1", false, false))), { sessionId: "$1" });
+  assert.deepEqual(JSON.parse(JSON.stringify(P.handoffArgs("$1", undefined, false))), { sessionId: "$1" });
+  assert.deepEqual(JSON.parse(JSON.stringify(P.handoffArgs("$1", true, true))), { sessionId: "$1", allowScripts: true, move: true });
+  assert.equal(P.grantLabel("api", true), "Browser handed to api · Scripts allowed");
+  assert.equal(P.grantLabel("api", false), "Browser handed to api");
+});

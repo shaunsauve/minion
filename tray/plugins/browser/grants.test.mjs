@@ -146,11 +146,11 @@ test("A358: page text is clipped at 60,000, console at 200 lines of 500, a 2 MB 
   assert.equal(shots, 20, "20 screenshots a minute");
 });
 
-test("A358: arguments are checked here; an acting tool or an unknown tool is refused; nothing reaches the browser", async () => {
+test("A358: arguments are checked here; an unknown tool is refused (the acting tools are S4, acting.test.mjs); nothing reaches the browser", async () => {
   const w = world();
   await w.attach();
   const before = w.sent.length;
-  for (const [tool, args] of [["click", { ref: "e1" }], ["evaluate", { script: "1" }], ["nope", {}], ["snapshot", { mode: "html" }], ["snapshot", { maxChars: 70000 }], ["wait", { for: "load", timeoutMs: 20000 }], ["wait", {}], ["tabs", { x: 1 }], ["console", { level: "info" }], ["screenshot", { full: "yes" }]]) {
+  for (const [tool, args] of [["nope", {}], ["setFileInputFiles", { files: [] }], ["snapshot", { mode: "html" }], ["snapshot", { maxChars: 70000 }], ["wait", { for: "load", timeoutMs: 20000 }], ["wait", {}], ["tabs", { x: 1 }], ["console", { level: "info" }], ["screenshot", { full: "yes" }]]) {
     await assert.rejects(w.act(tool, args), (e) => e.refusal === true, `${tool} ${JSON.stringify(args)}`);
   }
   assert.equal(w.sent.length, before);
