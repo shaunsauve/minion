@@ -9,8 +9,12 @@ tr.go { cursor: pointer; }
 tr.go:hover td, tr.go:focus-visible td { background: var(--hover); }
 tr.go:focus-visible { outline: none; }
 tr.go:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: 1px; }
-td.name { max-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-td.at, td.status, #tbl th:nth-child(2), #tbl th:nth-child(3) { white-space: nowrap; width: 1%; }
+td.name { max-width: 0; min-width: 14ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+td.status, #tbl th:nth-child(2), #tbl th:nth-child(3) { white-space: nowrap; width: 1%; }
+/* Last run is two lines (stamp, then age) so the Name column keeps the room; the stamp itself never splits. */
+td.at { width: 1%; }
+td.at .stamp { white-space: nowrap; }
+td.at .age { display: block; color: var(--text-2); font-size: 12px; line-height: 16px; white-space: nowrap; }
 @media (max-width: 320px) {
   .mp-box > table thead { display: none; }
   .mp-box > table, .mp-box > table tbody, .mp-box > table tr, .mp-box > table td { display: block; width: auto; max-width: none; }
