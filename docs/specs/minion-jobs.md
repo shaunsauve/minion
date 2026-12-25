@@ -177,7 +177,7 @@ Notify `name` is the job name. `notify.jsonl` keeps `scheduleId` as the job id (
 
 ## Out
 
-T-SCHED-AGENT (`schedule_add`). TCP. New colour tokens. Drag. Timezone picker. Per-schedule prompt. Schedule nicknames. Concurrent runs of the same job. `pkill`. Rewriting A256–A293. Rewriting A309–A311 as if slugs never shipped. Activity job chip (T-LIVE-EVENTS). MCP field for run id. History **Run** column (designer). Rewriting `id` on rename. Reusing deleted job numbers. Unguessable ids. Glance / spark / calendar chrome / icons / LASTREL / plus / SCHEDJOBNEW / RANGECOPY / PLUGIN-NOSTORE.
+T-SCHED-AGENT (`schedule_add`; its rules are `docs/specs/minion-hub.md` S1–S6, rewritten 2026-12-25 against this file. It adds three optional job fields, `createdBy`, `createdAt` and `removedAt`, and no schedule field. An agent's `schedule_add` is a new job plus one schedule, never a schedule alone, so Always 4 holds). TCP. New colour tokens. Drag. Timezone picker. Per-schedule prompt. Schedule nicknames. Concurrent runs of the same job. `pkill`. Rewriting A256–A293. Rewriting A309–A311 as if slugs never shipped. Activity job chip (T-LIVE-EVENTS). MCP field for run id. History **Run** column (designer). Rewriting `id` on rename. Reusing deleted job numbers. Unguessable ids. Glance / spark / calendar chrome / icons / LASTREL / plus / SCHEDJOBNEW / RANGECOPY / PLUGIN-NOSTORE.
 
 ---
 
