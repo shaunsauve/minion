@@ -209,7 +209,7 @@ test("BR9: the browser's refusal reaches the agent as a fixed sentence, never th
   await claim.close();
 });
 
-test("BR9: no answer in 5 s is \"the browser did not answer\" (fake clock); a replaced or closed link fails what it was holding; nothing is queued", async () => {
+test("BR9: no answer in 5 s is \"the browser did not answer\" (fake clock); a second link is refused while the first is live; a closed link fails what it was holding; nothing is queued", async () => {
   const clock = makeClock();
   const links = createBrowserLinks({ setTimer: clock.setTimer, clearTimer: clock.clearTimer });
   const sent = [];
@@ -226,17 +226,21 @@ test("BR9: no answer in 5 s is \"the browser did not answer\" (fake clock); a re
   assert.equal(sent.length, 1);
   // a late answer after the timeout is ignored
   links.reply(conn, { reqId: sent[0].reqId, ok: true, tabId: 1, windowId: 1 });
-  // a new link replaces the old: what the old held fails now, and the old connection is closed
+  // T-HUB-LINK: a second link is refused while the first is live; what the first holds is left alone
   const held = links.open(ID1, "https://claude.ai/x").then(() => "ok", (e) => e.message);
   const fresh = { destroyed: false, write: () => {}, destroy() { this.destroyed = true; } };
-  links.attach(ID1, fresh);
-  assert.equal(await held, "the browser did not answer");
-  assert.equal(conn.destroyed, true);
-  // the old connection closing later does not unlink the new one
-  links.detach(conn);
+  assert.equal(links.attach(ID1, fresh), false);
+  assert.equal(conn.destroyed, false);
   assert.equal(links.connected(ID1), true);
+  assert.equal(links.attach(ID1, conn), true, "the same conn again changes nothing");
+  // the closed link fails what it was holding, and then the profile is free
   links.detach(fresh);
+  assert.equal(links.connected(ID1), true, "a refused conn closing does not unlink the live one");
+  links.detach(conn);
+  assert.equal(await held, "the browser did not answer");
   assert.equal(links.connected(ID1), false);
+  assert.equal(links.attach(ID1, fresh), true);
+  links.detach(fresh);
   await assert.rejects(links.open(ID1, "https://claude.ai/"), /not connected/);
   // the link itself refuses what is not an https address
   links.attach(ID1, fresh);
