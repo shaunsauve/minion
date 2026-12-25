@@ -20,7 +20,7 @@
         { "id": "keepRuns", "type": "number", "title": "Keep logs of the last", "unit": "runs per schedule", "default": 20, "min": 1, "max": 200 }
       ],
       "hubKinds": [],
-      "hubOps": ["schedule_progress", "schedule_result"]
+      "hubOps": ["schedule_progress", "schedule_result", "schedule_list", "schedule_preview", "schedule_add", "schedule_update", "schedule_remove"]
     }
   }
 }

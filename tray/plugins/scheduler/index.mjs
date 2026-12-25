@@ -62,6 +62,12 @@ export default async function (minion) {
   minion.commands.register("scheduler.runNext", () => engine.runNext());
   minion.hub.op("schedule_progress", (args, ctx) => engine.scheduleProgress(args, ctx));
   minion.hub.op("schedule_result", (args, ctx) => engine.scheduleResult(args, ctx));
+  // T-SCHED-AGENT (docs/specs/minion-hub.md S1-S6): agents manage their own jobs; nothing they write runs until approved on the page.
+  minion.hub.op("schedule_list", (args, ctx) => engine.scheduleList(args, ctx));
+  minion.hub.op("schedule_preview", (args, ctx) => engine.schedulePreview(args, ctx));
+  minion.hub.op("schedule_add", (args, ctx) => engine.scheduleAdd(args, ctx));
+  minion.hub.op("schedule_update", (args, ctx) => engine.scheduleUpdate(args, ctx));
+  minion.hub.op("schedule_remove", (args, ctx) => engine.scheduleRemove(args, ctx));
 
   minion.on("start", async () => {
     minion.ui.setMenu([{ command: "scheduler.runNext", title: "Run next schedule now" }]);
