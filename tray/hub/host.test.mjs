@@ -144,7 +144,7 @@ test("BR9: a port that says hello gets a link; an open from the hub reaches the 
   assert.equal(links.connected("short"), false);
 
   input.write(frame({ op: "hello", id: 2, installId: PROFILE }));
-  assert.deepEqual(await nextFrame(), { id: 2, ok: true });
+  assert.deepEqual(await nextFrame(), { id: 2, ok: true, v: 1 });
   await until(() => links.connected(PROFILE));
 
   const asking = askHub(sock, { op: "browser_open", args: { profile: PROFILE, url: "https://claude.ai/new" }, src: "mcp:claude" });
@@ -202,7 +202,7 @@ test("E80 S3a: a tool call and a log line go down with known fields only; a 1 MB
   const until = async (fn) => { for (let i = 0; i < 300 && !fn(); i++) await new Promise((r) => setTimeout(r, 10)); assert.ok(fn(), "condition"); };
   const exit = runHost({ args: ["--browser", "chrome", callers().origin], input, output, log: () => {} });
   input.write(frame({ op: "hello", id: 1, installId: "k".repeat(26) }));
-  assert.deepEqual(await next(), { id: 1, ok: true });
+  assert.deepEqual(await next(), { id: 1, ok: true, v: 1 });
   await until(() => linkConn && upLines.some((l) => l.op === "link"));
 
   linkConn.write(JSON.stringify({ op: "tool", reqId: "r1", grantId: "g1", tool: "tabs", args: { tabId: 2 }, cookies: "x" }) + "\n");
@@ -248,5 +248,66 @@ test("E80 S3a: a 2 MB frame is refused without being read; an answer just over 1
   const { code } = await host(s.root, ["--browser", "chrome", ORIGIN], Buffer.concat([big, Buffer.from("{\"reqId\":")]), { end: false });
   assert.notEqual(code, 0);
   assert.ok(Date.now() - t0 < 4000, "refused at the header");
+  await s.close();
+});
+
+// T-HUB-VERSION (docs/specs/minion-hub.md V1-V6): the host checks the wire version before it relays or links.
+const NEWER = "This extension is newer than Minion. Update Minion, then try again.";
+const OLDER = "This extension is older than Minion. Update the extension, then try again.";
+test("T-HUB-VERSION: hello answers with v; a newer frame gets the sentence and writes nothing; no v counts as 1; a v that is not whole is refused", async () => {
+  const s = await stub();
+  const args = ["--browser", "chrome", ORIGIN];
+  const hello = await host(s.root, args, frame({ op: "hello", v: 1, id: 7, installId: "00000000000000000000000000" }));
+  assert.equal(hello.replies.length, 1);
+  assert.deepEqual(hello.replies[0], { id: 7, ok: true, v: 1 });
+  await new Promise((r) => setTimeout(r, 100));
+  s.got.length = 0;
+
+  const newer = await host(s.root, args, frame({ ...page, v: 2 }));
+  assert.deepEqual(newer.replies, [{ id: 1, ok: false, error: NEWER }]);
+  const frac = await host(s.root, args, frame({ ...page, v: 1.5 }));
+  assert.deepEqual(frac.replies, [{ id: 1, ok: false, error: "Refused: v is a whole number." }]);
+  const text = await host(s.root, args, frame({ ...page, v: "1" }));
+  assert.equal(text.replies[0].error, "Refused: v is a whole number.");
+  assert.equal(s.got.length, 0, "a refused frame writes nothing to the socket");
+
+  const old = await host(s.root, args, frame(page)); // no v: counts as 1
+  assert.equal(old.replies[0].ok, true);
+  const one = await host(s.root, args, frame({ ...page, v: 1 }));
+  assert.equal(one.replies[0].ok, true);
+  assert.equal(s.got.length, 2);
+
+  const newHello = await host(s.root, args, frame({ op: "hello", v: 2, id: 8, installId: "00000000000000000000000000" }));
+  assert.deepEqual(newHello.replies, [{ id: 8, ok: false, v: 1, error: NEWER }]);
+  await s.close();
+});
+
+test("T-HUB-VERSION: with MIN_WIRE at 2 a frame with no v, or v 1, gets the older sentence and a hello opens no link", async () => {
+  const s = await stub();
+  const { PassThrough } = await import("node:stream");
+  const { runHost } = await import("./host.mjs");
+  const before = process.env.IAHP_USAGE_ROOT;
+  process.env.IAHP_USAGE_ROOT = s.root;
+  try {
+    const input = new PassThrough();
+    const output = new PassThrough();
+    const out = [];
+    output.on("data", (d) => out.push(d));
+    const connects = [];
+    const done = runHost({ args: ["--browser", "chrome", ORIGIN], input, output, log: () => {}, minWire: 2, connect: (a) => { connects.push(a); return net.connect(a); } });
+    input.write(Buffer.concat([frame(page), frame({ ...page, id: 2, v: 1 }), frame({ ...page, id: 3, v: 2 }), frame({ op: "hello", id: 4, installId: "00000000000000000000000000" })]));
+    input.end();
+    await done;
+    const replies = unframe(Buffer.concat(out));
+    assert.equal(replies.find((r) => r.id === 1).error, OLDER);
+    assert.equal(replies.find((r) => r.id === 2).error, OLDER);
+    assert.equal(replies.find((r) => r.id === 3).error, NEWER, "v 2 is above this app's WIRE of 1");
+    assert.equal(replies.find((r) => r.id === 4).ok, false);
+    assert.equal(replies.find((r) => r.id === 4).error, OLDER);
+    assert.equal(connects.length, 0, "a refused hello opens no link");
+  } finally {
+    if (before === undefined) delete process.env.IAHP_USAGE_ROOT; else process.env.IAHP_USAGE_ROOT = before;
+  }
+  assert.equal(s.got.length, 0, "nothing was relayed");
   await s.close();
 });

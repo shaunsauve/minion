@@ -59,7 +59,7 @@ export function createOpTable({ call: ask = async () => { throw new Error("no pl
   };
 }
 
-// BR9: the live downstream link per profile. One connection each; a newer one replaces the older. Nothing is queued: no link, no open.
+// BR9: the live downstream link per profile. One connection each; the first live link wins and a second is refused (T-HUB-LINK, L1). Nothing is queued: no link, no open.
 export function createBrowserLinks({ setTimer = setTimeout, clearTimer = clearTimeout, timeoutMs = 5000 } = {}) {
   const byProfile = new Map(); // profile id -> {conn, pending: Map(reqId -> {resolve, reject, timer})}
   const byConn = new Map();    // conn -> profile id
@@ -69,12 +69,14 @@ export function createBrowserLinks({ setTimer = setTimeout, clearTimer = clearTi
     entry.pending.clear();
   }
   return {
+    // true when conn now holds the profile (a repeat on the same conn changes nothing); false when another live conn holds it or conn holds another profile.
     attach(profile, conn) {
       const old = byProfile.get(profile);
-      const entry = { conn, pending: new Map() };
-      byProfile.set(profile, entry);
+      if (old) return old.conn === conn;
+      if (byConn.has(conn)) return false;
+      byProfile.set(profile, { conn, pending: new Map() });
       byConn.set(conn, profile);
-      if (old && old.conn !== conn) { byConn.delete(old.conn); failAll(old, "the browser did not answer"); old.conn.destroy?.(); }
+      return true;
     },
     detach(conn) {
       const profile = byConn.get(conn);
@@ -148,12 +150,10 @@ export function createHub({ records, live, env = {}, now = Date.now, levels, ops
       const id = typeof args?.profile === "string" ? args.profile.replace(/^profile:/, "") : "";
       if (!links || !conn) throw refusal("Refused: no link here.");
       if (!src.startsWith("ext:") || !PROFILE_ID.test(id)) throw refusal("Refused: a link is a browser extension's profile.");
-      if (links.connected(id) && links.profileOf(conn) !== id) { // a newer link replaces the old one: its watch ends with it
-        stopWatch(id);
-        askPanel("view", { sessionId: null }, id, "ext:hub").catch(() => {});
-        askPanel("linkDown", {}, id, "ext:hub").catch(() => {}); // what the old link held (grants) ended with it
-      }
-      links.attach(id, conn);
+      // L1, L2: the first live link wins. A second conn for the profile is refused and the live link, its pending opens, watch and grants are left alone.
+      const mine = links.profileOf(conn);
+      if (mine !== undefined && mine !== id) throw refusal("Refused: one link is one profile.");
+      if (!links.attach(id, conn)) throw refusal("Refused: that browser profile is already linked.");
       return { linked: true };
     }
     if (op === "panel") return panel(args, src, conn);

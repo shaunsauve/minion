@@ -164,3 +164,40 @@ test("note relays one socket line (src mcp:claude) and returns the app's id; wit
   await s2.end();
   assert.equal(fs.existsSync(path.join(fxShort.root, "hub")), false, "no hub folder or records file was written");
 });
+
+// T-HUB-MCP-2026 (docs/specs/minion-hub.md M1-M9): one process serves both eras, each request judged by its own _meta.
+const V = "io.modelcontextprotocol/protocolVersion";
+const CAPS = "io.modelcontextprotocol/clientCapabilities";
+const SERVER = "io.modelcontextprotocol/serverInfo";
+test("MCP 2026-07-28 beside 2025-06-18: _meta version, -32022, resultType, server/discover, initialize stays legacy", async () => {
+  const s = session();
+  const legacy = await s.ask("tools/list");
+  const modern = await s.ask("tools/list", { _meta: { [V]: "2026-07-28", [CAPS]: {} } });
+  assert.equal(modern.result.resultType, "complete");
+  assert.equal(modern.result._meta[SERVER].name, "minion");
+  assert.deepEqual(modern.result.tools.map((t) => t.name), legacy.result.tools.map((t) => t.name));
+  assert.equal(legacy.result.resultType, undefined, "a legacy result is unchanged");
+  assert.equal(legacy.result._meta, undefined);
+
+  const bad = await s.ask("tools/list", { _meta: { [V]: "1900-01-01", [CAPS]: {} } });
+  assert.equal(bad.error.code, -32022);
+  assert.deepEqual(bad.error.data, { supported: ["2026-07-28", "2025-06-18"], requested: "1900-01-01" });
+  const old = await s.ask("tools/list", { _meta: { [V]: "2025-06-18", [CAPS]: {} } });
+  assert.equal(old.error.code, -32022, "2025-06-18 is reached by initialize, not by _meta");
+
+  const noCaps = await s.ask("tools/list", { _meta: { [V]: "2026-07-28" } });
+  assert.equal(noCaps.error.code, -32602);
+
+  const disc = await s.ask("server/discover", { _meta: { [V]: "2026-07-28", [CAPS]: {} } });
+  assert.deepEqual(disc.result.supportedVersions, ["2026-07-28", "2025-06-18"]);
+  assert.equal(disc.result.resultType, "complete");
+  assert.equal((await s.ask("server/discover")).error.code, -32601, "a legacy server/discover stays method not found");
+
+  const init = await s.ask("initialize", { protocolVersion: "2026-07-28", capabilities: {}, clientInfo: { name: "t", version: "0" } });
+  assert.equal(init.result.protocolVersion, "2025-06-18");
+  assert.equal(init.result.resultType, undefined);
+  // M9: an earlier initialize does not make a later modern request legacy.
+  const after = await s.ask("ping", { _meta: { [V]: "2026-07-28", [CAPS]: {} } });
+  assert.equal(after.result.resultType, "complete");
+  await s.end();
+});

@@ -139,18 +139,26 @@ function fakeHub(pluginOp) {
   return { hub, links, seen, clock, conn, req };
 }
 
-test("review 1: a second link for the same profile ends the first link's watch; closing the old conn leaves no beat running", async () => {
+test("review 1 (T-HUB-LINK): a second link for the same profile is refused and the first keeps its watch; closing the first ends the watch and frees the profile", async () => {
   const h = fakeHub((a) => (a.req === "view" ? { intervalMs: a.args.sessionId ? 250 : null } : a.req === "frame" ? { sessionId: "$1", cols: 1, rows: 1, text: "x" + h.seen.length } : null));
   const c1 = h.conn(), c2 = h.conn();
   await h.req(c1, { op: "link", args: { profile: PROFILE } });
   await h.req(c1, { op: "panel", args: { req: "view", args: { sessionId: "$1" } } });
-  await h.req(c2, { op: "link", args: { profile: PROFILE } });
+  const refused = await h.req(c2, { op: "link", args: { profile: PROFILE } });
+  assert.equal(refused.ok, false);
+  assert.equal(refused.error, "Refused: that browser profile is already linked.");
+  h.hub.closed(c2); // the refused conn closes: nothing of the live link is touched
+  assert.equal(c1.destroyed, false);
+  assert.equal(h.links.connected(PROFILE), true);
+  assert.ok(!h.seen.some((a) => a.req === "linkDown"), "no linkDown for a refused link");
+  await h.clock.advance(300);
+  assert.ok(h.seen.some((a) => a.req === "frame"), "the first link's watch still runs");
   h.hub.closed(c1);
   const before = h.seen.length;
   await h.clock.advance(1000);
-  assert.equal(h.seen.slice(before).filter((a) => a.req === "frame").length, 0, "no frame is asked after the link was replaced");
-  assert.equal(c2.written.length, 0, "nothing is pushed to the new conn");
+  assert.equal(h.seen.slice(before).filter((a) => a.req === "frame").length, 0, "no frame is asked after the link closed");
   assert.ok(h.seen.some((a) => a.req === "view" && a.args.sessionId === null), "the plugin forgets the watch");
+  assert.equal((await h.req(c2, { op: "link", args: { profile: PROFILE } })).ok, true, "the profile is free once the old host is gone");
 });
 
 test("review 3: a frame the hub drops (a newer view replaced the watch) makes the plugin send the screen again", async () => {

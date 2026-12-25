@@ -49,8 +49,10 @@ test("A358: links.ask sends the one tool frame, passes only the answer's result,
   for (const bad of [{ op: "open", url: "https://x/" }, { op: "tool", grantId: 5, tool: "tabs", args: {} }, { op: "tool", grantId: "g", tool: "tabs", args: [] }, { op: "tool", grantId: "g", tool: "x".repeat(40), args: {} }]) await assert.rejects(links.ask(ID1, bad), /refused|not well formed|tool/i, JSON.stringify(bad).slice(0, 40));
   const held = links.ask(ID1, ASK).then(() => "ok", (e) => e.message);
   const fresh = mkConn();
-  links.attach(ID1, fresh);
-  assert.equal(await held, "The browser did not answer.", "a replaced link fails what it held");
+  assert.equal(links.attach(ID1, fresh), false, "a second link is refused while the first is live");
+  links.detach(conn);
+  assert.equal(await held, "The browser did not answer.", "a closed link fails what it held");
+  assert.equal(links.attach(ID1, fresh), true);
   // an open still works beside it, and its answer is not taken for a tool answer
   const o = links.open(ID1, "https://claude.ai/").then(() => "ok", (e) => e.message);
   links.reply(fresh, { reqId: fresh.sent.at(-1).reqId, ok: true, result: { tabs: [] } });
