@@ -1167,7 +1167,7 @@ export function createEngine(deps) {
       for (const s of schedules) if (s.jobId === job.id) { s.enabled = false; s.nextRun = null; }
       agentWrote();
       persist(); arm(); onChange();
-      agentNotify(job, `${src} restored job ${job.id}. It is off until you turn it on again.`);
+      agentNotify(job, `${src} changed job ${job.id}. It is off until you turn it on again.`); // S5 has three bodies; a restore is an update
       return { jobId: job.id, restored: true, enabled: false };
     }
     onlyKeys(args, new Set(["jobId", ...AGENT_FIELDS]), "arguments");
