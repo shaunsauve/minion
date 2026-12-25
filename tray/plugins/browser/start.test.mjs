@@ -9,7 +9,7 @@ import path from "node:path";
 import test from "node:test";
 import { createPanel } from "./panel.mjs";
 import { spawnProgram } from "../exec.mjs";
-import { agentsFromPanes, parseTmuxPanes } from "../tmux.mjs";
+import { agentsFromPanes, parseTmuxPanes, writeMcpMinionJson } from "../tmux.mjs";
 
 const SECRET = "sk-fixture-SECRET-9f8e7d6c";
 const PROJECTS = [{ id: "p1", name: "api", path: "/work/api" }, { id: "p2", name: "site", path: "/work/site" }];
@@ -25,7 +25,7 @@ function fakeExec(handler) {
     const r = handler(cmd, args) ?? {};
     return {
       pid: 1,
-      onOutput: (f) => setImmediate(() => f({ stream: "stdout", data: r.out ?? "" })),
+      onOutput: (f) => setImmediate(() => { if (r.err) f({ stream: "stderr", data: r.err }); f({ stream: "stdout", data: r.out ?? "" }); }),
       onExit: (f) => setImmediate(() => setImmediate(() => f({ code: r.code === undefined ? 0 : r.code }))),
     };
   };
@@ -93,7 +93,7 @@ test("A351: start execs tmux new-session -d -s mx-claude-<4 base32> -c <project>
 test("A351: grok starts with no extra flags; a duplicate session name is retried with a new name", async () => {
   let tries = 0;
   const { panel, log } = mk((c, a) => {
-    if (a[0] === "new-session") return ++tries === 1 ? { out: "", code: 1 } : { out: "$9\n" };
+    if (a[0] === "new-session") return ++tries === 1 ? { out: "", code: 1, err: "duplicate session: mx-grok-aaaa" } : { out: "$9\n" };
     return { out: a[0] === "list-panes" ? "$9\tn\t%9\t/work/site\tgrok\t900\n" : "" };
   });
   const r = await panel.request("start", { cli: "grok", project: "/work/site", account: "a2" }, "p");
@@ -109,6 +109,61 @@ test("A351: a project folder that is gone is refused before tmux", async () => {
   const { panel, log } = mk(() => ({ out: "" }), { folderExists: () => false });
   await assert.rejects(panel.request("start", { cli: "claude", project: "/work/api" }, "p"), /folder/i);
   assert.equal(log.length, 0);
+});
+
+const OTHER = "$9\tx\t%9\t/work/api\tpython3\t900\n"; // a session whose pane runs something not called claude (a wrapper that exec'd on)
+
+test("E80 S2 fix 1: a started session whose pane is not named claude is kept, listed and watchable by id", async () => {
+  const { panel, log } = mk((c, a) => (a[0] === "new-session" ? { out: "$9\n" } : a[0] === "list-panes" ? { out: OTHER } : a[0] === "capture-pane" ? { out: "hello\n" } : { out: "" }));
+  const r = await panel.request("start", { cli: "claude", project: "/work/api" }, "p");
+  assert.equal(r.session.id, "$9");
+  assert.ok(!log.some((l) => l[1] === "kill-session"), "nothing killed");
+  assert.deepEqual((await panel.request("sessions", {}, "p")).sessions.map((s) => [s.id, s.cli]), [["$9", "claude"]]);
+  await panel.request("view", { sessionId: "$9" }, "p");
+  assert.equal((await panel.request("frame", {}, "p")).text, "hello");
+});
+
+test("E80 S2 fix 1: a session that exists but cannot be confirmed is killed by id before the refusal; one that exited is refused", async () => {
+  const unsure = mk((c, a) => (a[0] === "new-session" ? { out: "$9\n" } : a[0] === "has-session" ? { code: null } : { out: "" }));
+  await assert.rejects(unsure.panel.request("start", { cli: "claude", project: "/work/api" }, "p"), (e) => e.refusal === true);
+  assert.ok(unsure.log.some((l) => l[1] === "kill-session" && l[l.indexOf("-t") + 1] === "$9"), "no orphan left");
+  const gone = mk((c, a) => (a[0] === "new-session" ? { out: "$9\n" } : a[0] === "has-session" ? { code: 1 } : { out: "" }));
+  await assert.rejects(gone.panel.request("start", { cli: "claude", project: "/work/api" }, "p"), /did not stay running/);
+});
+
+test("E80 S2 fix 2: a tmux timeout never makes a second session; an existing one is used, a missing one is refused; other errors do not retry", async () => {
+  const nameOf = () => "mx-claude-aaaa";
+  const there = mk((c, a) => (a[0] === "new-session" ? { code: null } : a[0] === "list-sessions" ? { out: "$7\tmx-claude-aaaa\n" } : a[0] === "list-panes" ? { out: "$7\tmx-claude-aaaa\t%7\t/work/api\tclaude\t9\n" } : { out: "" }), { nameOf });
+  assert.equal((await there.panel.request("start", { cli: "claude", project: "/work/api" }, "p")).session.id, "$7");
+  assert.equal(there.log.filter((l) => l[1] === "new-session").length, 1);
+  const none = mk((c, a) => (a[0] === "new-session" ? { code: null } : { out: "" }), { nameOf });
+  await assert.rejects(none.panel.request("start", { cli: "claude", project: "/work/api" }, "p"), (e) => e.refusal === true);
+  assert.equal(none.log.filter((l) => l[1] === "new-session").length, 1);
+  const other = mk((c, a) => (a[0] === "new-session" ? { code: 1, err: "no server running" } : { out: "" }), { nameOf });
+  await assert.rejects(other.panel.request("start", { cli: "claude", project: "/work/api" }, "p"), (e) => e.refusal === true);
+  assert.equal(other.log.filter((l) => l[1] === "new-session").length, 1);
+});
+
+test("E80 S2 fix 3: the MCP file is written whole to a temp file and renamed in: mode 0600, content right, never truncated, no temp left", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "s2-mcp-"));
+  const bin = path.join(dir, "minion");
+  fs.writeFileSync(bin, "#!/bin/sh\n", { mode: 0o755 });
+  const file = path.join(dir, "mcp-minion.json");
+  fs.writeFileSync(file, '{"old":true}', { mode: 0o644 });
+  const real = fs.renameSync;
+  let seen = 0;
+  fs.renameSync = (from, to) => {
+    seen++;
+    assert.equal(to, file);
+    assert.equal(fs.readFileSync(file, "utf8"), '{"old":true}', "the live file is untouched until the rename");
+    assert.equal(JSON.parse(fs.readFileSync(from, "utf8")).mcpServers.minion.command, bin, "the temp file is complete before it goes live");
+    return real(from, to);
+  };
+  try { assert.equal(writeMcpMinionJson(dir, bin), file); } finally { fs.renameSync = real; }
+  assert.equal(seen, 1);
+  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), { mcpServers: { minion: { command: bin, args: ["mcp"] } } });
+  assert.deepEqual(fs.readdirSync(dir).sort(), ["mcp-minion.json", "minion"]);
 });
 
 const haveTmux = spawnSync("tmux", ["-V"]).status === 0;
