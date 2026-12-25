@@ -240,7 +240,7 @@ const agentsPrefs = () => { try { return { on: true, values: plugins.pagePrefs("
 const live = createLive({
   probe: async () => {
     const p = agentsPrefs();
-    const [accounts, projects] = await Promise.all([accountsForPlugins().catch(() => []), Promise.resolve().then(() => { projectList(); return [...projectIndex.values()].map((x) => ({ id: x.id, name: x.name, path: x.path })); }).catch(() => [])]);
+    const [accounts, projects] = await Promise.all([accountsForPlugins().catch(() => []), Promise.resolve().then(() => { projectList(); return [...projectIndex.values()].map((x) => ({ id: x.id, name: x.name, path: x.path, lastBy: x.lastBy ?? {} })); }).catch(() => [])]);
     return probeAgents({ run: runVia(spawnProgram(childProcess)), uid: process.getuid?.() ?? 0, home: os.homedir(), now: Date.now, accounts, projects, prefs: p.values, tmux: p.on });
   },
   onRound: (s) => onLiveRound(s),
@@ -642,11 +642,21 @@ const shapeCopy = (c) => ({ id: c.id, path: tildePath(c.path, home), why: c.why,
 const shapeProject = (p) => ({ id: p.id, name: p.name, path: tildePath(p.path, home), primaryId: p.primaryId, exists: p.exists, hasSessions: p.hasSessions, copies: p.copies.length, accounts: Object.entries(p.accounts).sort((a, b) => b[1] - a[1]).map(([a]) => a), tokens30: p.tokens30, last: p.last });
 const projectList = () => {
   const reg = registryNow();
-  const { projects, ignored } = buildProjects(reg, projectsUsed(), identitiesNow(), { home, real: realCached });
+  const used = projectsUsed();
+  const { projects, ignored } = buildProjects(reg, used, identitiesNow(), { home, real: realCached });
   projectIndex.clear(); copyIndex.clear(); ignoredIndex.clear();
   listedCopies = new Set();
   for (const p of projects) { projectIndex.set(p.id, p); for (const c of p.copies) { copyIndex.set(c.id, { path: c.path, group: p }); listedCopies.add(c.path); } }
   for (const i of ignored) ignoredIndex.set(i.id, i.paths ?? [i.path]);
+  // T-LAST-ACCOUNT: per project, the newest time each account spent tokens on it (30 d), the copies folded; only plugins holding accounts: "read" get it.
+  const ownerGroup = new Map();
+  for (const p of projects) for (const c of p.copies) ownerGroup.set(c.path, p);
+  for (const u of used) {
+    const g = ownerGroup.get(ownerOf(realCached(u.path), listedCopies));
+    if (!g) continue;
+    g.lastBy ??= {};
+    for (const [a, ms] of Object.entries(u.lastBy ?? {})) if (ms > (g.lastBy[a] || 0)) g.lastBy[a] = ms;
+  }
   return { projects: projects.map(shapeProject), ignored: ignored.map((p) => ({ id: p.id, name: p.name, path: tildePath(p.path, home) })), folders: new Set(reg.folders.map((f) => realCached(f.path))).size, searching: !!searchJob };
 };
 const projectOf = (id) => { if (!projectIndex.has(String(id))) projectList(); return projectIndex.get(String(id)) ?? null; };
@@ -1342,7 +1352,7 @@ const plugins = createPluginHost({
     linkAsk: (profile, msg) => hubLinks.ask(profile, msg),
     linkPush: (profile, msg) => hubLinks.push(profile, msg),
     notify: (id, n) => showNote({ title: n.title, body: n.body }, () => showApp()),
-    projects: () => { projectList(); return [...projectIndex.values()].map((p) => ({ id: p.id, name: p.name, path: p.path })); },
+    projects: () => { projectList(); return [...projectIndex.values()].map((p) => ({ id: p.id, name: p.name, path: p.path, lastBy: p.lastBy ?? {} })); },
     projectsAdd: (a) => listedProjectAdd(a),
     pickFolder: (a) => pluginPickFolder(a),
     accounts: () => accountsForPlugins(),
