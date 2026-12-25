@@ -343,7 +343,7 @@ test("R1: grant ids differ across Minion restarts, so a new grant never matches 
 test("R2: a missing or unknown engine is refused with the way to fix it, and a Start that cannot make its grant makes no session", async () => {
   for (const bad of [undefined, "gecko"]) {
     const w = world("Firefox");
-    await assert.rejects(w.panel.request("attach", { sessionId: "$1", windowId: 4, ...(bad ? { engine: bad } : {}) }, PROFILE), (e) => e.refusal === true && e.message.includes("Reload the Minion extension (chrome://extensions → Minion → reload, or restart the browser) so it matches this Minion."));
+    await assert.rejects(w.panel.request("attach", { sessionId: "$1", windowId: 4, ...(bad ? { engine: bad } : {}) }, PROFILE), (e) => e.refusal === true && e.message.includes("Reload the Minion extension (about:addons → Minion → reload, or restart the browser) so it matches this Minion.") && !e.message.includes("chrome://"));
   }
   const w = world("Firefox", { projects: true });
   for (const bad of [undefined, "gecko"]) {

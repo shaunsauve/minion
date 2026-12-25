@@ -118,6 +118,9 @@ export function createPanel({ exec, realpath = (p) => p, projects = async () => 
     ask, push, now, setTimer, clearTimer, log,
   });
 
+  // Fails before anything is made when the extension did not say its engine; the refusal names the extensions page of the browser the profile belongs to.
+  const engineOk = async (engine, profile) => { if (engine !== "firefox" && engine !== "chromium") checkEngine(engine, (await Promise.resolve(profileInfo(profile)).catch(() => ({})))?.browser); };
+
   const handlers = {
     async sessions() {
       const { tmux: has, rows } = await listing();
@@ -125,7 +128,7 @@ export function createPanel({ exec, realpath = (p) => p, projects = async () => 
     },
 
     // S3 (Flow 2 step 3, AP3): the operator's Hand off. The grant is made here and in the extension from this one gesture; `move` ends the old grant first.
-    attach: (a, profile) => grants.attach(profile, a),
+    attach: async (a, profile) => { await engineOk(a?.engine, profile); return grants.attach(profile, a); },
     stop: (a, profile) => grants.stop(profile, a),
     noscripts: (a, profile) => grants.scriptsOff(profile, a),
     // The hub says this profile's link is gone: its grants end, nothing can be told over it.
@@ -165,7 +168,7 @@ export function createPanel({ exec, realpath = (p) => p, projects = async () => 
         if (!Number.isInteger(windowId) || windowId < 0) throw refuse("that is not a window");
         const held = grants.windowHeld(profile, windowId);
         if (held) throw refuse(`This window already has the browser handed to ${held}. Stop that first.`);
-        checkEngine(engine); // before tmux: a Start whose grant cannot be made leaves no session behind
+        await engineOk(engine, profile); // before tmux: a Start whose grant cannot be made leaves no session behind
       }
       const sessionNamed = async (name) => {
         const m = await liveSessions();
