@@ -117,8 +117,8 @@ function shape(tool, res) {
 
 // deps: tmux(args) -> {code, out}; ps() -> Map(pid -> ppid) | null; panes() -> parsed panes | null; sessions() -> Map(id -> {name, created}) | null;
 // rowOf(sessionId) -> the listed agent session, or throws a refusal; ask(profile, msg) -> the browser's result; push(profile, msg) -> bool;
-// directionsFor(grant) -> the text typed at grant start (S5; null types nothing); ours(sessionId) -> true for a session this plugin started, whose first pane is the CLI.
-export function createGrants({ tmux, ps, panes, sessions, rowOf, ask, push, directionsFor = async () => null, ours = () => false, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout, log = () => {} }) {
+// directionsFor(grant) -> the text typed at grant start (S5; null types nothing).
+export function createGrants({ tmux, ps, panes, sessions, rowOf, ask, push, directionsFor = async () => null, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout, log = () => {} }) {
   const table = new Map(); // grant id -> grant
   let next = 1;
   let timer = null;
@@ -134,22 +134,23 @@ export function createGrants({ tmux, ps, panes, sessions, rowOf, ask, push, dire
     await Promise.allSettled([...g.inflight]);
     if (!table.size && timer) { clearTimer(timer); timer = null; }
     const why = REASONS[key];
-    // A session whose directions were still waiting to be typed was never told it had a browser: it is not told it lost one.
-    if (why && !g.waiting) await typeInto(g, lossNotice(why), "loss notice", `mxn-${g.id}`);
-    g.waiting = false;
+    // Typing is one queue per grant: wait for a directions paste that has started, so the two never interleave. Never told (not yet typed, or the typing failed): no notice.
+    await g.chain;
+    if (why && g.told) await queued(g, () => typeRaw(g, lossNotice(why), "loss notice", `mxn-${g.id}`));
   }
   // The only two things Minion ever types (AP13): the directions at grant start and the loss notice at grant end, both by this one route. A bracketed paste then
   // Enter, so a TUI takes it as one message. set-buffer carries the text as argv: exec gives no stdin to load-buffer.
   async function agentPane(g) {
-    const all = await panes();
-    const mine = (all ?? []).filter((p) => p.sessionId === g.sessionId);
-    // never a plain shell: the text would run as a command. A session this plugin started runs the CLI in its first pane, whatever that command is called.
-    return mine.find((p) => agentCli(p.command)) ?? (ours(g.sessionId) ? mine[0] : undefined);
+    const mine = ((await panes()) ?? []).filter((p) => p.sessionId === g.sessionId);
+    // Start recorded the CLI's own pane and pid: only that exact pane while it still runs that process (a split shell, or a shell left after the CLI quit, is never typed into).
+    if (g.cliPane) return mine.find((p) => p.paneId === g.cliPane.paneId && p.pid === g.cliPane.pid);
+    return mine.find((p) => agentCli(p.command)); // Hand off: the pane running an agent CLI; never "the first pane"
   }
-  async function typeInto(g, text, what, buf) {
+  const queued = (g, fn) => { const p = (g.chain ?? Promise.resolve()).then(fn, fn); g.chain = p.catch(() => {}); return p; };
+  async function typeRaw(g, text, what, buf) {
     try {
       const pane = await agentPane(g);
-      if (!pane) { log(`${what} not typed: no agent pane left in the session`); return false; }
+      if (!pane) { log(`${what} not typed: the agent pane is not there`); return false; }
       if ((await tmux(["set-buffer", "-b", buf, "--", text])).code !== 0) return false;
       if ((await tmux(["paste-buffer", "-p", "-d", "-b", buf, "-t", pane.paneId])).code !== 0) { await tmux(["delete-buffer", "-b", buf]); return false; }
       return (await tmux(["send-keys", "-t", pane.paneId, "Enter"])).code === 0;
@@ -159,15 +160,13 @@ export function createGrants({ tmux, ps, panes, sessions, rowOf, ask, push, dire
   async function direct(g) {
     if (g.directed || !table.has(g.id)) return;
     g.directed = true;
-    g.waiting = false;
     const text = await directionsFor(g);
-    if (text && table.has(g.id)) await typeInto(g, text, "directions", `mxd-${g.id}`);
+    if (text && table.has(g.id)) await queued(g, async () => { if (table.has(g.id) && await typeRaw(g, text, "directions", `mxd-${g.id}`)) g.told = true; });
   }
   // Start (Flow 1 step 6): the CLI has drawn when its pane shows any text, or 5 s have passed.
   function directWhenDrawn(grantId) {
     const g = table.get(grantId);
     if (!g || g.directed) return;
-    g.waiting = true;
     const deadline = now() + DRAWN_GIVE_UP_MS;
     const look = async () => {
       if (!table.has(g.id) || g.directed) return;
@@ -197,7 +196,7 @@ export function createGrants({ tmux, ps, panes, sessions, rowOf, ask, push, dire
 
   // ---- the hand-off ----
   // `later` is Start: the directions wait for the CLI to draw (directWhenDrawn); Hand off types them as soon as the grant exists.
-  async function attach(profile, { sessionId, windowId, move, allowScripts, later } = {}) {
+  async function attach(profile, { sessionId, windowId, move, allowScripts, later, cliPane } = {}) {
     if (!Number.isInteger(windowId) || windowId < 0) throw refuse("that is not a window");
     const row = await rowOf(sessionId);
     const live = await sessions();
@@ -214,7 +213,7 @@ export function createGrants({ tmux, ps, panes, sessions, rowOf, ask, push, dire
     const racedW = [...table.values()].find((g) => g.profile === profile && g.windowId === windowId);
     if (racedW) throw refuse(`This window already has the browser handed to ${racedW.sessionName}. Stop that first.`);
     let over;
-    const g = { id: `g${next++}`, profile, windowId, sessionId, sessionName: row.name, created: live.get(sessionId).created, startedAt: now(), scripts: allowScripts === true, calls: [], shots: [], inflight: new Set(), ended: new Promise((r) => { over = r; }), over };
+    const g = { id: `g${next++}`, profile, windowId, sessionId, sessionName: row.name, created: live.get(sessionId).created, startedAt: now(), scripts: allowScripts === true, cliPane: cliPane?.paneId ? { paneId: cliPane.paneId, pid: cliPane.pid } : null, told: false, chain: null, calls: [], shots: [], inflight: new Set(), ended: new Promise((r) => { over = r; }), over };
     table.set(g.id, g);
     arm();
     if (later !== true) await direct(g);

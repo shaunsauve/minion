@@ -117,7 +117,6 @@ export function createPanel({ exec, realpath = (p) => p, projects = async () => 
       const info = await Promise.resolve(profileInfo(g.profile)).catch(() => ({}));
       return directionsText({ bin: path.resolve(minionBin ?? defaultMinionBin()), browser: info?.browser ?? "your browser", label: info?.label ?? "this profile", scripts: g.scripts });
     },
-    ours: (sessionId) => own.has(sessionId),
     ask, push, now, setTimer, clearTimer, log,
   });
 
@@ -179,10 +178,10 @@ export function createPanel({ exec, realpath = (p) => p, projects = async () => 
         const name = nameOf(cli);
         const env = Object.entries(built.env).flatMap(([k, v]) => ["-e", `${k}=${v}`]);
         const startedAt = Math.floor(Date.now() / 1000);
-        const r = await tmux(["new-session", "-d", "-P", "-F", "#{session_id}\t#{session_name}\t#{session_created}", "-s", name, "-c", built.cwd, ...env, "--", built.cmd, ...built.args]);
+        const r = await tmux(["new-session", "-d", "-P", "-F", "#{session_id}\t#{session_name}\t#{session_created}\t#{pane_id}\t#{pane_pid}", "-s", name, "-c", built.cwd, ...env, "--", built.cmd, ...built.args]);
         if (r.missing) throw refuse("Minion needs tmux for side-panel sessions (`brew install tmux`).");
-        let id = null, created = null, madeName = name;
-        if (r.code === 0) { const [i, n, c] = r.out.trim().split("\t"); id = i; created = c; madeName = n || name; }
+        let id = null, created = null, madeName = name, cliPane = null;
+        if (r.code === 0) { const [i, n, c, pane, pid] = r.out.trim().split("\t"); id = i; created = c; madeName = n || name; if (pane && Number(pid)) cliPane = { paneId: pane, pid: Number(pid) }; }
         if (r.code === null) {
           // tmux was slow: it may have made the session anyway. Use it if it is there and was made by this call; a second new-session would make a duplicate.
           const f = await sessionNamed(name);
@@ -208,11 +207,16 @@ export function createPanel({ exec, realpath = (p) => p, projects = async () => 
           state = h.code === 0 ? "up" : h.code === null ? "unknown" : "gone";
         }
         if (state === "up") {
+          if (!cliPane) { // a slow new-session answered nothing: the session was just made, so its one pane is the CLI's
+            const lr = await tmux(["list-panes", "-a", "-F", TMUX_PANE_FORMAT]);
+            const ps = lr.code === 0 ? parseTmuxPanes(lr.out).filter((x) => x.sessionId === id) : [];
+            if (ps.length === 1 && ps[0].pid) cliPane = { paneId: ps[0].paneId, pid: ps[0].pid };
+          }
           own.set(id, { cli, ...mine });
           const session = { id, name, project: built.cwd, cli };
           if (windowId === undefined) return { session };
           try {
-            const { grant } = await grants.attach(profile, { sessionId: id, windowId, allowScripts, later: true });
+            const { grant } = await grants.attach(profile, { sessionId: id, windowId, allowScripts, later: true, cliPane });
             grants.directWhenDrawn(grant.id);
             return { session, grant };
           } catch (e) { return { session, grantError: String(e?.message ?? e).slice(0, 200) }; } // the session is running; the operator can still Hand off
