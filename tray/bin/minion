@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// minion: the command agents and browsers launch (docs/specs/minion-hub.md). `mcp` serves agents;
+// minion: the command agents and browsers launch (docs/specs/minion-hub.md). `mcp` serves agents; `browser <tool> '<json>'` is the same browser tools
+// from an agent's shell (docs/specs/agent-proxy.md, E80 S3a);
 // `host --browser <name>` is the native messaging host; `install --agents` prints config; `install --browser <name>`
 // writes that browser's host wrapper and host manifest.
 import { execFileSync } from "node:child_process";
@@ -24,6 +25,12 @@ if (cmd === "install") {
 
 if (cmd === "mcp") {
   await import(pathToFileURL(path.join(here, "..", "hub", "mcp.mjs"))).then((m) => m.serve());
+} else if (cmd === "browser") {
+  const { runBrowser } = await import(pathToFileURL(path.join(here, "..", "hub", "mcp.mjs")));
+  const r = await runBrowser(rest);
+  process.stdout.write(r.out);
+  process.stderr.write(r.err);
+  process.exitCode = r.code;
 } else if (cmd === "host") {
   const { runHost } = await import(pathToFileURL(path.join(here, "..", "hub", "host.mjs")));
   process.exit(await runHost({ args: rest }));
@@ -117,6 +124,6 @@ Gemini (add to the "mcpServers" object in ~/.gemini/settings.json):
   "minion": { "command": "${tomlCmd}", "args": ${tomlArgs} }
 `);
 } else {
-  process.stderr.write("usage: minion mcp | minion host --browser <name> | minion install --agents | minion install --browser <name>\n");
+  process.stderr.write("usage: minion mcp | minion browser <tool> | minion host --browser <name> | minion install --agents | minion install --browser <name>\n");
   process.exit(cmd ? 2 : 0);
 }

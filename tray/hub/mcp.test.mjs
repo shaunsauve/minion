@@ -56,7 +56,7 @@ test("initialize, tools/list, tools/call usage over stdio", async () => {
 
   const list = await s.ask("tools/list");
   const names = list.result.tools.map((t) => t.name).sort();
-  assert.deepEqual(names, ["activity", "browser_open", "browser_profiles", "event", "events", "history", "note", "records", "repos", "schedule_progress", "schedule_result", "usage", "whoami"]);
+  assert.deepEqual(names, ["activity", "browser_console", "browser_open", "browser_profiles", "browser_screenshot", "browser_snapshot", "browser_tabs", "browser_wait", "event", "events", "history", "note", "records", "repos", "schedule_progress", "schedule_result", "usage", "whoami"]);
   assert.ok(names.includes("event") && names.includes("events"), "write event stays; events is the Phone log");
   const tcp = (() => {
     try { return execFileSync("lsof", ["-nP", "-p", String(s.child.pid)], { encoding: "utf8" }); } catch { return ""; }

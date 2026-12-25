@@ -5,11 +5,13 @@
 // when the text differs from the last one sent (hash), so a still screen costs the panel nothing.
 // See also:
 //   tray/plugins/tmux.mjs - the pane listing and the send-keys argv, shared with the scheduler.
+//   tray/plugins/browser/grants.mjs - E80 S3a: `attach`, `stop`, `linkDown` and the browser tools' `act` are answered there (`ask` and `push` are the link).
 //   tray/hub/server.mjs - routes the panel's requests here (op browser_panel) and pushes each frame down the profile's link.
 //   extension/lib/panel.js - the page that asks for these.
 import crypto from "node:crypto";
 import fs from "node:fs";
 import { agentCli, agentsFromPanes, attachSendKeys, buildInteractive, CLIS, parseTmuxPanes, sessionName, TMUX_PANE_FORMAT } from "../tmux.mjs";
+import { createGrants } from "./grants.mjs";
 
 export const VISIBLE_MS = 250;
 export const HIDDEN_MS = 1000;
@@ -27,17 +29,18 @@ const isDir = (p) => { try { return fs.statSync(p).isDirectory(); } catch { retu
 const SHOWN_CLIS = () => Object.entries(CLIS).filter(([, c]) => c.supported).map(([cli]) => cli);
 
 // `projects()` and `accounts()` are the plugin's minion.projects.list / minion.accounts.list; `dataDir` and `minionBin` place the MCP file the way the scheduler does.
-export function createPanel({ exec, realpath = (p) => p, projects = async () => [], accounts = async () => [], dataDir, minionBin, folderExists = isDir, nameOf = sessionName } = {}) {
+export function createPanel({ exec, realpath = (p) => p, projects = async () => [], accounts = async () => [], dataDir, minionBin, folderExists = isDir, nameOf = sessionName,
+  ask = async () => { throw refuse("The browser is not connected."); }, push = () => false, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout, log = () => {} } = {}) {
   const watches = new Map(); // profile -> {sessionId, paneId, visible, hash}
   const own = new Map(); // session id -> {cli, name, created}: sessions this panel started; ours only while id, name AND created all match the live listing (tmux renumbers from $0 after a restart)
 
-  // One tmux process, its stdout, its exit code. A program that cannot start (no tmux) is code -1 and `missing`.
-  function tmux(args) {
+  // One process, its stdout, its exit code. A program that cannot start (no tmux) is code -1 and `missing`. Only tmux, and ps for the grants' binding (processes: read).
+  function run(cmd, args) {
     return new Promise((resolve) => {
       let out = "", err = "", done = false;
       const end = (v) => { if (!done) { done = true; clearTimeout(t); resolve(v); } };
       const t = setTimeout(() => end({ code: null, out, err, missing: false }), TMUX_MS);
-      Promise.resolve().then(() => exec("tmux", args)).then((h) => {
+      Promise.resolve().then(() => exec(cmd, args)).then((h) => {
         h.onOutput((d) => {
           const text = typeof d === "object" ? d.data ?? "" : d;
           if (typeof d === "object" && d.stream === "stderr") err += text; else out += text;
@@ -46,6 +49,8 @@ export function createPanel({ exec, realpath = (p) => p, projects = async () => 
       }, (e) => end({ code: -1, out: "", err: "", missing: e?.code === "ENOENT" || /ENOENT/.test(String(e?.message)) }));
     });
   }
+
+  const tmux = (args) => run("tmux", args);
 
   // id -> {name, created} from tmux; null when tmux did not answer.
   async function liveSessions() {
@@ -88,11 +93,36 @@ export function createPanel({ exec, realpath = (p) => p, projects = async () => 
     return row.paneId;
   }
 
+  // E80 S3a: the grants. Each dependency answers null when its process did not (slow tmux, no ps), and then nothing is granted or ended on a guess.
+  const grants = createGrants({
+    tmux,
+    ps: async () => {
+      const r = await run("ps", ["-A", "-o", "pid=,ppid="]);
+      if (r.code !== 0) return null;
+      return new Map(r.out.split("\n").map((l) => l.trim().split(/\s+/).map(Number)).filter((x) => x.length === 2 && x.every(Number.isInteger)));
+    },
+    panes: async () => { const r = await tmux(["list-panes", "-a", "-F", TMUX_PANE_FORMAT]); return r.code === 0 ? parseTmuxPanes(r.out) : null; },
+    sessions: liveSessions,
+    rowOf: async (sessionId) => {
+      if (typeof sessionId !== "string" || !SESSION_ID.test(sessionId)) throw refuse("that is not a session");
+      const row = (await listing()).rows.find((r) => r.id === sessionId);
+      if (!row) throw refuse("that session is not one of the listed agent sessions");
+      return row;
+    },
+    ask, push, now, setTimer, clearTimer, log,
+  });
+
   const handlers = {
     async sessions() {
       const { tmux: has, rows } = await listing();
-      return { tmux: has, sessions: rows.map(({ paneId, ...row }) => row) };
+      return { tmux: has, sessions: rows.map(({ paneId, ...row }) => ({ ...row, grant: grants.heldBy(row.id) })) };
     },
+
+    // S3 (Flow 2 step 3, AP3): the operator's Hand off. The grant is made here and in the extension from this one gesture; `move` ends the old grant first.
+    attach: (a, profile) => grants.attach(profile, a),
+    stop: (a, profile) => grants.stop(profile, a),
+    // The hub says this profile's link is gone: its grants end, nothing can be told over it.
+    async linkDown(_a, profile) { await grants.linkDown(profile); return { ok: true }; },
 
     // S2 (Flow 1 step 2): what Start offers. Names, folders and account labels only; an account's launch environment never leaves this plugin.
     async clis() {
@@ -217,10 +247,10 @@ export function createPanel({ exec, realpath = (p) => p, projects = async () => 
       if (watches.get(profile) !== w) return null;
       if (l.timedOut) return null; // a slow tmux skips this beat; only a real answer ends the watch
       const row = l.rows.find((x) => x.id === w.sessionId);
-      if (!row) { watches.delete(profile); return { sessionId: w.sessionId, ended: true }; }
+      if (!row) { watches.delete(profile); grants.endSession(w.sessionId).catch(() => {}); return { sessionId: w.sessionId, ended: true }; }
       const r = await tmux(["capture-pane", "-p", "-t", row.paneId]);
       if (r.code === null) return null;
-      if (r.code !== 0) { watches.delete(profile); return { sessionId: w.sessionId, ended: true }; }
+      if (r.code !== 0) { watches.delete(profile); grants.endSession(w.sessionId).catch(() => {}); return { sessionId: w.sessionId, ended: true }; }
       if (watches.get(profile) !== w) return null;
       const lines = r.out.replace(/\n+$/, "").split("\n");
       const text = lines.join("\n").slice(0, MAX_TEXT);
@@ -236,5 +266,8 @@ export function createPanel({ exec, realpath = (p) => p, projects = async () => 
       if (!Object.hasOwn(handlers, req)) return Promise.reject(refuse("that request is not available in this version"));
       return handlers[req](args && typeof args === "object" ? args : {}, profile);
     },
+    // The op `browser_act`: {tool, args} from an agent, {src, pid} from the hub.
+    act: (a, ctx) => grants.act(a, ctx),
+    stopAll: () => grants.stopAll(),
   };
 }

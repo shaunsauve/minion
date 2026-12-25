@@ -9,6 +9,9 @@
 // E80 S1 (docs/specs/agent-proxy.md "How the parts talk"): the same port also carries the side panel. The extension's {op:"panel", id, req, args} goes up the
 // link and its answer comes back as {op:"panel", id, ok, result|error}; the app's {op:"pane", sessionId, cols, rows, text} frames are passed down. Known
 // fields only, and an answer or a frame over 60,000 characters of text is dropped here (the 64 KB cap stays on everything the extension sends up).
+// E80 S3a (AP6, AP9, AP12): browser tools ride the same link. Down: {op:"tool", reqId, grantId, tool, args}, {op:"grantEnded", grantId, reason} and {op:"log", ...},
+// known fields only. Up: the extension's {reqId, ok, result|error} for a tool, which may be up to 1 MB; everything else it sends (a record, a panel request)
+// stays at 64 KB, so the larger allowance is for answers only and is checked once the frame is whole.
 // See also:
 //   tray/hub/socket.mjs - askHub, the one request-and-reply on the hub socket.
 //   tray/hub/records.mjs - what the app checks on each relayed record.
@@ -26,6 +29,7 @@ import { askHub } from "./socket.mjs";
 
 export const BROWSERS = ["chrome", "arc", "brave", "edge", "firefox"];
 const MAX_FRAME = 64 * 1024; // a record is at most 16 KB; anything far bigger is not ours and is not read
+const MAX_ANSWER_FRAME = 1024 * 1024 + 64 * 1024; // a tool's answer: 1 MB of reply and its envelope (AP12)
 const INSTALL_ID = /^[0-9a-hjkmnp-tv-z]{26}$/;
 export const LINK_RETRY_MS = [1000, 5000, 30000, 60000];
 const NOT_RUNNING = "Minion is not running; nothing was recorded.";
@@ -122,6 +126,7 @@ export function runHost({ args, input = process.stdin, output = process.stdout, 
           if (linked && msg.op === "pane") { paneFrame(msg); continue; }
           if (linked && msg.op === undefined && panelWaiting.has(msg.id)) { panelAnswer(msg); continue; }
           if (linked && msg.op === "open" && typeof msg.reqId === "string" && typeof msg.url === "string") toExtension({ op: "open", reqId: msg.reqId, url: msg.url });
+          else if (linked) grantFrame(msg);
         }
       });
       conn.on("close", () => {
@@ -158,18 +163,32 @@ export function runHost({ args, input = process.stdin, output = process.stdout, 
       if (!Number.isInteger(msg.cols) || !Number.isInteger(msg.rows) || typeof msg.text !== "string" || msg.text.length > MAX_PANEL) return;
       toExtension({ op: "pane", sessionId: msg.sessionId, cols: msg.cols, rows: msg.rows, text: msg.text });
     }
+    // E80 S3a: the grant's frames, each with its known fields and nothing else.
+    const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+    function grantFrame(msg) {
+      if (msg.op === "tool" && typeof msg.reqId === "string" && typeof msg.grantId === "string" && typeof msg.tool === "string" && isObj(msg.args)) toExtension({ op: "tool", reqId: msg.reqId, grantId: msg.grantId, tool: msg.tool, args: msg.args });
+      else if (msg.op === "grantEnded" && typeof msg.grantId === "string" && typeof msg.reason === "string") toExtension({ op: "grantEnded", grantId: msg.grantId, reason: msg.reason });
+      else if (msg.op === "log" && typeof msg.grantId === "string" && typeof msg.tool === "string" && typeof msg.note === "string" && typeof msg.ok === "boolean") toExtension({ op: "log", grantId: msg.grantId, tool: msg.tool, ok: msg.ok, note: msg.note, ...(Number.isFinite(msg.t) ? { t: msg.t } : {}) });
+    }
     function answerOpen(msg) {
       if (!link || link.destroyed || typeof msg.reqId !== "string") return;
+      if (isObj(msg.result) || typeof msg.error === "string") { // a tool's answer: the result (already at most 1 MB by the frame) or the browser's sentence
+        link.write(JSON.stringify({ reqId: msg.reqId, ok: msg.ok === true, ...(msg.ok === true && isObj(msg.result) ? { result: msg.result } : { error: String(msg.error ?? "").slice(0, 300) }) }) + "\n");
+        return;
+      }
       const ok = msg.ok === true && Number.isInteger(msg.tabId) && Number.isInteger(msg.windowId);
       link.write(JSON.stringify({ reqId: msg.reqId, ok, ...(ok ? { tabId: msg.tabId, windowId: msg.windowId } : {}) }) + "\n");
     }
 
+    // A frame bigger than a record may be is a tool answer only: an object with a reqId, no kind, no op.
+    const isAnswer = (body) => { try { const m = JSON.parse(body.toString("utf8")); return isObj(m) && typeof m.reqId === "string" && m.kind === undefined && m.op === undefined; } catch { return false; } };
     input.on("data", (chunk) => {
       if (over) return;
       buf = Buffer.concat([buf, chunk]);
       while (buf.length >= 4) {
         const n = buf.readUInt32LE(0);
-        if (n > MAX_FRAME) {
+        // Over 64 KB is allowed only for a tool answer, which is known only once the frame is whole; over the answer cap it is refused at the header.
+        if (n > MAX_ANSWER_FRAME || (n > MAX_FRAME && buf.length >= 4 + n && !isAnswer(buf.subarray(4, 4 + n)))) {
           over = true;
           log(`minion host: refused a ${n}-byte message (at most ${MAX_FRAME}).`);
           stop();

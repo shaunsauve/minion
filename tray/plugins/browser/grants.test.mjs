@@ -18,7 +18,7 @@ const PROJECTS = [{ id: "p1", name: "api", path: "/work/api" }];
 function world({ ask, notice = 0 } = {}) {
   const L = [];
   const sessions = new Map([["$1", { name: "api", created: "1000", panes: [{ pane: "%1", pid: 700, cmd: "claude" }] }], ["$2", { name: "other", created: "1001", panes: [{ pane: "%2", pid: 710, cmd: "claude" }] }]]);
-  const ps = new Map([[900, 800], [800, 700], [700, 1], [910, 711], [711, 1], [720, 1]]);
+  const ps = new Map([[900, 800], [800, 700], [700, 1], [910, 711], [711, 710], [710, 1], [720, 1]]);
   const exec = async (cmd, args) => {
     L.push(["exec", cmd, ...args]);
     let out = "", code = 0;
@@ -60,7 +60,7 @@ test("A353: only a caller whose process ancestry reaches a pane of the granted s
   assert.deepEqual(w.sent.at(-1), { op: "tool", grantId: g.grant.id, tool: "tabs", args: {} });
   assert.ok(await w.act("tabs", {}, 700), "the pane's own process counts");
 
-  for (const pid of [910, 720, 1, 99999, undefined, "900", -5]) await assert.rejects(w.act("tabs", {}, pid), (e) => e.message === NO_GRANT, `pid ${pid}`);
+  for (const pid of [910, 720, 1, 99999, null, "900", -5]) await assert.rejects(w.act("tabs", {}, pid), (e) => e.message === NO_GRANT, `pid ${pid}`);
   assert.equal(w.sent.length, asksBefore + 2, "refused callers never reach the browser");
   w.ps.set(900, 5); // the chain is cut
   await assert.rejects(w.act("tabs", {}, 900), (e) => e.message === NO_GRANT);
@@ -143,7 +143,7 @@ test("A358: page text is clipped at 60,000, console at 200 lines of 500, a 2 MB 
   reply = { url: "https://a.example/", width: 1, height: 1, image: { mime: "image/jpeg", data: "AAAA" } };
   let shots = 0;
   for (; shots < 30; shots++) { try { await w.act("screenshot", {}); } catch (e) { assert.match(e.message, /Too many/); break; } }
-  assert.equal(shots, 19, "20 a minute, one already used by the tabs-free minute's first call");
+  assert.equal(shots, 20, "20 screenshots a minute");
 });
 
 test("A358: arguments are checked here; an acting tool or an unknown tool is refused; nothing reaches the browser", async () => {

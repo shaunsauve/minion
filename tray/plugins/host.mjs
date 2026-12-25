@@ -20,6 +20,7 @@ export { cleanGlanceRows, OPEN_ID, ICON_ID } from "./clean.mjs"; // the cleaning
 
 export const TIMING = {
   startMs: 10_000, pingMs: 15_000, missedPings: 3, stopMs: 5_000, callMs: 10_000, answerMs: 2_000, opMs: 8_000,
+  opSlowMs: { browser_act: 25_000 }, // E80 S3a: the browser's own answer is allowed 20 s (AP12), so this op's whole budget is longer than the 8 s others get
   backoffMs: [1_000, 5_000, 30_000, 120_000, 600_000], crashWindowMs: 600_000, crashMax: 5,
 };
 const MAX_MENU = 6;
@@ -283,11 +284,25 @@ export function createPluginHost({
       case "accounts.list": if (perms.accounts !== "read") deny("accounts"); return services.accounts?.() ?? [];
       // E50 (BR9): a plugin that declared hub ops may ask the hub to open an https address in a browser profile's own window.
       case "hub.open": {
-        // Opening tabs is its own consented permission (E50), not implied by declaring hub ops: a plugin without it cannot reach a browser.
-        if (perms.tabs !== "open") deny("tabs");
+        // Opening tabs is its own consented permission (E50), not implied by declaring hub ops: a plugin without it cannot reach a browser. "drive" includes it.
+        if (perms.tabs !== "open" && perms.tabs !== "drive") deny("tabs");
         if (typeof a?.profile !== "string" || typeof a?.url !== "string") throw new Error("hub.open needs a profile and an address");
         if (!services.linkOpen) throw new Error("opening tabs is not available");
         return services.linkOpen(a.profile, a.url);
+      }
+      // E80 S3a: driving a browser the operator handed over is a stronger consent than opening a tab (`tabs: "drive"`): one tool call down a profile's link
+      // and its answer, and a line down the same link that waits for none (grantEnded, log).
+      case "hub.ask": {
+        if (perms.tabs !== "drive") deny("tabs");
+        if (typeof a?.profile !== "string" || !a.msg || typeof a.msg !== "object") throw new Error("hub.ask needs a profile and a message");
+        if (!services.linkAsk) throw new Error("asking the browser is not available");
+        // A refusal is returned as a value, not thrown: the rpc would flatten it to a message, and the plugin needs to know whether the browser said it (it logs its own refusals only).
+        try { return { ok: true, result: await services.linkAsk(a.profile, a.msg) }; } catch (e) { return { ok: false, error: String(e?.message ?? e).slice(0, 300), fromBrowser: e?.fromBrowser === true }; }
+      }
+      case "hub.push": {
+        if (perms.tabs !== "drive") deny("tabs");
+        if (typeof a?.profile !== "string" || !a.msg || typeof a.msg !== "object") throw new Error("hub.push needs a profile and a message");
+        return services.linkPush ? services.linkPush(a.profile, a.msg) === true : false;
       }
       case "exec": return execFor(p, a, perms);
       case "exec.kill": p.reg.execs.get(a.execId)?.kill(a.signal === "SIGKILL" ? "SIGKILL" : "SIGTERM"); return null;
@@ -500,10 +515,10 @@ export function createPluginHost({
   }
 
   // E50 (BR9, BR11): the hub's call to a plugin's declared op. The answer is an object; 8 s is the whole budget (the browser link inside it waits 5).
-  async function op(id, name, args, { src, cwd } = {}) {
+  async function op(id, name, args, { src, cwd, pid } = {}) {
     const p = plugins.get(id);
     if (!p || !running(p) || !p.reg.opNames.has(name)) throw new Error(`the ${p?.manifest?.title ?? id} plugin is not running`);
-    const r = await p.rpc.call("op", { name, args, src, cwd }, { timeoutMs: T.opMs, message: "the plugin did not answer in time" });
+    const r = await p.rpc.call("op", { name, args, src, cwd, pid }, { timeoutMs: T.opSlowMs[name] ?? T.opMs, message: "the plugin did not answer in time" });
     if (!r || typeof r !== "object" || Array.isArray(r)) throw new Error("the plugin gave no answer");
     return r;
   }

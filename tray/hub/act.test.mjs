@@ -52,10 +52,9 @@ test("A358: links.ask sends the one tool frame, passes only the answer's result,
   links.attach(ID1, fresh);
   assert.equal(await held, "The browser did not answer.", "a replaced link fails what it held");
   // an open still works beside it, and its answer is not taken for a tool answer
-  const o = links.open(ID1, "https://claude.ai/");
+  const o = links.open(ID1, "https://claude.ai/").then(() => "ok", (e) => e.message);
   links.reply(fresh, { reqId: fresh.sent.at(-1).reqId, ok: true, result: { tabs: [] } });
-  await clock.advance(5000);
-  await assert.rejects(o, /did not answer/);
+  assert.equal(await o, "the browser could not open the tab");
 });
 
 async function boot(actOp) {

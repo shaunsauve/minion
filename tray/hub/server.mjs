@@ -4,6 +4,8 @@
 // standing links browsers keep open (`link`), down which the hub sends "open this address" and waits for the answer.
 // E80 S1 (docs/specs/agent-proxy.md): the same link carries the side panel's requests up (`panel`, answered by the Browser plugin's browser_panel op)
 // and pane frames down. The hub keeps the beat for a watched pane; the plugin says, each beat, whether the text changed.
+// E80 S3a (docs/specs/agent-proxy.md): `browser_act`, the one op that carries the browser tools, reaches the Browser plugin with the caller's pid in ctx
+// (the plugin binds it to a tmux session); `links.ask` is the 20 s tool call down a profile's link and its answer.
 // See also:
 //   tray/hub/socket.mjs - the unix socket and NDJSON framing that calls handle().
 //   tray/hub/records.mjs - validation, rate limits and the append.
@@ -26,8 +28,12 @@ const PANEL_REQS = {
   clis: () => true,
   start: (a) => typeof a.cli === "string" && a.cli.length <= 20 && typeof a.project === "string" && a.project.length >= 1 && a.project.length <= 1024 && (a.account === undefined || a.account === null || (typeof a.account === "string" && a.account.length <= 100)),
   keys: (a) => typeof a.sessionId === "string" && a.sessionId.length <= 20 && ((typeof a.text === "string" && a.text.length >= 1 && a.text.length <= 4000 && a.key === undefined) || (typeof a.key === "string" && a.key.length <= 12 && a.text === undefined)),
+  attach: (a) => typeof a.sessionId === "string" && a.sessionId.length <= 20 && Number.isInteger(a.windowId) && a.windowId >= 0 && (a.move === undefined || typeof a.move === "boolean"),
+  stop: (a) => typeof a.grantId === "string" && a.grantId.length <= 20 && (a.reason === undefined || ["stop", "panel", "window", "cancel"].includes(a.reason)),
   view: (a) => (a.sessionId === null || (typeof a.sessionId === "string" && a.sessionId.length <= 20)) && (a.visible === undefined || typeof a.visible === "boolean"),
 };
+const TOOL_MS = 20_000;
+const MAX_TOOL_ANSWER = 1_048_576; // AP12: a reply is at most 1 MB on the wire
 const MAX_PANEL_ANSWER = 60_000; // an answer to the extension is at most this many characters; the host re-checks it
 const FRAME_FIELDS = (r) => (r.ended === true ? { ended: true } : { cols: r.cols, rows: r.rows, text: r.text });
 const PROFILE_ID = /^[0-9a-hjkmnp-tv-z]{26}$/;
@@ -58,7 +64,7 @@ export function createBrowserLinks({ setTimer = setTimeout, clearTimer = clearTi
   const byConn = new Map();    // conn -> profile id
   let next = 1;
   function failAll(entry, message) {
-    for (const [, p] of entry.pending) { clearTimer(p.timer); p.reject(refusal(message)); }
+    for (const [, p] of entry.pending) { clearTimer(p.timer); p.reject(refusal(p.tool ? "The browser did not answer." : message)); }
     entry.pending.clear();
   }
   return {
@@ -85,15 +91,36 @@ export function createBrowserLinks({ setTimer = setTimeout, clearTimer = clearTi
       try { entry.conn.write(JSON.stringify(obj) + "\n"); return true; } catch { return false; }
     },
     connected: (profile) => byProfile.has(profile),
-    // A reply line from the browser. Only the fields we know are read; its words never reach the agent.
+    // A reply line from the browser. Only the fields we know are read. An open's words never reach the agent; a tool's refusal is a sentence the
+    // extension wrote for the agent (fromBrowser, so the plugin does not log it a second time) and a tool's result goes to the plugin to be bounded.
     reply(conn, msg) {
       const entry = byProfile.get(byConn.get(conn));
       const p = entry?.pending.get(msg.reqId);
       if (!p) return;
       entry.pending.delete(msg.reqId);
       clearTimer(p.timer);
+      if (p.tool) {
+        if (msg.ok === true && isObj(msg.result)) p.resolve(msg.result);
+        else if (msg.ok === true) p.reject(refusal("The browser sent an answer Minion could not read."));
+        else p.reject(Object.assign(refusal(typeof msg.error === "string" && msg.error ? msg.error.slice(0, 300) : "The browser could not do that."), { fromBrowser: true }));
+        return;
+      }
       if (msg.ok === true && Number.isInteger(msg.tabId) && Number.isInteger(msg.windowId)) p.resolve({ tabId: msg.tabId, windowId: msg.windowId });
       else p.reject(refusal("the browser could not open the tab"));
+    },
+    // E80 S3a: one tool call down the profile's link, answered within 20 s. Only a `tool` message of known fields is sent; a result over 1 MB is refused here too.
+    ask(profile, msg) {
+      const id = String(profile).replace(/^profile:/, "");
+      if (!isObj(msg) || msg.op !== "tool" || typeof msg.grantId !== "string" || msg.grantId.length > 20 || typeof msg.tool !== "string" || !/^[a-z_]{1,32}$/.test(msg.tool) || !isObj(msg.args)) return Promise.reject(refusal("That is not a tool call."));
+      const entry = byProfile.get(id);
+      if (!entry || entry.conn.destroyed) return Promise.reject(refusal("That profile is not connected."));
+      const reqId = `r${next++}`;
+      return new Promise((resolve, reject) => {
+        const timer = setTimer(() => { entry.pending.delete(reqId); reject(refusal("The browser did not answer.")); }, TOOL_MS);
+        const fit = (v) => { if (JSON.stringify(v).length > MAX_TOOL_ANSWER) throw refusal("The browser's answer was too large."); return v; };
+        entry.pending.set(reqId, { tool: true, timer, reject, resolve: (v) => { try { resolve(fit(v)); } catch (e) { reject(e); } } });
+        try { entry.conn.write(JSON.stringify({ op: "tool", reqId, grantId: msg.grantId, tool: msg.tool, args: msg.args }) + "\n"); } catch { entry.pending.delete(reqId); clearTimer(timer); reject(refusal("That profile is not connected.")); }
+      });
     },
     open(profile, url) {
       const id = String(profile).replace(/^profile:/, "");
@@ -123,6 +150,7 @@ export function createHub({ records, live, env = {}, now = Date.now, levels, ops
       if (links.connected(id) && links.profileOf(conn) !== id) { // a newer link replaces the old one: its watch ends with it
         stopWatch(id);
         askPanel("view", { sessionId: null }, id, "ext:hub").catch(() => {});
+        askPanel("linkDown", {}, id, "ext:hub").catch(() => {}); // what the old link held (grants) ended with it
       }
       links.attach(id, conn);
       return { linked: true };
@@ -132,8 +160,11 @@ export function createHub({ records, live, env = {}, now = Date.now, levels, ops
       if (op === PANEL_OP) throw refusal("Refused: that op is for the browser's side panel.");
       if (!src.startsWith("mcp:")) throw refusal("Refused: that op is for agents.");
       const cwd = typeof reqCwd === "string" ? reqCwd : (isObj(args) && typeof args.cwd === "string" ? args.cwd : undefined);
-      const ctx = cwd ? { src, cwd } : { src };
-      const { plugin, result } = await ops.call(op, isObj(args) ? args : {}, ctx);
+      // The caller's own pid (the relay's, or the `minion browser` command's) goes to the plugin as ctx.pid and not as an argument it could mistake for its own.
+      const { pid: argPid, ...plain } = isObj(args) ? args : {};
+      const pid = Number.isInteger(argPid) && argPid > 1 ? argPid : undefined;
+      const ctx = { src, ...(cwd ? { cwd } : {}), ...(pid ? { pid } : {}) };
+      const { plugin, result } = await ops.call(op, plain, ctx);
       return { src: `plugin:${plugin}`, kind: op, untrusted: true, p: result }; // H8: reported by another process, so data
     }
     if (!READS.has(op)) throw Object.assign(new Error(`unknown op: ${String(op).slice(0, 40)}`), { refusal: true });
@@ -210,6 +241,8 @@ export function createHub({ records, live, env = {}, now = Date.now, levels, ops
         stopWatch(profile); // the panel's port is gone: stop looking, and let the plugin forget (the session itself is untouched)
         askPanel("view", { sessionId: null }, profile, "ext:hub").catch(() => {});
       }
+      // AP5: the browser's link dropping ends every grant on it. Asked before detach so in-flight tool calls fail "did not answer" and the plugin answers them "taken back".
+      if (profile && ops?.owner(PANEL_OP) !== undefined) askPanel("linkDown", {}, profile, "ext:hub").catch(() => {});
       links?.detach(conn);
     },
   };

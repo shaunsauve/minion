@@ -11,6 +11,8 @@ import { fileURLToPath } from "node:url";
 import { createRecords } from "../../hub/records.mjs";
 import { createBrowserLinks, createHub, createOpTable } from "../../hub/server.mjs";
 import { claimHub } from "../../hub/socket.mjs";
+import { hubAddress } from "../../platform.mjs";
+import { usageRoot } from "../../usage/sources.mjs";
 import { spawnProgram } from "../exec.mjs";
 import { createPanel } from "./panel.mjs";
 
@@ -36,12 +38,13 @@ test("A353/A364 (private tmux): `minion browser tabs '{}'` run inside the grante
     const ops = createOpTable({ call: async (_plugin, name, args, ctx) => (name === "browser_act" ? panel.act(args, ctx) : panel.request(args.req, args.args, args.profile)) });
     ops.register("browser_act", "browser"); ops.register("browser_panel", "browser");
     const hub = createHub({ records: createRecords({ dir: path.join(dir, "hub") }), live: { windows: () => ({}), checkedAt: () => null, notBefore: () => null }, ops, links });
-    claim = await claimHub(path.join(dir, "hub", "hub.sock"), hub.handle, { onClose: hub.closed });
+    const hubSock = hubAddress(usageRoot());
+    claim = await claimHub(hubSock, hub.handle, { onClose: hub.closed });
 
     // the fake browser: a linked connection that answers every tool frame and records it
     const toolFrames = [];
     const replies = new Map();
-    link = net.connect(path.join(dir, "hub", "hub.sock"));
+    link = net.connect(hubSock);
     let buf = "";
     link.setEncoding("utf8");
     link.on("data", (d) => {
@@ -79,7 +82,8 @@ test("A353/A364 (private tmux): `minion browser tabs '{}'` run inside the grante
     assert.equal(fs.readFileSync(path.join(dir, "outside.err"), "utf8").trim(), NO_GRANT);
     assert.equal(toolFrames.length, 1, "only the granted caller reached the browser");
 
-    const own = spawnSync(process.execPath, [bin, "browser", "tabs", "{}"], { env: { ...process.env, IAHP_USAGE_ROOT: dir }, encoding: "utf8" });
+    // async: the hub runs in this process, so a blocking spawnSync would starve it
+    const own = await new Promise((resolve) => { let err = ""; const c = cp.spawn(process.execPath, [bin, "browser", "tabs", "{}"], { env: { ...process.env, IAHP_USAGE_ROOT: dir }, stdio: ["ignore", "ignore", "pipe"] }); c.stderr.on("data", (d) => { err += d; }); c.on("close", (code) => resolve({ status: code, stderr: err })); });
     assert.deepEqual([own.status, own.stderr.trim()], [1, NO_GRANT]);
     assert.equal(toolFrames.length, 1);
 

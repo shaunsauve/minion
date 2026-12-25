@@ -34,7 +34,7 @@ const rpc = createRpc(port, {
       case "command": return call(commands, a.id, a.args, "command");
       case "record": return call(recordFns, a.kind, a.stored, "hub kind");
       case "answer": return call(answerFns, a.kind, a.args, "hub kind");
-      case "op": return call(opFns, a.name, a.args, "hub op", { src: a.src, cwd: a.cwd });
+      case "op": return call(opFns, a.name, a.args, "hub op", { src: a.src, cwd: a.cwd, pid: a.pid });
       case "service": return call(serviceFns, a.name, a.args, "service");
       default: throw new Error(`unknown request ${m}`);
     }
@@ -119,6 +119,13 @@ async function init({ id, version, dataDir, main }) {
       // E50: answer a declared op (`hubOps`): fn(args, {src}) returns an object. open(profile, url) asks the hub to open an https tab in that browser profile.
       op: (name, fn) => register("hubOp", name, opFns, fn),
       open: (profile, url) => ask("hub.open", { profile, url }),
+      // E80 S3a (tabs: "drive"): ask(profile, {op:"tool", ...}) is one tool call to the browser, answered within 20 s; push(profile, msg) is a line that waits for no answer.
+      ask: async (profile, msg) => {
+        const r = await rpc.call("hub.ask", { profile, msg }, { timeoutMs: 22_000, message: "The browser did not answer." });
+        if (r?.ok === true) return r.result;
+        throw Object.assign(new Error(r?.error ?? "The browser could not do that."), { refusal: true, fromBrowser: r?.fromBrowser === true });
+      },
+      push: (profile, msg) => ask("hub.push", { profile, msg }),
     },
     log: (...args) => { rpc.call("log", { args: args.map((x) => (typeof x === "string" ? x : JSON.stringify(x))) }).catch(() => {}); },
   };

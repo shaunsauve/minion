@@ -32,8 +32,15 @@ export default async function (minion) {
   minion.hub.op("browser_open", async (args, ctx) => { try { return await state.open(args, ctx); } finally { await refresh().catch(() => {}); } });
 
   // E80 S1: the side panel's requests, asked by the hub for a linked browser (never an agent): {req, args, profile}.
-  const panel = createPanel({ exec: (cmd, args) => minion.exec(cmd, args, { timeoutMs: 5000 }), projects: () => minion.projects.list(), accounts: () => minion.accounts.list(), dataDir: minion.dataDir });
+  // E80 S3a: `ask` and `push` are the profile's link (tabs: "drive"); `ps` runs under processes: "read" for the binding.
+  const panel = createPanel({
+    exec: (cmd, args) => minion.exec(cmd, args, { timeoutMs: 5000 }), projects: () => minion.projects.list(), accounts: () => minion.accounts.list(), dataDir: minion.dataDir,
+    ask: (profile, msg) => minion.hub.ask(profile, msg), push: (profile, msg) => minion.hub.push(profile, msg).catch(() => false), log: (...a) => minion.log(...a),
+  });
   minion.hub.op("browser_panel", (a) => panel.request(a?.req, a?.args, a?.profile));
+  // The browser tools, all relayed as this one op (BR13 caps a plugin at 8): the caller's pid binds it to a granted tmux session (AP6).
+  minion.hub.op("browser_act", (a, ctx) => panel.act(a, ctx));
+  minion.on("stop", () => panel.stopAll().catch(() => {}));
 
   minion.handle("view", () => state.view());
   // A page call arrives as its arguments: window.minion.call("rename", {browser, id, label}) is fn({browser, id, label}); `first` also takes a list.

@@ -13,7 +13,7 @@
       "topic": { "label": "Browsers", "icon": "icon.svg", "color": "#0a84ff", "page": "page.html" },
       "glance": { "title": "Browsers" },
       "hubKinds": ["browser.tabs", "browser.signin"],
-      "hubOps": ["browser_profiles", "browser_open", "browser_panel"]
+      "hubOps": ["browser_profiles", "browser_open", "browser_panel", "browser_act"]
     }
   }
 }

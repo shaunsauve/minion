@@ -70,13 +70,14 @@ test("A348: a panel request goes up and its answer comes back; a pane frame goes
   const calls = h.seen.length;
   await h.clock.advance(2000);
   assert.equal(h.seen.length, calls, "no more asks after the port closed");
-  assert.deepEqual(h.seen.at(-1).args, { req: "view", args: { sessionId: null }, profile: PROFILE });
+  // E80 S3a: a link that goes away also ends the grants on it (AP5), asked right after the watch is dropped.
+  assert.deepEqual(h.seen.slice(-2).map((x) => x.args), [{ req: "view", args: { sessionId: null }, profile: PROFILE }, { req: "linkDown", args: {}, profile: PROFILE }]);
   await h.claim.close();
 });
 
 test("A349: only known requests with sane arguments go up; an agent cannot call the panel op; a huge answer is refused", async () => {
   const h = await boot((args) => (args.req === "sessions" ? { tmux: true, sessions: [], pad: "x".repeat(70_000) } : { sent: true }));
-  h.input.write(frame({ op: "panel", id: 1, req: "attach", args: { sessionId: "$1" } }));
+  h.input.write(frame({ op: "panel", id: 1, req: "restart", args: { sessionId: "$1" } }));
   const refused = await h.next();
   assert.equal(refused.ok, false);
   assert.match(refused.error, /not available/i);
@@ -85,7 +86,7 @@ test("A349: only known requests with sane arguments go up; an agent cannot call 
   h.input.write(frame({ op: "panel", id: 3, req: "sessions", args: {} }));
   const big = await h.next();
   assert.equal(big.ok, false, "an answer over 60 KB never reaches the extension");
-  assert.equal(h.seen.filter((s) => s.args.req === "attach").length, 0);
+  assert.equal(h.seen.filter((s) => s.args.req === "restart").length, 0);
   h.input.write(frame({ op: "panel", id: 5, req: "start", args: { cli: "claude", project: "/p".repeat(600) } }));
   assert.equal((await h.next()).ok, false, "a start with an absurd project is refused before the plugin hears it");
   h.input.write(frame({ op: "panel", id: 6, req: "start", args: { cli: "claude", project: "/work/api", account: "a1" } }));
