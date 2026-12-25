@@ -5296,7 +5296,7 @@ E36.1+E37  plan history on disk; glance bars with thresholds, hover card with tr
 
 **Streams.** A: Mac side (framework: permissions, services; Phone plugin; Activity's `activity.now`). B: Android app against the spec's `/v1` API, with a fake server for its tests. Priority: after 0.2.0.
 
-### E52 — Dual-flow opt-in agent browser proxy
+### E52 — Dual-flow opt-in agent browser proxy · **FOLDED into E80 2026-12-24; closed with E80 2026-12-25**
 
 **Asked 2026-12-17 (operator, from the retired chrome-extension checkout):** support **both** browser-interworking flows: the extension working natively in the browser, and acting as the vendor-neutral introspection and proxy point for external agents that need to interoperate with live browser logins. Replaces the earlier out-of-scope note for driving pages (E50 BR12 / "Proposed, not built" page actions). · **Priority:** post-v1 · **Status:** planned · **Stream:** reporter + hub.
 
