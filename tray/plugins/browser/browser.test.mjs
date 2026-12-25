@@ -24,6 +24,7 @@ test("browser plugin end to end: two profiles, hub reads of tabs answered by the
   // Only this plugin: a bundled dir holding a copy of it, so agents/scheduler do not start here.
   const onlyBrowser = fs.mkdtempSync(path.join(os.tmpdir(), "minion-bundled-"));
   fs.cpSync(here, path.join(onlyBrowser, "browser"), { recursive: true }); // a copy: discovery refuses symlinked plugin folders
+  fs.copyFileSync(path.join(here, "..", "tmux.mjs"), path.join(onlyBrowser, "tmux.mjs")); // the plugin imports the shared tmux helpers from the bundled folder
   const records = createRecords({ dir: hubDir, onPluginRecord: (id, k, s) => host.onRecord(id, k, s), pluginAnswer: (id, k, a) => host.answer(id, k, a) });
   host = createPluginHost({
     bundledDir: onlyBrowser, userDir: tree.userDir, dataRoot: tree.dataRoot, stateFile: tree.stateFile, shimPath: path.join(here, "..", "shim.mjs"),
@@ -35,7 +36,7 @@ test("browser plugin end to end: two profiles, hub reads of tabs answered by the
   try {
     await host.start();
     assert.equal(me().enabled, true, "on by default, consent recorded as part of Minion");
-    assert.deepEqual(me().permissions, ["Open web pages in your browsers when an agent asks"], "asks only to open tabs (E50), which is shown at consent");
+    assert.deepEqual(me().permissions, ["Run these programs if installed: tmux", "See which programs are running (ps and lsof)", "Open web pages in your browsers when an agent asks"], "asks to open tabs (E50) and, for the side panel (E80 S1), to run tmux; shown at consent");
     await until(() => me().status === "running", "the plugin to start");
     // Other bundled plugins (agents, scheduler) share bundledDir; look only at this one's section.
     host.setShowInPopover("browser", true); // sections() lists only plugins the operator opted into the popover

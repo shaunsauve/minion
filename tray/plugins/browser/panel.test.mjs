@@ -104,7 +104,7 @@ test("A349 (private tmux): a typed line lands; pid, size and client count are th
     const before = tuple();
     const run = spawnProgram(cp);
     // the real shape of `exec`: a handle whose onOutput/onExit are registered after the call returns, aimed at the private server
-    const panel = createPanel({ exec: async (cmd, args) => run(cmd, ["-L", sock, ...args]) });
+    const panel = createPanel({ exec: async (cmd, args) => { const h = run(cmd, ["-L", sock, ...args]); return { onOutput: (f) => h.onOutput((stream, data) => f({ stream, data })), onExit: (f) => h.onExit((code, signal) => f({ code, signal })) }; } });
     let listed = null;
     for (let i = 0; i < 60 && !listed; i++) { listed = (await panel.request("sessions", {}, "p")).sessions.find((s) => s.name === "stub"); if (!listed) await new Promise((r) => setTimeout(r, 100)); }
     assert.ok(listed, "the stub session is listed as an agent session");

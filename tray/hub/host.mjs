@@ -6,6 +6,9 @@
 // E50 (BR9): a port that sends {op:"hello", installId} also gets a standing `link` connection to the app, kept for the life of the port
 // and reopened (1 s, 5 s, 30 s, then every 60 s) when the app goes away. The app writes {op:"open", reqId, url} down it; this host passes that
 // to the extension and the extension's {reqId, ok, tabId, windowId} answer back up. Records keep relaying on the same port as before.
+// E80 S1 (docs/specs/agent-proxy.md "How the parts talk"): the same port also carries the side panel. The extension's {op:"panel", id, req, args} goes up the
+// link and its answer comes back as {op:"panel", id, ok, result|error}; the app's {op:"pane", sessionId, cols, rows, text} frames are passed down. Known
+// fields only, and an answer or a frame over 60,000 characters of text is dropped here (the 64 KB cap stays on everything the extension sends up).
 // See also:
 //   tray/hub/socket.mjs - askHub, the one request-and-reply on the hub socket.
 //   tray/hub/records.mjs - what the app checks on each relayed record.
@@ -26,6 +29,9 @@ const MAX_FRAME = 64 * 1024; // a record is at most 16 KB; anything far bigger i
 const INSTALL_ID = /^[0-9a-hjkmnp-tv-z]{26}$/;
 export const LINK_RETRY_MS = [1000, 5000, 30000, 60000];
 const NOT_RUNNING = "Minion is not running; nothing was recorded.";
+const PANEL_NOT_RUNNING = "Minion is not running.";
+const MAX_PANEL = 60_000;
+const PANEL_REQ = /^[a-z]{1,16}$/;
 
 const extRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "extension");
 const chromiumManifest = path.join(extRoot, "apps", "chromium", "manifest.json");
@@ -113,11 +119,13 @@ export function runHost({ args, input = process.stdin, output = process.stdout, 
           if (!msg || typeof msg !== "object") continue;
           if (!linked && msg.id === 1 && msg.op === undefined) { if (msg.ok) { linked = true; retries = 0; } else conn.destroy(); continue; }
           // Only the address and the request id go down; nothing else the app sent is passed on.
+          if (linked && msg.op === "pane") { paneFrame(msg); continue; }
+          if (linked && msg.op === undefined && panelWaiting.has(msg.id)) { panelAnswer(msg); continue; }
           if (linked && msg.op === "open" && typeof msg.reqId === "string" && typeof msg.url === "string") toExtension({ op: "open", reqId: msg.reqId, url: msg.url });
         }
       });
       conn.on("close", () => {
-        if (link === conn) link = null;
+        if (link === conn) { link = null; for (const [, extId] of panelWaiting) toExtension({ op: "panel", id: extId, ok: false, error: PANEL_NOT_RUNNING }); panelWaiting.clear(); }
         if (ending) return;
         const wait = LINK_RETRY_MS[Math.min(retries, LINK_RETRY_MS.length - 1)];
         retries++;
@@ -125,6 +133,31 @@ export function runHost({ args, input = process.stdin, output = process.stdout, 
       });
     }
     // The extension's answer to an open: the known fields only, up to the app.
+    // E80: panel requests wait here for the app's answer, keyed by the number this side gave them on the link (1 is the link's own greeting).
+    const panelWaiting = new Map(); // link id -> the extension's id for it
+    let panelNext = 2;
+    function panelRequest(msg) {
+      const extId = msg.id ?? null;
+      const fail = (error) => toExtension({ op: "panel", id: extId, ok: false, error });
+      if (typeof msg.req !== "string" || !PANEL_REQ.test(msg.req)) return fail("A panel request names what it wants.");
+      if (!link || link.destroyed) return fail(PANEL_NOT_RUNNING);
+      const id = panelNext++;
+      panelWaiting.set(id, extId);
+      link.write(JSON.stringify({ id, op: "panel", src: `ext:${browser}`, args: { req: msg.req, args: msg.args && typeof msg.args === "object" && !Array.isArray(msg.args) ? msg.args : {} } }) + "\n");
+    }
+    function panelAnswer(msg) {
+      const extId = panelWaiting.get(msg.id);
+      panelWaiting.delete(msg.id);
+      if (msg.ok === true && JSON.stringify(msg.result ?? null).length <= MAX_PANEL) toExtension({ op: "panel", id: extId, ok: true, result: msg.result ?? null });
+      else toExtension({ op: "panel", id: extId, ok: false, error: msg.ok === true ? "The answer was too large." : String(msg.error ?? "refused").slice(0, 300) });
+    }
+    // A pane frame: the known fields, or nothing.
+    function paneFrame(msg) {
+      if (typeof msg.sessionId !== "string" || msg.sessionId.length > 20) return;
+      if (msg.ended === true) { toExtension({ op: "pane", sessionId: msg.sessionId, ended: true }); return; }
+      if (!Number.isInteger(msg.cols) || !Number.isInteger(msg.rows) || typeof msg.text !== "string" || msg.text.length > MAX_PANEL) return;
+      toExtension({ op: "pane", sessionId: msg.sessionId, cols: msg.cols, rows: msg.rows, text: msg.text });
+    }
     function answerOpen(msg) {
       if (!link || link.destroyed || typeof msg.reqId !== "string") return;
       const ok = msg.ok === true && Number.isInteger(msg.tabId) && Number.isInteger(msg.windowId);
@@ -154,6 +187,7 @@ export function runHost({ args, input = process.stdin, output = process.stdout, 
           toExtension({ id: msg.id ?? null, ok });
           continue;
         }
+        if (msg && typeof msg === "object" && msg.op === "panel") { panelRequest(msg); continue; }
         if (msg && typeof msg === "object" && msg.kind === undefined && msg.reqId !== undefined) { answerOpen(msg); continue; }
         chain = chain.then(() => relay(msg, { browser, sock })).then((reply) => new Promise((done) => output.write(frame(reply), done)));
       }

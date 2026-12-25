@@ -58,9 +58,7 @@ test("A348/A349: a panel port's requests go up the one native port, answers and 
   assert.deepEqual({ req: last.req, args: last.args }, { req: "view", args: { sessionId: null } });
   // a port that is not a panel is ignored, and the extension never runs a program
   const stray = b.panelPort("something-else");
-  stray.port.say({ op: "panel", id: 1, req: "sessions", args: {} });
-  await b.tick();
-  assert.equal(b.native.filter((m) => m.op === "panel" && m.req === "sessions").length, 1);
+  assert.equal(stray.port.say, undefined, "no listener is attached to a port that is not a panel");
 });
 
 test("A350: when the native port drops, a waiting panel request is answered native:false with the browser's own reason", async () => {

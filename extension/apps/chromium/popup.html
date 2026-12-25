@@ -5,7 +5,7 @@
 body{font:13px/18px system-ui,sans-serif;width:280px;margin:0;padding:12px}
 h1{font-size:13px;margin:0 0 8px}
 dl{margin:0 0 10px}dt{color:#666;font-weight:normal}dd{margin:0 0 8px}
-button{width:100%;padding:8px}
+button{width:100%;padding:8px;margin:0 0 6px}
 .unk{color:#666}
 #occupancy{margin:0 0 10px}
 </style>
@@ -19,6 +19,7 @@ button{width:100%;padding:8px}
   <dd id="usage" class="unk">unknown</dd>
 </dl>
 <p id="occupancy" hidden></p>
+<button type="button" id="panel" hidden>Open side panel</button>
 <button type="button" id="send">Send this page</button>
 <p id="status" aria-live="polite"></p>
 <script src="popup.js"></script>

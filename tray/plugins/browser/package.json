@@ -8,12 +8,12 @@
     "tools": [
       { "id": "extension", "name": "Minion browser extension", "why": "Reports browser profiles and opens tabs. Load apps/chromium unpacked (Firefox: apps/firefox).", "install": { "reveal": "../../../extension/apps/chromium" } }
     ],
-    "permissions": { "tabs": "open" },
+    "permissions": { "tabs": "open", "exec": ["tmux"], "processes": "read" },
     "contributes": {
       "topic": { "label": "Browsers", "icon": "icon.svg", "color": "#0a84ff", "page": "page.html" },
       "glance": { "title": "Browsers" },
       "hubKinds": ["browser.tabs", "browser.signin"],
-      "hubOps": ["browser_profiles", "browser_open"]
+      "hubOps": ["browser_profiles", "browser_open", "browser_panel"]
     }
   }
 }

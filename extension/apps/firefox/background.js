@@ -6,7 +6,8 @@
      lib/snapshot.js — jar/tabs sanitizers, H7, 16 KB cap, glanceFromP
      lib/signin.js — per-site signed-in parsers
      lib/sites.json — AI hosts for usage/signed-in
-     lib/popup.html — toolbar card */
+     lib/popup.html — toolbar card
+     lib/panel.js — the side panel (E80 S1): its port "panel:<windowId>" is relayed to the native port below */
 "use strict";
 
 var api = globalThis.browser || globalThis.chrome;
@@ -50,6 +51,41 @@ var RECONNECT_MS = [1000, 5000, 30000, 60000];
 var reconnects = 0;
 var reopenTimer = null;
 
+/* ---- E80 S1: the side panel. The panel page connects with port "panel:<windowId>"; its requests ride the one native port as {op:"panel"} and the
+   answers and pane frames come back the same way. Nothing else is opened or run here (AP1). One panel watches at a time per profile (the hub keeps one). ---- */
+var panelWaiting = new Map(); /* native id -> {port, id} */
+var viewer = null;            /* the panel port that last asked to view a session */
+
+function panelAnswer(entry, o) { try { entry.port.postMessage(Object.assign({ op: "panel", id: entry.id }, o)); } catch (e) { /* panel gone */ } }
+
+function panelUp(p, msg) {
+  if (!msg || msg.op !== "panel" || typeof msg.req !== "string") return;
+  var entry = { port: p, id: msg.id };
+  var nid = nextId++;
+  panelWaiting.set(nid, entry);
+  var args = msg.args && typeof msg.args === "object" ? msg.args : {};
+  if (msg.req === "view") viewer = args.sessionId ? p : (viewer === p ? null : viewer);
+  try {
+    if (!port) port = openPort();
+    port.postMessage({ op: "panel", id: nid, req: msg.req, args: args });
+  } catch (e) {
+    panelWaiting.delete(nid);
+    panelAnswer(entry, { ok: false, native: false, error: String((e && e.message) || e) });
+  }
+}
+
+api.runtime.onConnect.addListener(function (p) {
+  if (!/^panel:[0-9]+$/.test(p.name)) return;
+  p.onMessage.addListener(function (msg) { panelUp(p, msg); });
+  p.onDisconnect.addListener(function () {
+    panelWaiting.forEach(function (entry, nid) { if (entry.port === p) panelWaiting.delete(nid); });
+    if (viewer === p) {
+      viewer = null;
+      try { if (port) port.postMessage({ op: "panel", id: nextId++, req: "view", args: { sessionId: null } }); } catch (e) { /* port gone */ }
+    }
+  });
+});
+
 function handleOpen(p, msg) {
   function answer(o) { try { p.postMessage(Object.assign({ reqId: msg.reqId }, o)); } catch (e) { /* port gone */ } }
   var u = null;
@@ -77,6 +113,14 @@ function openPort() {
   p.onMessage.addListener(function (msg) {
     reconnects = 0;
     if (msg && msg.op === "open") { handleOpen(p, msg); return; }
+    if (msg && msg.op === "panel") {
+      var entry = panelWaiting.get(msg.id);
+      if (!entry) return;
+      panelWaiting.delete(msg.id);
+      panelAnswer(entry, { ok: msg.ok === true, result: msg.result, error: msg.error });
+      return;
+    }
+    if (msg && msg.op === "pane") { if (viewer) { try { viewer.postMessage(msg); } catch (e) { /* panel gone */ } } return; }
     var done = msg && waiting.get(msg.id);
     if (!done) return;
     waiting.delete(msg.id);
@@ -88,6 +132,8 @@ function openPort() {
     scheduleReopen();
     waiting.forEach(function (done) { done({ ok: false, error: err }); });
     waiting.clear();
+    panelWaiting.forEach(function (entry) { panelAnswer(entry, { ok: false, native: false, error: err }); });
+    panelWaiting.clear();
   });
   return p;
 }

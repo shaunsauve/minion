@@ -1,0 +1,45 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Minion</title>
+<style>
+:root{color-scheme:light dark;--bg:#fff;--fg:#111;--dim:#666;--line:#ddd;--pane:#f4f4f4;--accent:#34c759}
+@media (prefers-color-scheme:dark){:root{--bg:#000;--fg:#f2f2f2;--dim:#999;--line:#2a2a2a;--pane:#111}}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;display:flex;flex-direction:column;font:13px/18px system-ui,sans-serif;background:var(--bg);color:var(--fg)}
+header{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line)}
+h1{font-size:13px;margin:0;flex:1}
+#notice{margin:12px;color:var(--dim)}
+main{flex:1;min-height:0;display:flex;flex-direction:column}
+#list{padding:0 12px;overflow:auto}
+#rows{list-style:none;margin:0;padding:0}
+#rows li{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}
+#rows .who{flex:1;min-width:0}
+#rows .name{font-weight:600}
+#rows .meta{color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#watch{flex:1;min-height:0;display:flex;flex-direction:column}
+#term{flex:1;min-height:0;margin:0;padding:8px 12px;overflow:auto;background:var(--pane);font:12px/15px ui-monospace,Menlo,monospace;white-space:pre;tab-size:8}
+.bar{display:flex;flex-wrap:wrap;gap:6px;padding:8px 12px}
+#compose{display:flex;gap:6px;padding:0 12px 12px}
+#line{flex:1;min-width:0;padding:6px 8px;font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px}
+button{font:inherit;padding:5px 10px;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;cursor:pointer}
+button:focus-visible,#line:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+#state{color:var(--dim)}
+[hidden]{display:none!important}
+</style>
+<header><h1 id="title">Agent sessions</h1><span id="state"></span></header>
+<p id="notice" role="status" aria-live="polite"></p>
+<main>
+  <section id="list" hidden>
+    <ul id="rows"></ul>
+    <p id="empty" hidden>No agent sessions are running in tmux.</p>
+  </section>
+  <section id="watch" hidden>
+    <div class="bar"><button type="button" id="back">Sessions</button></div>
+    <pre id="term" tabindex="0" aria-label="Terminal"></pre>
+    <div class="bar" id="keys"></div>
+    <form id="compose"><input id="line" autocomplete="off" aria-label="Message to the session"><button type="submit">Send</button></form>
+  </section>
+</main>
+<script src="panel.js"></script>

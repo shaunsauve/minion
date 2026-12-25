@@ -4,7 +4,8 @@ import test from "node:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { attachPreviewText, attachSendKeys, buildCommand, cliTable, defaultMinionBin } from "./command.mjs";
+import { attachSendKeys } from "../tmux.mjs";
+import { attachPreviewText, buildCommand, cliTable, defaultMinionBin } from "./command.mjs";
 import { resultFooter } from "./result.mjs";
 
 const project = { path: "/Users/u/src/iahp" };

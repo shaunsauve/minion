@@ -2,6 +2,8 @@
 // Reads are hub/ops.mjs with the refresher's held answers (live:true); the one write op goes through records.mjs.
 // E50 (docs/specs/minion-plugins.md BR9-BR11): plus the ops a plugin declares (`contributes.hubOps`, answered by its hub.op handlers) and the
 // standing links browsers keep open (`link`), down which the hub sends "open this address" and waits for the answer.
+// E80 S1 (docs/specs/agent-proxy.md): the same link carries the side panel's requests up (`panel`, answered by the Browser plugin's browser_panel op)
+// and pane frames down. The hub keeps the beat for a watched pane; the plugin says, each beat, whether the text changed.
 // See also:
 //   tray/hub/socket.mjs - the unix socket and NDJSON framing that calls handle().
 //   tray/hub/records.mjs - validation, rate limits and the append.
@@ -14,7 +16,17 @@ const READS = new Set(["usage", "history", "repos", "whoami", "records", "activi
 const ENV_HINTS = ["CLAUDE_CONFIG_DIR", "CODEX_HOME"];
 
 const OP_NAME = /^[a-z][a-z0-9_]{0,31}$/;
-const BUILT_IN = new Set(["ping", "write", "link", ...READS]);
+const BUILT_IN = new Set(["ping", "write", "link", "panel", ...READS]);
+// E80: the op the side panel's requests are answered by. Declared by the Browser plugin, called only by this hub for a linked browser, never by an agent.
+const PANEL_OP = "browser_panel";
+// S1 knows three requests; each is checked here, before the plugin hears it, so the plugin's tmux argv never comes from an unchecked frame.
+const PANEL_REQS = {
+  sessions: () => true,
+  keys: (a) => typeof a.sessionId === "string" && a.sessionId.length <= 20 && ((typeof a.text === "string" && a.text.length >= 1 && a.text.length <= 4000 && a.key === undefined) || (typeof a.key === "string" && a.key.length <= 12 && a.text === undefined)),
+  view: (a) => (a.sessionId === null || (typeof a.sessionId === "string" && a.sessionId.length <= 20)) && (a.visible === undefined || typeof a.visible === "boolean"),
+};
+const MAX_PANEL_ANSWER = 60_000; // an answer to the extension is at most this many characters; the host re-checks it
+const FRAME_FIELDS = (r) => (r.ended === true ? { ended: true } : { cols: r.cols, rows: r.rows, text: r.text });
 const PROFILE_ID = /^[0-9a-hjkmnp-tv-z]{26}$/;
 const refusal = (message) => Object.assign(new Error(message), { refusal: true });
 const isObj = (v) => v && typeof v === "object" && !Array.isArray(v);
@@ -62,6 +74,13 @@ export function createBrowserLinks({ setTimer = setTimeout, clearTimer = clearTi
       if (entry?.conn === conn) { byProfile.delete(profile); failAll(entry, "the browser did not answer"); }
     },
     owns: (conn) => byConn.has(conn),
+    profileOf: (conn) => byConn.get(conn),
+    // E80: a line down a profile's link that waits for no answer (a pane frame).
+    push(profile, obj) {
+      const entry = byProfile.get(profile);
+      if (!entry || entry.conn.destroyed) return false;
+      try { entry.conn.write(JSON.stringify(obj) + "\n"); return true; } catch { return false; }
+    },
     connected: (profile) => byProfile.has(profile),
     // A reply line from the browser. Only the fields we know are read; its words never reach the agent.
     reply(conn, msg) {
@@ -88,7 +107,8 @@ export function createBrowserLinks({ setTimer = setTimeout, clearTimer = clearTi
   };
 }
 
-export function createHub({ records, live, env = {}, now = Date.now, levels, ops, links, services, userData }) {
+export function createHub({ records, live, env = {}, now = Date.now, levels, ops, links, services, userData, setTimer = setTimeout, clearTimer = clearTimeout }) {
+  const watching = new Map(); // profile -> {timer, src}: the panes a panel is watching, one per browser profile
   async function dispatch({ op, args, src, env: relayEnv, cwd: reqCwd }, conn) {
     if (op === "ping") return { pong: true };
     if (typeof src !== "string" || !SRC.test(src)) throw refusal("Refused: unknown source.");
@@ -100,7 +120,9 @@ export function createHub({ records, live, env = {}, now = Date.now, levels, ops
       links.attach(id, conn);
       return { linked: true };
     }
+    if (op === "panel") return panel(args, src, conn);
     if (ops?.owner(op) !== undefined) {
+      if (op === PANEL_OP) throw refusal("Refused: that op is for the browser's side panel.");
       if (!src.startsWith("mcp:")) throw refusal("Refused: that op is for agents.");
       const cwd = typeof reqCwd === "string" ? reqCwd : (isObj(args) && typeof args.cwd === "string" ? args.cwd : undefined);
       const ctx = cwd ? { src, cwd } : { src };
@@ -114,6 +136,46 @@ export function createHub({ records, live, env = {}, now = Date.now, levels, ops
       ctx.env = { ...env, ...hints };
     }
     return call(op, args, ctx);
+  }
+
+  // ---- E80 S1: the side panel ----
+  const askPanel = (req, args, profile, src) => ops.call(PANEL_OP, { req, args, profile }, { src }).then((r) => r.result);
+
+  function stopWatch(profile) {
+    const w = watching.get(profile);
+    if (w) { clearTimer(w.timer); watching.delete(profile); }
+  }
+  // One beat after another (never two at once): ask the plugin for a frame, send it down if there is one, then wait the interval again.
+  function startWatch(profile, ms, src) {
+    stopWatch(profile);
+    if (!Number.isInteger(ms) || ms < 100 || ms > 5000) return;
+    const w = { timer: null };
+    watching.set(profile, w);
+    const beat = async () => {
+      try {
+        const f = await askPanel("frame", {}, profile, src);
+        if (watching.get(profile) !== w || !f || typeof f.sessionId !== "string" || f.sessionId.length > 20) return;
+        const body = FRAME_FIELDS(f);
+        if (!body.ended && !(Number.isInteger(body.cols) && Number.isInteger(body.rows) && typeof body.text === "string" && body.text.length <= MAX_PANEL_ANSWER)) return;
+        links.push(profile, { op: "pane", sessionId: f.sessionId, ...body });
+        if (body.ended) stopWatch(profile);
+      } catch { /* the next beat asks again */ }
+      finally { if (watching.get(profile) === w) w.timer = setTimer(beat, ms); }
+    };
+    w.timer = setTimer(beat, ms);
+  }
+  async function panel(args, src, conn) {
+    const profile = conn ? links?.profileOf(conn) : undefined;
+    if (!profile || !src.startsWith("ext:")) throw refusal("Refused: a panel request comes over a browser's link.");
+    if (ops?.owner(PANEL_OP) === undefined) throw refusal("Minion's Browser plugin is off, so the side panel has nothing to show.");
+    const req = isObj(args) ? args.req : undefined;
+    const a = isObj(args?.args) ? args.args : {};
+    if (typeof req !== "string" || !Object.hasOwn(PANEL_REQS, req)) throw refusal("That request is not available in this version.");
+    if (!PANEL_REQS[req](a)) throw refusal("That request is not well formed.");
+    const result = await askPanel(req, a, profile, src);
+    if (JSON.stringify(result ?? null).length > MAX_PANEL_ANSWER) throw refusal("The answer was too large to send to the browser.");
+    if (req === "view") startWatch(profile, result?.intervalMs, src);
+    return result ?? null;
   }
 
   // Refusals and bad arguments carry sentences meant for the caller; anything else is logged here and answered plainly.
@@ -130,5 +192,15 @@ export function createHub({ records, live, env = {}, now = Date.now, levels, ops
     }
   }
 
-  return { handle, closed: (conn) => links?.detach(conn) };
+  return {
+    handle,
+    closed(conn) {
+      const profile = links?.profileOf(conn);
+      if (profile && watching.has(profile)) {
+        stopWatch(profile); // the panel's port is gone: stop looking, and let the plugin forget (the session itself is untouched)
+        askPanel("view", { sessionId: null }, profile, "ext:hub").catch(() => {});
+      }
+      links?.detach(conn);
+    },
+  };
 }

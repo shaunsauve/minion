@@ -7,9 +7,10 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { attachPreviewText, attachSendKeys, buildCommand, CLIS, cliTable } from "./command.mjs";
+import { attachPreviewText, buildCommand, CLIS, cliTable } from "./command.mjs";
 import { FOOTER_V1, FOOTER_VERSION as DEFAULT_FOOTER_VERSION, RESULT_MARKER, parseResult, resultFooter as defaultFooter, resultRelPath, triggerRelPath } from "./result.mjs";
 import { sourceTable } from "./triggers.mjs";
+import { agentsFromPanes, attachSendKeys, parseTmuxPanes, TMUX_PANE_FORMAT } from "../tmux.mjs";
 import { checkWhen, formatWhen, nextRun, toLocalISO, decide } from "./when.mjs";
 
 const MAX_CONCURRENT = 3;
@@ -26,46 +27,10 @@ const JWT = /eyJ[\w-]+\.[\w-]+\.[\w-]*/;
 const JOB_ID = /^j[1-9][0-9]*$/;
 const RUN_ID = /^j[1-9][0-9]*-[0-9]{3,}$/;
 const CROCK = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
-const TMUX_PANE_FORMAT = "#{session_id}\t#{session_name}\t#{pane_id}\t#{pane_current_path}\t#{pane_current_command}\t#{pane_pid}";
 const AGENT_CMDS = new Set(["claude", "grok", "codex", "gemini", "minimax", "pi", "opencode", "cursor-agent", "aider", "amp", "goose", "qwen", "crush", "agy"]);
 
 const expandHome = (p, home) => (p === "~" ? home : p.startsWith("~/") ? home + p.slice(1) : p);
 const runHowOf = (s) => (s?.runHow?.kind === "attach" ? s.runHow : { kind: "new" });
-
-// Listing helper the editor calls (via tmuxSessions). Two panes, project `/p`: keep the session whose cwd is `/p`.
-export function parseTmuxPanes(text) {
-  const out = [];
-  for (const line of String(text ?? "").split("\n")) {
-    if (!line) continue;
-    const [sessionId, sessionName, paneId, cwd, command, pid] = line.split("\t");
-    if (!sessionId || !paneId) continue;
-    out.push({
-      sessionId: sessionId.trim(),
-      sessionName: sessionName ?? "",
-      paneId: paneId.trim(),
-      cwd: cwd ?? "",
-      command: command ?? "",
-      pid: Number(pid) || 0,
-    });
-  }
-  return out;
-}
-
-const AG3_CMDS = new Set(["claude", "codex", "gemini", "grok"]);
-
-export function agentsFromPanes(panes, realpath = (p) => p) {
-  const seen = new Map();
-  for (const p of panes ?? []) {
-    const base = String(p.command || "").trim().split(/\s+/)[0].split("/").pop();
-    if (!AG3_CMDS.has(base)) continue;
-    if (seen.has(p.sessionId)) continue;
-    let cwd;
-    try { cwd = realpath(p.cwd); } catch { continue; }
-    if (!cwd) continue;
-    seen.set(p.sessionId, { sessionId: p.sessionId, sessionName: p.sessionName || p.sessionId, cwd });
-  }
-  return [...seen.values()];
-}
 
 export function sessionsForProject(panes, projectRealpath, realpath = (p) => p) {
   let want;

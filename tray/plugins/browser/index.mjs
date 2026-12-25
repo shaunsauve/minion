@@ -1,10 +1,13 @@
 // PLUG-4 (docs/specs/minion-plugins.md "Plugin: browser", BR1-BR7): a Browsers topic fed by the extension's browser.tabs and browser.signin records.
-// Needs no permission: it reads nothing outside its own data folder. All logic is in core.mjs; this file only connects it to `minion`.
+// E80 S1 adds the extension's side panel (panel.mjs): it runs `tmux` to list agent sessions, show one and type to it, so the plugin now asks for
+// exec ["tmux"] and processes "read". All logic is in core.mjs and panel.mjs; this file only connects them to `minion`.
 // See also:
 //   tray/plugins/browser/core.mjs - checks, state and views.
+//   tray/plugins/browser/panel.mjs - the side panel's sessions, frames and keys.
 //   tray/plugins/browser/page.html - the Browsers page, which calls the handlers below.
 //   extension/ - the reporter packs (lib/ + apps/chromium + apps/firefox), the only sender of these kinds.
 import { createState } from "./core.mjs";
+import { createPanel } from "./panel.mjs";
 
 export default async function (minion) {
   const state = createState({ store: minion.store, link: (id, url) => minion.hub.open(id, url) });
@@ -27,6 +30,10 @@ export default async function (minion) {
   // BR8, BR9: the agents' two ops. The hub routes browser_profiles and browser_open here (hubOps); a refusal's words reach the agent as they are.
   minion.hub.op("browser_profiles", (args) => state.profiles(args));
   minion.hub.op("browser_open", async (args, ctx) => { try { return await state.open(args, ctx); } finally { await refresh().catch(() => {}); } });
+
+  // E80 S1: the side panel's requests, asked by the hub for a linked browser (never an agent): {req, args, profile}.
+  const panel = createPanel({ exec: (cmd, args) => minion.exec(cmd, args, { timeoutMs: 5000 }) });
+  minion.hub.op("browser_panel", (a) => panel.request(a?.req, a?.args, a?.profile));
 
   minion.handle("view", () => state.view());
   // A page call arrives as its arguments: window.minion.call("rename", {browser, id, label}) is fn({browser, id, label}); `first` also takes a list.

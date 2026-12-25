@@ -79,10 +79,3 @@ export function attachPreviewText({ sessionName, sessionId, cwd }) {
   const id = sessionId || "?";
   return `tmux send-keys -t ${quote(name)} -l -- <prompt> # inject into ${name} (${id}) in ${cwd}`;
 }
-
-export function attachSendKeys(paneId, prompt) {
-  return [
-    ["send-keys", "-t", paneId, "-l", "--", prompt],
-    ["send-keys", "-t", paneId, "Enter"],
-  ];
-}

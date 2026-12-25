@@ -87,3 +87,16 @@ document.getElementById("send").addEventListener("click", function () {
     status.textContent = r && r.ok ? "Sent." : (r && r.error) || "Not sent.";
   });
 });
+
+/* E80 S1: the click is the user gesture sidePanel.open needs. Firefox has no sidePanel (its sidebar is S6), so the button stays hidden there. */
+if (api.sidePanel && api.sidePanel.open) {
+  var panelBtn = document.getElementById("panel");
+  panelBtn.hidden = false;
+  panelBtn.addEventListener("click", function () {
+    api.windows.getCurrent(function (w) {
+      api.sidePanel.open({ windowId: w.id }).then(function () { window.close(); }, function (e) {
+        document.getElementById("status").textContent = (e && e.message) || "Could not open the side panel.";
+      });
+    });
+  });
+}

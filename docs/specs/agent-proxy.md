@@ -226,6 +226,7 @@ Each slice is usable alone and is checked without a human. Common harness:
 
 ## Proposed, not built
 
+- xterm.js in the panel (vendored, packed in the extension) to draw the terminal with colour and cursor; S1 draws each `capture-pane -p` frame as plain text in a `<pre>`.
 - `tmux -C` control mode as a real output stream (needs `exec` with a writable stdin; must never send `refresh-client -C`).
 - Ticking Allow scripts mid-grant (would need a third typed message, against AP13).
 - A kernel peer check on the hub socket (`LOCAL_PEERPID`, native addon) to make binding a fact rather than a label (H9).
@@ -240,7 +241,7 @@ Each slice is usable alone and is checked without a human. Common harness:
 What exists today, and what each slice needs.
 
 - **Manifest** `extension/apps/chromium/manifest.json`: has `debugger`, `scripting`, `tabs`, `windows`, `nativeMessaging`, `activeTab`, `<all_urls>`-style hosts. Needs `sidePanel` permission and `side_panel.default_path` (S1). Firefox manifest needs `sidebar_action` (S6). Version bump; both packs via `extension/scripts/pack.sh`.
-- **Extension** `extension/lib/`: no panel. Needs `panel.html`, `panel.js`, vendored xterm.js (S1); `background.js` gains the panel port, the `pane`, `tool`, `grantEnded` messages on the native port next to `open`, grant state per window, the debugger attach/detach, and the tool runners (S3, S4). `popup.html`/`popup.js` gain Open side panel (S1). `snapshot.js`'s R11 note ("never attach") gets the grant exception, matching the one-line pointer now in `docs/specs/native-report.md` R11. The panel's Hand off and Start gain the Allow scripts checkbox (S4).
+- **Extension** `extension/lib/`: no panel. Needs `panel.html`, `panel.js`: plain-text `<pre>` frames in S1; xterm.js is Proposed, not built (S1); `background.js` gains the panel port, the `pane`, `tool`, `grantEnded` messages on the native port next to `open`, grant state per window, the debugger attach/detach, and the tool runners (S3, S4). `popup.html`/`popup.js` gain Open side panel (S1). `snapshot.js`'s R11 note ("never attach") gets the grant exception, matching the one-line pointer now in `docs/specs/native-report.md` R11. The panel's Hand off and Start gain the Allow scripts checkbox (S4).
 - **Native host** `tray/hub/host.mjs`: down the link it passes only `{op:"open"}`; up it accepts only open answers, and refuses any frame over 64 KB. Needs: pass `pane`, `tool`, `grantEnded` down (known fields only, as today); pass `panel` requests and tool answers up; allow up to 1 MB for a frame that carries a `reqId` answer, keeping 64 KB for records (S1, S3).
 - **Hub socket** `tray/hub/socket.mjs`: `MAX_LINE` 64 KB, `askHub` 3 s. Needs 1.5 MB lines on link connections and for `browser_act` replies, and a 20 s timeout for `browser_act` (S3). Records keep their limits (H5).
 - **Hub server** `tray/hub/server.mjs`: `createBrowserLinks` knows one request (`open`) and one reply shape. Needs a general `ask(profile, msg)` with per-op allowed reply fields, a `panel` op from `ext:` on a linked connection routed to the Browser plugin, `pane`/`grantEnded` pushes down, and `pid` passed into plugin-op `ctx` next to `cwd` (S1, S3).
