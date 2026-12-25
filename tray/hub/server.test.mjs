@@ -278,3 +278,23 @@ test("SC18: plugin op ctx includes cwd from the MCP args", async () => {
   assert.equal(seen[0].ctx.cwd, "/Users/u/src/iahp");
   await claim.close();
 });
+
+test("claimHub lineLimit(conn): a link conn takes a 1.2 MB line, every other conn is cut off over 64 KB (E80 S3a)", async () => {
+  const sock = path.join(short(), "h.sock");
+  const seen = [];
+  const linked = new Set();
+  const claim = await claimHub(sock, (req, conn) => { seen.push(req.n); if (req.link) linked.add(conn); return { ok: true }; }, { lineLimit: (c) => (linked.has(c) ? 1_572_864 : undefined) });
+  const send = (lines) => new Promise((resolve) => {
+    const c = net.connect(sock, () => { for (const l of lines) c.write(l + "\n"); });
+    let closed = false;
+    c.on("close", () => { closed = true; resolve("closed"); });
+    setTimeout(() => { c.destroy(); resolve(closed ? "closed" : "open"); }, 600);
+  });
+  try {
+    assert.equal(await send([JSON.stringify({ n: "big", pad: "x".repeat(100_000) })]), "closed", "over 64 KB on an ordinary conn is refused");
+    assert.ok(!seen.includes("big"));
+    const r = await send([JSON.stringify({ n: "hello", link: true }), JSON.stringify({ n: "answer", pad: "x".repeat(1_200_000) })]);
+    assert.equal(r, "open");
+    assert.deepEqual(seen, ["hello", "answer"]);
+  } finally { await claim.close(); }
+});
