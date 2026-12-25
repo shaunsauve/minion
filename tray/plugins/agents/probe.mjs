@@ -20,8 +20,10 @@ export async function probeAgents({ run, uid, home = os.homedir(), now, accounts
   // tmux is optional: not installed, no server running, not consented, or slow all give no panes, never a failed round.
   const panes = tmux && pids.length ? parseTmux((await run("tmux", tmuxArgv()).catch(() => ({ out: "" }))).out) : new Map();
   const t = typeof now === "function" ? now() : now;
-  return buildRows(procs, cwds, {
+  const rows = buildRows(procs, cwds, {
     now: t, home, projects, tmux: panes, roots: rootsOf({ home, accounts }),
     workingMs: (Number(prefs.workingSeconds) || 30) * 1000, cpuPercent: Number(prefs.cpuPercent) || 5,
   });
+  // Isolated launch: the process table is the operator's whole machine, so keep only agents whose log is under the sandbox roots (T-SANDBOX-LEAKS).
+  return process.env.MINION_USER_DATA ? rows.filter((r) => r.matched) : rows;
 }
