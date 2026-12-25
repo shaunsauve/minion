@@ -100,6 +100,9 @@
       if (tag === "input" && (type === "hidden" || type === "file")) continue;
       var r = el.getBoundingClientRect();
       if (!r.width && !r.height) continue;
+      /* hidden the way the accessibility tree hides it: visibility, or aria-hidden on it or any ancestor (display:none and the hidden attribute have no box, above) */
+      var cs = getComputedStyle(el);
+      if (cs.visibility === "hidden" || cs.visibility === "collapse" || (el.closest && el.closest("[aria-hidden='true']"))) continue;
       var role = el.getAttribute("role") || (tag === "a" ? "link" : tag === "button" || tag === "summary" ? "button" : tag === "select" ? "combobox" : tag === "textarea" ? "textbox" :
         tag === "input" ? (type === "checkbox" ? "checkbox" : type === "radio" ? "radio" : /^(submit|button|reset|image)$/.test(type) ? "button" : "textbox") : "generic");
       var field = tag === "input" || tag === "textarea" || tag === "select";
@@ -123,6 +126,7 @@
     var lab = el.closest ? el.closest("label") : null;
     if (isFile(el) || isFile(lab && lab.control)) return { file: true };
     if (el.scrollIntoView) el.scrollIntoView({ block: "center", inline: "center" });
+    if (el.focus) el.focus({ preventScroll: true }); /* a real click focuses what it lands on (a no-op on what cannot take focus) */
     var rect = el.getBoundingClientRect(), cx = ref !== null ? rect.left + rect.width / 2 : x, cy = ref !== null ? rect.top + rect.height / 2 : y;
     function fire(type, n) { el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window, detail: n, clientX: cx, clientY: cy, button: 0 })); }
     for (var n = 1; n <= count; n++) { fire("mousedown", n); fire("mouseup", n); fire("click", n); }

@@ -61,12 +61,13 @@ export const BROWSER_SHORT = BROWSER_TOOLS.map((t) => t.name.slice("browser_".le
 // AP14: browser_evaluate is in the list only for a caller whose grant was made with Allow scripts. The Browser plugin answers the question (op browser_act, the
 // pseudo-tool `scripts`, which is not a tool call); any failure to ask means "not offered". A call to it is refused by the plugin and the extension all the same.
 export async function toolsForCaller(ctx = {}) {
-  let allowed = false;
+  let allowed = false, only = null;
   try {
     const r = await (ctx.ask ?? ((op, args) => askHub(ctx.sock ?? hubAddress(usageRoot()), { op, args, src: `mcp:${runtimeOf(ctx.env)}` }, { timeoutMs: 3000 })))("browser_act", { tool: "scripts", args: {}, pid: ctx.pid ?? process.pid });
     allowed = r?.p?.allowed === true;
+    if (Array.isArray(r?.p?.tools)) only = new Set(r.p.tools); // the grant's engine has fewer tools (Firefox): offer those browser tools and no others
   } catch { /* not offered */ }
-  return TOOLS.filter((t) => t.name !== "browser_evaluate" || allowed);
+  return TOOLS.filter((t) => (t.name !== "browser_evaluate" || allowed) && (!only || !BROWSER_SHORT.includes(t.name.slice("browser_".length)) || only.has(t.name)));
 }
 const subject = { type: "string", description: "What it is about: web:<site>, repo:<root sha>, account:<id> or topic:<word>. a-z 0-9 : . _ / - only, at most 120 characters." };
 

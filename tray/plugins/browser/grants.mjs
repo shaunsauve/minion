@@ -264,7 +264,7 @@ export function createGrants({ tmux, ps, panes, sessions, rowOf, ask, push, dire
     const g = await holder(pid);
     const name = typeof tool === "string" ? tool.replace(/^browser_/, "") : "";
     // What the tool list offers this caller (AP14): not a tool call, not counted, not logged, and no grant is "scripts off".
-    if (name === "scripts") return { allowed: !!g?.scripts };
+    if (name === "scripts") return { allowed: !!g?.scripts, ...(g?.engine === "firefox" ? { tools: FIREFOX_TOOLS } : {}) }; // a Firefox grant also says which tools it has: the MCP list offers no more than those
     if (!g) { log("browser tool refused: no grant for the caller"); throw refuse(NO_GRANT); }
     const logged = (e) => { // AP9: what this side refuses is in the panel's log before the reply; what the browser refuses it logs itself
       if (table.has(g.id) && !e.fromBrowser) {
