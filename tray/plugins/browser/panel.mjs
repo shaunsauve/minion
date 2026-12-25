@@ -121,6 +121,7 @@ export function createPanel({ exec, realpath = (p) => p, projects = async () => 
     // S3 (Flow 2 step 3, AP3): the operator's Hand off. The grant is made here and in the extension from this one gesture; `move` ends the old grant first.
     attach: (a, profile) => grants.attach(profile, a),
     stop: (a, profile) => grants.stop(profile, a),
+    noscripts: (a, profile) => grants.scriptsOff(profile, a),
     // The hub says this profile's link is gone: its grants end, nothing can be told over it.
     async linkDown(_a, profile) { await grants.linkDown(profile); return { ok: true }; },
 

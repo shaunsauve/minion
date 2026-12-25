@@ -42,7 +42,7 @@ button:focus-visible,#line:focus-visible{outline:2px solid var(--accent);outline
 </style>
 <header><h1 id="title">Agent sessions</h1><span id="state"></span></header>
 <p id="notice" role="status" aria-live="polite"></p>
-<div id="live" hidden><span class="dot" aria-hidden="true"></span><span id="livetext"></span><button type="button" id="stop">Stop</button></div>
+<div id="live" hidden><span class="dot" aria-hidden="true"></span><span id="livetext"></span><button type="button" id="scriptsoff" hidden>Turn off scripts</button><button type="button" id="stop">Stop</button></div>
 <main>
   <section id="list" hidden>
     <form id="start" hidden>
@@ -57,7 +57,7 @@ button:focus-visible,#line:focus-visible{outline:2px solid var(--accent);outline
     <p id="empty" hidden>No agent sessions are running in tmux.</p>
   </section>
   <section id="watch" hidden>
-    <div class="bar"><button type="button" id="back">Sessions</button><button type="button" id="handoff" hidden>Hand off browser</button><button type="button" id="movehere" hidden>Move here</button></div>
+    <div class="bar"><button type="button" id="back">Sessions</button><button type="button" id="handoff" hidden>Hand off browser</button><label id="scriptsask" hidden title="Lets the agent run JavaScript in the pages of this window with browser_evaluate. It can read what the page can read."><input type="checkbox" id="scripts"> Allow scripts</label><button type="button" id="movehere" hidden>Move here</button></div>
     <pre id="term" tabindex="0" aria-label="Terminal"></pre>
     <div class="bar" id="keys"></div>
     <form id="compose"><input id="line" autocomplete="off" aria-label="Message to the session"><button type="submit">Send</button></form>

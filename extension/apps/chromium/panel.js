@@ -45,8 +45,16 @@ function logText(line) {
   bits.push(line.ok ? "ok" : "refused: " + (line.note || ""));
   return bits.join(" · ");
 }
+/* Hand off's request (E80 S4, AP14): the tick is sent only when it is exactly true, so an unticked panel says nothing about scripts. */
+function handoffArgs(sessionId, scripts, move) {
+  var a = { sessionId: sessionId };
+  if (scripts === true) a.allowScripts = true;
+  if (move === true) a.move = true;
+  return a;
+}
+function grantLabel(session, scripts) { return "Browser handed to " + session + (scripts ? " · Scripts allowed" : ""); }
 var END_WORDS = { stop: "the operator pressed Stop", panel: "the side panel was closed", window: "the window was closed", link: "the browser disconnected from Minion", cancel: "the operator cancelled debugging", moved: "the browser was handed to another session", session: "the session ended" };
-globalThis.MinionPanel = { browserName: browserName, notice: notice, oneLine: oneLine, filterProjects: filterProjects, accountsFor: accountsFor, logText: logText, END_WORDS: END_WORDS };
+globalThis.MinionPanel = { browserName: browserName, notice: notice, oneLine: oneLine, filterProjects: filterProjects, accountsFor: accountsFor, logText: logText, handoffArgs: handoffArgs, grantLabel: grantLabel, END_WORDS: END_WORDS };
 
 if (typeof document !== "undefined" && document.getElementById) (function () {
   var $ = function (id) { return document.getElementById(id); };
@@ -172,6 +180,7 @@ if (typeof document !== "undefined" && document.getElementById) (function () {
     say("");
     show("watch");
     $("movehere").hidden = true;
+    $("scripts").checked = false;
     drawGrant();
     request("view", { sessionId: s.id, visible: document.visibilityState === "visible" }).then(function (r) { if (r.ok === false) { say(notice(r, browser)); } });
   }
@@ -186,7 +195,10 @@ if (typeof document !== "undefined" && document.getElementById) (function () {
   }
   function drawGrant() {
     $("live").hidden = !granted;
-    $("livetext").textContent = granted ? "Browser handed to " + granted.session : "";
+    $("livetext").textContent = granted ? grantLabel(granted.session, granted.scripts) : "";
+    $("scriptsoff").hidden = !(granted && granted.scripts);
+    if (!granted) $("scripts").checked = false; /* AP14: every new offer starts unticked */
+    $("scriptsask").hidden = !(!!current && !granted && !priv);
     $("logwrap").hidden = !granted;
     if (!granted) $("log").textContent = "";
     var can = !!current && !granted && !priv;
@@ -197,14 +209,22 @@ if (typeof document !== "undefined" && document.getElementById) (function () {
   function handoff(move) {
     if (!current || granted || priv) return;
     var s = current;
-    request("attach", move ? { sessionId: s.id, move: true } : { sessionId: s.id }).then(function (r) {
-      if (r.ok && r.result && r.result.grant) { granted = { id: r.result.grant.id, session: s.name }; $("movehere").hidden = true; say(""); drawGrant(); return; }
+    var ticked = $("scripts").checked === true;
+    request("attach", handoffArgs(s.id, ticked, move)).then(function (r) {
+      if (r.ok && r.result && r.result.grant) { granted = { id: r.result.grant.id, session: s.name, scripts: ticked && r.result.grant.scripts === true }; $("movehere").hidden = true; say(""); drawGrant(); return; }
       say(notice(r, browser) || "Minion could not hand over the browser.");
       $("movehere").hidden = !/already handed to window/.test(String(r.error));
     });
   }
   $("handoff").addEventListener("click", function () { handoff(false); });
   $("movehere").addEventListener("click", function () { handoff(true); });
+  $("scriptsoff").addEventListener("click", function () {
+    var g = granted;
+    if (!g || !g.scripts) return;
+    g.scripts = false;
+    drawGrant();
+    request("noscripts", { grantId: g.id });
+  });
   $("stop").addEventListener("click", function () {
     var g = granted;
     if (!g) return;

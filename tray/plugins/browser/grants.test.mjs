@@ -150,7 +150,7 @@ test("A358: arguments are checked here; an unknown tool is refused (the acting t
   const w = world();
   await w.attach();
   const before = w.sent.length;
-  for (const [tool, args] of [["nope", {}], ["setFileInputFiles", { files: [] }], ["snapshot", { mode: "html" }], ["snapshot", { maxChars: 70000 }], ["wait", { for: "load", timeoutMs: 20000 }], ["wait", {}], ["tabs", { x: 1 }], ["console", { level: "info" }], ["screenshot", { full: "yes" }]]) {
+  for (const [tool, args] of [["nope", {}], ["upload", { files: [] }], ["snapshot", { mode: "html" }], ["snapshot", { maxChars: 70000 }], ["wait", { for: "load", timeoutMs: 20000 }], ["wait", {}], ["tabs", { x: 1 }], ["console", { level: "info" }], ["screenshot", { full: "yes" }]]) {
     await assert.rejects(w.act(tool, args), (e) => e.refusal === true, `${tool} ${JSON.stringify(args)}`);
   }
   assert.equal(w.sent.length, before);

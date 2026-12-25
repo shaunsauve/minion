@@ -151,14 +151,14 @@ test("A371: untick mid-grant refuses the next evaluate and types nothing; tickin
   await w.act("evaluate", { script: "1" });
   const typed = () => w.L.filter((l) => l[0] === "exec" && ["set-buffer", "paste-buffer", "send-keys"].includes(l[2])).length;
   const t0 = typed();
-  assert.deepEqual(await w.panel.request("scriptsOff", { grantId: g.grant.id }, PROFILE), { scripts: false });
+  assert.deepEqual(await w.panel.request("noscripts", { grantId: g.grant.id }, PROFILE), { scripts: false });
   await assert.rejects(w.act("evaluate", { script: "1" }), (e) => e.message === SCRIPTS_OFF);
   assert.equal(typed(), t0, "nothing typed into the session");
   assert.equal(w.L.filter((l) => l[0] === "push" && l[2].op === "grantEnded").length, 0, "the grant stays");
   // there is no request that turns it on
   for (const req of ["scriptsOn", "scripts", "allowScripts"]) await assert.rejects(w.panel.request(req, { grantId: g.grant.id, allow: true }, PROFILE), (e) => e.refusal === true);
-  await assert.rejects(w.panel.request("scriptsOff", { grantId: "g99" }, PROFILE), (e) => e.refusal === true);
-  await assert.rejects(w.panel.request("scriptsOff", { grantId: g.grant.id }, "q".repeat(26)), (e) => e.refusal === true, "another profile's grant");
+  await assert.rejects(w.panel.request("noscripts", { grantId: "g99" }, PROFILE), (e) => e.refusal === true);
+  await assert.rejects(w.panel.request("noscripts", { grantId: g.grant.id }, "q".repeat(26)), (e) => e.refusal === true, "another profile's grant");
   // each end event, then the same session handed off again unticked
   for (const end of ["stop", "session", "moved", "stopAll"]) {
     const x = world();

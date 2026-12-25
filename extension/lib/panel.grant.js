@@ -1,6 +1,6 @@
 /* Minion grants (E80 S3b, docs/specs/agent-proxy.md): the extension's half of "this tmux session may drive this browser window".
    A grant exists here only because the side panel's Hand off made it (AP3, gate 2 of AP6): a tool frame naming any other grant id is refused before a tab is
-   looked at. This file holds the grant table, the window scope (AP4), the five read-only tool runners (S3), the panel's live log (AP9) and every end event in
+   looked at. This file holds the grant table, the window scope (AP4), the read-only (S3) and acting (S4) tool runners, and the Allow scripts switch (AP14), the panel's live log (AP9) and every end event in
    one order (AP5): clear, detach the debugger, answer calls in flight, and only then tell Minion. It is the only place that attaches the debugger (AP10),
    and only to a tab inside a live grant on the first tool that needs it; lib/snapshot.js (passive reporting) never does.
    Classic script: importScripts in Chromium's service worker, and `MinionGrants.create({api, send, stopUp, ...})` is how a test or background.js uses it.
@@ -21,6 +21,11 @@
   var STALE = "that ref is stale; take a new snapshot";
   var TOO_BIG = "page too large to capture; try full: false";
   var NO_ANSWER = "The browser did not answer.";
+  var PASSWORD = "Typing into password fields is not allowed; ask the operator to sign in.";
+  var UPLOAD = "Uploading files is not allowed.";
+  var UNCHECKED = "That field cannot be checked for a password; click a plain field first, or ask the operator to type it.";
+  var SCRIPTS_OFF = "Scripts are off for this grant; the operator can allow them when handing over the browser.";
+  var NO_FINISH = "the script did not finish in time";
   var MAX_TEXT = 60000, MAX_LINES = 200, MAX_LINE = 500, MAX_LOG = 200, MAX_BUF = 500, MAX_JPEG = 800 * 1024, MAX_WIDTH = 1280, CALL_MS = 18000;
   var SKIP_ROLES = { generic: 1, none: 1, presentation: 1, InlineTextBox: 1, LineBreak: 1, RootWebArea: 1, WebArea: 1 };
   var INTERACTIVE = { button: 1, link: 1, textbox: 1, searchbox: 1, checkbox: 1, radio: 1, combobox: 1, listbox: 1, menuitem: 1, tab: 1, "switch": 1, slider: 1, spinbutton: 1, option: 1 };
@@ -28,11 +33,33 @@
 
   function refuse(m) { var e = new Error(m); e.refusal = true; return e; }
   function clip(s, n) { s = String(s == null ? "" : s); return s.length > n ? s.slice(0, n) : s; }
-  function webOk(tab) {
-    var u = tab.url || tab.pendingUrl || "";
+  /* AP7: http(s) only (about:blank too), never the Chrome Web Store. The Minion side judges the same rule before a frame is sent (two gates). */
+  function webUrl(u) {
     if (u === "about:blank") return true;
-    try { var p = new URL(u).protocol; return p === "http:" || p === "https:"; } catch (e) { return false; }
+    try {
+      var x = new URL(u);
+      if (x.protocol !== "http:" && x.protocol !== "https:") return false;
+      return !(x.hostname === "chromewebstore.google.com" || (x.hostname === "chrome.google.com" && x.pathname.indexOf("/webstore") === 0));
+    } catch (e) { return false; }
   }
+  function webOk(tab) { return webUrl(tab.url || tab.pendingUrl || ""); }
+  function addressOk(u) { return typeof u === "string" && u.length <= 2000 && u === u.trim() && webUrl(u); }
+  /* AP7: what makes a field one the agent may never type into. type=password, and any autocomplete token that names a credential or a code. */
+  var SECRET_AC = /one-time-code|current-password|new-password/i;
+  function attrsOf(a) {
+    var o = {};
+    for (var i = 0; a && i + 1 < a.length; i += 2) o[String(a[i]).toLowerCase()] = String(a[i + 1]);
+    return o;
+  }
+  function isSecret(o) { return String(o.type || "").toLowerCase() === "password" || SECRET_AC.test(o.autocomplete || ""); }
+  /* The focused field, or the element at a point, judged inside the page by this fixed function (never the agent's text). unknown: a frame, which cannot be looked into. */
+  var WHO = "function(e){var f=/^(iframe|frame|object|embed)$/i;while(e&&e.shadowRoot&&e.shadowRoot.activeElement&&e===document.activeElement)e=e.shadowRoot.activeElement;" +
+    "if(!e||e===document.body||e===document.documentElement)return{editable:false,secret:false,file:false};if(f.test(e.tagName))return{unknown:true};" +
+    "var t=String(e.type||'').toLowerCase(),ac=String(e.getAttribute&&e.getAttribute('autocomplete')||'');" +
+    "return{editable:/^(input|textarea|select)$/i.test(e.tagName)||e.isContentEditable===true,secret:t==='password'||/one-time-code|current-password|new-password/i.test(ac),file:t==='file'}}";
+  var KEYS = { Enter: [13, "Enter", "\r"], Tab: [9, "Tab"], Escape: [27, "Escape"], Backspace: [8, "Backspace"], Delete: [46, "Delete"], ArrowUp: [38, "ArrowUp"], ArrowDown: [40, "ArrowDown"], ArrowLeft: [37, "ArrowLeft"], ArrowRight: [39, "ArrowRight"], PageDown: [34, "PageDown"], PageUp: [33, "PageUp"], Home: [36, "Home"], End: [35, "End"] };
+  var KEY_ALIAS = { Up: "ArrowUp", Down: "ArrowDown", Left: "ArrowLeft", Right: "ArrowRight", Esc: "Escape", Return: "Enter" };
+  var MODBITS = { Alt: 1, Control: 2, Meta: 4, Shift: 8 };
   /* Origin and path, never query or fragment (AP9, AP11). */
   function safeUrl(u) {
     try { var x = new URL(String(u || "")); return x.protocol === "http:" || x.protocol === "https:" ? x.origin + x.pathname : x.protocol; } catch (e) { return ""; }
@@ -206,12 +233,7 @@
       /* AP7: a field's value is never sent when it is a password or a one-time code, and never when that cannot be checked. */
       return Promise.all(checks.slice(0, 100).map(function (c) {
         return send_(tabId, "DOM.describeNode", { backendNodeId: c[1] }).then(function (r) {
-          var a = (r && r.node && r.node.attributes) || [], secret = false;
-          for (var i = 0; i + 1 < a.length; i += 2) {
-            if (a[i] === "type" && String(a[i + 1]).toLowerCase() === "password") secret = true;
-            if (a[i] === "autocomplete" && /one-time-code/i.test(a[i + 1])) secret = true;
-          }
-          if (secret) delete c[0].value;
+          if (isSecret(attrsOf(r && r.node && r.node.attributes))) delete c[0].value;
         }, function () { delete c[0].value; });
       })).then(function () {
         checks.slice(100).forEach(function (c) { delete c[0].value; });
@@ -246,6 +268,74 @@
       }
       return step();
     }
+
+
+    function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+    /* A ref names a node of the latest snapshot; its attributes say whether it may be typed into or clicked (AP7). */
+    function nodeOf(g, tabId, ref) {
+      var map = g.refs.get(tabId), backend = map && map.get(ref);
+      if (backend === undefined) return Promise.reject(refuse(STALE));
+      return send_(tabId, "DOM.describeNode", { backendNodeId: backend }).then(function (r) {
+        var o = attrsOf(r && r.node && r.node.attributes);
+        return { backend: backend, name: String((r && r.node && r.node.nodeName) || "").toUpperCase(), secret: isSecret(o), file: String(o.type || "").toLowerCase() === "file" };
+      }, function () { throw refuse(STALE); });
+    }
+    /* What is focused now (or at x,y): null when the page would not say, which is treated as "cannot check" by the callers. */
+    function probe(tabId, x, y) {
+      var expr = x === undefined ? "(" + WHO + ")(document.activeElement)" : "(" + WHO + ")(document.elementFromPoint(" + Number(x) + "," + Number(y) + "))";
+      return send_(tabId, "Runtime.evaluate", { expression: expr, returnByValue: true }).then(function (r) {
+        var v = r && r.result && r.result.value;
+        return v && typeof v === "object" ? v : null;
+      }, function () { return null; });
+    }
+    function checkField(f) {
+      if (!f || f.unknown) throw refuse(UNCHECKED);
+      if (f.secret) throw refuse(PASSWORD);
+      if (f.file) throw refuse(UPLOAD);
+    }
+    function centre(m) {
+      var q = m && m.model && (m.model.content || m.model.border);
+      if (!q || q.length < 8) throw refuse("That element cannot be clicked; it is not on the page.");
+      return { x: Math.round((q[0] + q[2] + q[4] + q[6]) / 4), y: Math.round((q[1] + q[3] + q[5] + q[7]) / 4) };
+    }
+    /* After an action: give the page a beat, wait out a load it started, and say whether the address changed. */
+    function settle(g, call, tabId, before) {
+      var t0 = Date.now();
+      function look() {
+        if (call.dead) return Promise.reject(refuse(TAKEN_BACK));
+        return Promise.resolve(api.tabs.get(tabId)).then(function (t) {
+          if (t.status === "loading" && Date.now() - t0 < 10000) return sleep(pollMs).then(look);
+          return { url: safeUrl(t.url), title: clip(t.title, 300), navigated: t.url !== before };
+        }, function () { throw refuse(TAB_CLOSED); });
+      }
+      return sleep(deps.settleMs === undefined ? 250 : deps.settleMs).then(look);
+    }
+    function pressKey(tabId, name, mods) {
+      var bits = 0;
+      (mods || []).forEach(function (m) { bits |= MODBITS[m] || 0; });
+      var k = KEYS[name], text = null, code = name, vk;
+      if (k) { vk = k[0]; code = k[1]; if (k[2] && !(bits & 6)) text = k[2]; }
+      else { vk = name.toUpperCase().charCodeAt(0); if (!(bits & 6)) text = name; }
+      var base = { modifiers: bits, key: name, code: code, windowsVirtualKeyCode: vk };
+      return send_(tabId, "Input.dispatchKeyEvent", Object.assign({ type: text ? "keyDown" : "rawKeyDown" }, base, text ? { text: text } : {})).then(function () {
+        return send_(tabId, "Input.dispatchKeyEvent", Object.assign({ type: "keyUp" }, base));
+      });
+    }
+    function mouse(tabId, pos, button, count) {
+      var base = { x: pos.x, y: pos.y, button: button, buttons: button === "left" ? 1 : button === "right" ? 2 : 4 };
+      var p = send_(tabId, "Input.dispatchMouseEvent", { type: "mouseMoved", x: pos.x, y: pos.y });
+      for (var i = 1; i <= count; i++) (function (n) {
+        p = p.then(function () { return send_(tabId, "Input.dispatchMouseEvent", Object.assign({ type: "mousePressed", clickCount: n }, base)); })
+          .then(function () { return send_(tabId, "Input.dispatchMouseEvent", Object.assign({ type: "mouseReleased", clickCount: n }, base)); });
+      })(i);
+      return p;
+    }
+    function inFunction(tabId, backend, fn, args) {
+      return send_(tabId, "DOM.resolveNode", { backendNodeId: backend }).then(function (r) {
+        return send_(tabId, "Runtime.callFunctionOn", { objectId: r.object.objectId, functionDeclaration: fn, arguments: (args || []).map(function (v) { return { value: v }; }), returnByValue: true });
+      });
+    }
+    function webTabUp(g, call, a) { return webTab(g, call, a.tabId).then(function (tab) { return ensureDebugger(g, call, tab.id).then(function () { return tab; }); }); }
 
     var TOOLS = {
       tabs: function (g, call) {
@@ -326,6 +416,128 @@
           });
         });
       },
+
+      click: function (g, call, a) {
+        return webTabUp(g, call, a).then(function (tab) {
+          var id = tab.id, before = tab.url;
+          var pos;
+          if (a.ref !== undefined) {
+            pos = nodeOf(g, id, a.ref).then(function (n) {
+              if (n.file) throw refuse(UPLOAD);
+              return send_(id, "DOM.scrollIntoViewIfNeeded", { backendNodeId: n.backend }).then(function () { return send_(id, "DOM.getBoxModel", { backendNodeId: n.backend }); }).then(centre);
+            });
+          } else if (typeof a.x === "number" && typeof a.y === "number") {
+            pos = probe(id, a.x, a.y).then(function (f) { if (!f || f.unknown || f.file) throw refuse(f && f.file ? UPLOAD : UNCHECKED); return { x: a.x, y: a.y }; });
+          } else throw refuse("browser_click needs a ref, or x and y.");
+          return pos.then(function (p) { return recheck(g, call, id).then(function () { return mouse(id, p, a.button || "left", a.count || 1); }); }).then(function () { return settle(g, call, id, before); });
+        });
+      },
+      type: function (g, call, a) {
+        if (typeof a.text !== "string" || a.text.length > 5000) throw refuse("browser_type needs `text` of at most 5,000 characters.");
+        return webTabUp(g, call, a).then(function (tab) {
+          var id = tab.id, before = tab.url;
+          var target = a.ref !== undefined ? nodeOf(g, id, a.ref) : probe(id).then(function (f) { checkField(f); if (!f.editable) throw refuse("No field is focused; give a ref."); return null; });
+          return target.then(function (n) {
+            if (n) { if (n.secret) throw refuse(PASSWORD); if (n.file) throw refuse(UPLOAD); }
+            if (n && n.name === "SELECT") {
+              return inFunction(id, n.backend, "function(l){var o=this.options;for(var i=0;i<o.length;i++){if(o[i].label===l||o[i].text===l){this.selectedIndex=i;this.dispatchEvent(new Event('input',{bubbles:true}));this.dispatchEvent(new Event('change',{bubbles:true}));return true}}return false}", [a.text]).then(function (r) {
+                if (!(r && r.result && r.result.value === true)) throw refuse("That list has no option with that label.");
+              });
+            }
+            var focus = n ? send_(id, "DOM.focus", { backendNodeId: n.backend }).then(function () {
+              return inFunction(id, n.backend, a.clear === true ? "function(){if(typeof this.select==='function')this.select();else{var s=getSelection();s.selectAllChildren(this)}}" : "function(){try{if(typeof this.value==='string')this.setSelectionRange(this.value.length,this.value.length)}catch(e){}}");
+            }, function () { throw refuse("That element cannot take typed text."); }) : Promise.resolve();
+            return focus.then(function () {
+              if (a.text) return send_(id, "Input.insertText", { text: a.text });
+              return a.clear === true ? pressKey(id, "Backspace", []) : undefined;
+            }).then(function () { return a.submit === true ? pressKey(id, "Enter", []) : undefined; });
+          }).then(function () { return settle(g, call, id, before); });
+        });
+      },
+      key: function (g, call, a) {
+        var name = KEY_ALIAS[a.key] || a.key;
+        if (typeof name !== "string" || !(KEYS[name] || name.length === 1)) throw refuse("That key is not one browser_key presses.");
+        return webTabUp(g, call, a).then(function (tab) {
+          var before = tab.url;
+          /* A character can land in whatever has focus: a password field never takes one, whichever tool brought it there. */
+          var check = name.length === 1 ? probe(tab.id).then(function (f) { if (!f || f.unknown) throw refuse(UNCHECKED); if (f.secret) throw refuse(PASSWORD); }) : Promise.resolve();
+          return check.then(function () { return pressKey(tab.id, name, a.modifiers); }).then(function () { return settle(g, call, tab.id, before); });
+        });
+      },
+      scroll: function (g, call, a) {
+        if (a.ref === undefined && a.dx === undefined && a.dy === undefined) throw refuse("browser_scroll needs a ref, dx or dy.");
+        return webTab(g, call, a.tabId).then(function (tab) {
+          var into = a.ref === undefined ? Promise.resolve() : ensureDebugger(g, call, tab.id).then(function () { return nodeOf(g, tab.id, a.ref); }).then(function (n) { return send_(tab.id, "DOM.scrollIntoViewIfNeeded", { backendNodeId: n.backend }); });
+          return into.then(function () {
+            return api.scripting.executeScript({ target: { tabId: tab.id }, func: function (dx, dy) { if (dx || dy) window.scrollBy(dx, dy); return { scrollX: Math.round(window.scrollX), scrollY: Math.round(window.scrollY) }; }, args: [a.dx || 0, a.dy || 0] });
+          }).then(function (r) {
+            var v = r && r[0] && r[0].result;
+            if (!v || typeof v.scrollX !== "number") throw refuse("The browser could not scroll that page.");
+            return { scrollX: v.scrollX, scrollY: v.scrollY };
+          });
+        });
+      },
+      navigate: function (g, call, a) {
+        var u = a.url;
+        if (typeof u !== "string") throw refuse("browser_navigate needs `url`.");
+        var rel = u === "back" || u === "forward" || u === "reload";
+        if (!rel && !addressOk(u)) throw refuse(NOT_WEB);
+        return webTab(g, call, a.tabId).then(function (tab) {
+          var id = tab.id;
+          var go = u === "back" ? api.tabs.goBack(id) : u === "forward" ? api.tabs.goForward(id) : u === "reload" ? api.tabs.reload(id) : api.tabs.update(id, { url: u });
+          return Promise.resolve(go).then(function () { return settle(g, call, id, tab.url); }, function () { throw refuse("The browser could not go there."); }).then(function (s) {
+            return Promise.resolve(api.tabs.get(id)).then(function (t) { return { tabId: id, url: s.url, title: s.title, status: t.status }; });
+          });
+        });
+      },
+      tab_new: function (g, call, a) {
+        var u = a.url === undefined ? "about:blank" : a.url;
+        if (!addressOk(u)) throw refuse(NOT_WEB);
+        /* windowId is the grant's, so the new tab is in the window and in the grant (AP4); without it Chrome would use the focused window. */
+        return Promise.resolve(api.tabs.create({ windowId: g.windowId, url: u, active: true })).then(function (t) { return { tabId: t.id }; }, function () { throw refuse("The browser could not open a tab in your window."); });
+      },
+      tab_switch: function (g, call, a) {
+        return tabFor(g, call, a.tabId).then(function (t) { return Promise.resolve(api.tabs.update(t.id, { active: true })).then(function () { return { tabId: t.id }; }); });
+      },
+      tab_close: function (g, call, a) {
+        if (a.tabId === undefined) throw refuse("browser_tab_close needs `tabId`.");
+        return tabFor(g, call, a.tabId).then(function (t) {
+          return Promise.resolve(api.tabs.query({ windowId: g.windowId })).then(function (all) {
+            if (t.windowId === g.windowId && all.length <= 1) {
+              /* The last tab: Chrome closes the window, which ends the grant. The answer goes out first (see tool()), then the tab closes. */
+              call.after = function () { Promise.resolve(api.tabs.remove(t.id)).catch(function () {}); };
+              return { closed: true };
+            }
+            call.tabId = null; /* its own removal is not "the tab closed" under this call */
+            return Promise.resolve(api.tabs.remove(t.id)).then(function () { return { closed: true }; }, function () { throw refuse("The browser could not close that tab."); });
+          });
+        });
+      },
+      evaluate: function (g, call, a) {
+        if (!g.scripts) throw refuse(SCRIPTS_OFF); /* AP14, on this side too: whatever Minion said, nothing runs on a grant made without it */
+        if (typeof a.script !== "string" || !a.script || a.script.length > 10000) throw refuse("browser_evaluate needs a `script` of at most 10,000 characters.");
+        var ms = Number.isInteger(a.timeoutMs) && a.timeoutMs >= 1 && a.timeoutMs <= 10000 ? a.timeoutMs : 10000;
+        return webTab(g, call, a.tabId).then(function (tab) {
+          /* AP14: the script's first 200 characters are in the panel's log before it runs */
+          logLine(g, { t: now(), tool: "evaluate", title: clip(tab.title, 120), url: safeUrl(tab.url), target: "script: " + clip(a.script, 200).replace(/[\r\n]/g, " "), ok: true, note: "" });
+          return ensureDebugger(g, call, tab.id).then(function () {
+            var timer = null;
+            var late = new Promise(function (_, rej) { timer = setTimeout(function () { rej(refuse(NO_FINISH)); }, ms); });
+            late.catch(function () {});
+            return Promise.race([send_(tab.id, "Runtime.evaluate", { expression: a.script, returnByValue: true, awaitPromise: true }), late]).then(function (r) { clearTimeout(timer); return r; }, function (e) { clearTimeout(timer); throw e; });
+          }).then(function (r) {
+            var out = { url: safeUrl(tab.url), title: clip(tab.title, 300), clipped: false };
+            var d = r && r.exceptionDetails;
+            if (d) { out.page = { error: clip((d.exception && d.exception.description) || d.text || "The script threw.", 500) }; return out; }
+            var v = r && r.result ? r.result.value : undefined;
+            var text = v === undefined ? "undefined" : JSON.stringify(v);
+            if (typeof text !== "string") text = "undefined";
+            if (text.length > MAX_TEXT) { text = text.slice(0, MAX_TEXT); out.clipped = true; }
+            out.page = { value: text };
+            return out;
+          });
+        });
+      },
     };
 
     function describe(tool, a) {
@@ -334,6 +546,12 @@
       ["mode", "for", "level"].forEach(function (k) { if (typeof a[k] === "string") parts.push(k + "=" + clip(a[k], 20)); });
       if (a.full === true) parts.push("full");
       if (typeof a.value === "string") parts.push("value=" + clip(a.value.replace(/\s+/g, " "), 60));
+      if (typeof a.ref === "string") parts.push("ref=" + clip(a.ref, 12));
+      if (typeof a.x === "number" && typeof a.y === "number") parts.push("at " + Math.round(a.x) + "," + Math.round(a.y));
+      if (typeof a.text === "string") parts.push("text " + a.text.length + " chars"); /* never the text: it may be anything the operator would not want in a log */
+      if (typeof a.key === "string") parts.push("key=" + clip(a.key, 20));
+      if (typeof a.dy === "number" || typeof a.dx === "number") parts.push("by " + (a.dx || 0) + "," + (a.dy || 0));
+      if (typeof a.url === "string") parts.push("url=" + (/^(back|forward|reload)$/.test(a.url) ? a.url : (safeUrl(a.url) || "(refused)")));
       return parts.join(" ");
     }
 
@@ -361,6 +579,7 @@
         var taken = !grants.has(g.id) && !r.ok && r.error === TAKEN_BACK;
         if (!taken) logLine(g, { t: now(), tool: name.replace(/[^a-z_]/g, "").slice(0, 32), title: call.tab ? clip(call.tab.title, 120) : "", url: call.tab ? safeUrl(call.tab.url) : "", target: describe(name, a), ok: r.ok, note: r.ok ? "" : r.error });
         answer(r.ok ? { ok: true, result: r.res } : { ok: false, error: r.error });
+        if (call.after) call.after();
       });
       g.running.add(done);
       done.then(function () { g.running.delete(done); });
@@ -442,9 +661,9 @@
 
     return {
       /* The panel's Hand off was accepted by Minion: the grant exists here from this gesture and no other. */
-      granted: function (port, windowId, grant) {
+      granted: function (port, windowId, grant, opts) {
         if (!grant || typeof grant.id !== "string" || grant.windowId !== windowId) return false;
-        grants.set(grant.id, { id: grant.id, windowId: windowId, port: port, session: clip(grant.session, 100), since: now(), log: [], calls: new Set(), running: new Set(), attached: new Map(), refs: new Map(), attaching: new Map(), popups: new Map(), ended: false });
+        grants.set(grant.id, { id: grant.id, windowId: windowId, port: port, session: clip(grant.session, 100), since: now(), log: [], calls: new Set(), running: new Set(), attached: new Map(), refs: new Map(), attaching: new Map(), popups: new Map(), ended: false, scripts: !!opts && opts.scripts === true });
         return true;
       },
       tool: tool,
@@ -458,6 +677,9 @@
       stop: function (grantId, reason) { var g = grants.get(grantId); return g ? endGrant(g, reason || "stop") : Promise.resolve(); },
       panelClosed: function (port) { return endWhere(function (g) { return g.port === port; }, "panel"); },
       nativeDown: function () { return endWhere(function () { return true; }, "link", { tell: false }); },
+      /* AP14: off only. There is no function that turns it on; a new grant is how it comes back. */
+      scriptsOff: function (id) { var g = grants.get(id); if (!g) return false; g.scripts = false; return true; },
+      scriptsAllowed: function (id) { var g = grants.get(id); return !!g && g.scripts === true; },
       has: function (id) { return grants.has(id); },
       logOf: function (id) { var g = grants.get(id); return g ? g.log.slice() : []; },
       ofWindow: function (windowId) { for (var g of grants.values()) if (g.windowId === windowId) return g.id; return null; },

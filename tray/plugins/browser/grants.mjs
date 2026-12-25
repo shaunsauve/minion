@@ -15,6 +15,8 @@ export const NO_GRANT = "No browser is handed to this session. Ask the operator 
 export const TAKEN_BACK = "The browser was taken back.";
 const TOO_MANY = "Too many calls; wait a moment.";
 const TOO_BIG_SHOT = "page too large to capture; try full: false";
+export const SCRIPTS_OFF = "Scripts are off for this grant; the operator can allow them when handing over the browser.";
+const NOT_WEB = "Only http and https addresses.";
 const POLL_MS = 2000;
 const MINUTE = 60_000;
 const MAX_CALLS = 120;
@@ -35,8 +37,32 @@ const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const int = (lo, hi) => (v) => Number.isInteger(v) && v >= lo && v <= hi;
 const oneOf = (...s) => (v) => s.includes(v);
 const bool = (v) => typeof v === "boolean";
-// S3's tools, with what each may be sent; the acting tools and browser_evaluate are S4 and are refused here until then.
+const tabArg = int(0, 2 ** 31);
+const num = (v) => Number.isFinite(v) && Math.abs(v) <= 100_000;
+const ref = (v) => typeof v === "string" && /^e[0-9]{1,9}$/.test(v);
+// AP7: the address rule, here as well as in the browser (two gates). Only http(s), or about:blank; no Chrome Web Store (the store refuses extensions' scripts and is not the operator's page to drive).
+export function webAddress(u) {
+  if (typeof u !== "string" || u.length > 2000) return false;
+  if (u === "about:blank") return true;
+  let x;
+  try { x = new URL(u); } catch { return false; }
+  if (x.protocol !== "http:" && x.protocol !== "https:") return false;
+  if (u !== u.trim()) return false;
+  return !(x.hostname === "chromewebstore.google.com" || (x.hostname === "chrome.google.com" && x.pathname.startsWith("/webstore")));
+}
+const MODS = ["Alt", "Control", "Meta", "Shift"];
+// The tools, with what each may be sent. `top` is what may sit at the top of the reply (page-controlled text only ever sits under `page`); `check` returns a refusal sentence.
 const TOOLS = {
+  click: { args: { tabId: tabArg, ref, x: num, y: num, button: oneOf("left", "right", "middle"), count: int(1, 3) }, top: ["url", "navigated"], check: (a) => (a.ref !== undefined || (a.x !== undefined && a.y !== undefined) ? null : "browser_click needs a ref, or x and y.") },
+  type: { args: { tabId: tabArg, ref, text: (v) => typeof v === "string" && v.length <= 5000, clear: bool, submit: bool }, top: ["url", "navigated"], check: (a) => (a.text !== undefined ? null : "browser_type needs `text`.") },
+  key: { args: { tabId: tabArg, key: (v) => typeof v === "string" && v.length >= 1 && v.length <= 20, modifiers: (v) => Array.isArray(v) && v.length <= 4 && v.every((m) => MODS.includes(m)) }, top: ["url", "navigated"], check: (a) => (a.key !== undefined ? null : "browser_key needs `key`.") },
+  scroll: { args: { tabId: tabArg, ref, dx: num, dy: num }, top: ["scrollX", "scrollY"], check: (a) => (a.ref !== undefined || a.dx !== undefined || a.dy !== undefined ? null : "browser_scroll needs a ref, dx or dy.") },
+  navigate: { args: { tabId: tabArg, url: (v) => typeof v === "string" && v.length <= 2000 }, top: ["tabId", "url", "status"], check: (a) => (a.url === undefined ? "browser_navigate needs `url`." : ["back", "forward", "reload"].includes(a.url) || webAddress(a.url) ? null : NOT_WEB) },
+  tab_new: { args: { url: (v) => typeof v === "string" && v.length <= 2000 }, top: ["tabId"], check: (a) => (a.url === undefined || webAddress(a.url) ? null : NOT_WEB) },
+  tab_switch: { args: { tabId: tabArg }, top: ["tabId"], check: (a) => (a.tabId !== undefined ? null : "browser_tab_switch needs `tabId`.") },
+  tab_close: { args: { tabId: tabArg }, top: ["closed"], check: (a) => (a.tabId !== undefined ? null : "browser_tab_close needs `tabId`.") },
+  // AP14: only on a grant made with Allow scripts; `scripts` marks the gate below.
+  evaluate: { args: { tabId: tabArg, script: (v) => typeof v === "string" && v.length >= 1 && v.length <= 10_000, timeoutMs: int(1, 10_000) }, top: ["url", "clipped"], scripts: true, check: (a) => (a.script !== undefined ? null : "browser_evaluate needs `script`.") },
   tabs: { args: {}, top: ["window", "grant"] },
   snapshot: { args: { tabId: int(0, 2 ** 31), mode: oneOf("ax", "text"), maxChars: int(1, MAX_TEXT) }, top: ["url", "clipped"] },
   screenshot: { args: { tabId: int(0, 2 ** 31), full: bool }, top: ["url", "width", "height"], shot: true },
@@ -64,6 +90,8 @@ function shape(tool, res) {
   for (const k of Object.keys(page)) page[k] = redact(page[k]); // before any clip: a token cut in half would no longer match JWT
   let clipped = p.clipped === true;
   if (typeof page.text === "string" && page.text.length > MAX_TEXT) { page.text = page.text.slice(0, MAX_TEXT); clipped = true; }
+  if (typeof page.value === "string" && page.value.length > MAX_TEXT) { page.value = page.value.slice(0, MAX_TEXT); clipped = true; }
+  if (typeof page.error === "string") page.error = page.error.slice(0, MAX_LINE);
   if (Array.isArray(page.lines)) page.lines = page.lines.slice(-MAX_LINES).map((l) => (isObj(l) && typeof l.text === "string" ? { ...l, text: l.text.slice(0, MAX_LINE) } : l));
   if (Array.isArray(page.nodes)) {
     let size = 2;
@@ -133,7 +161,7 @@ export function createGrants({ tmux, ps, panes, sessions, rowOf, ask, push, now 
   }
 
   // ---- the hand-off ----
-  async function attach(profile, { sessionId, windowId, move } = {}) {
+  async function attach(profile, { sessionId, windowId, move, allowScripts } = {}) {
     if (!Number.isInteger(windowId) || windowId < 0) throw refuse("that is not a window");
     const row = await rowOf(sessionId);
     const live = await sessions();
@@ -150,10 +178,19 @@ export function createGrants({ tmux, ps, panes, sessions, rowOf, ask, push, now 
     const racedW = [...table.values()].find((g) => g.profile === profile && g.windowId === windowId);
     if (racedW) throw refuse(`This window already has the browser handed to ${racedW.sessionName}. Stop that first.`);
     let over;
-    const g = { id: `g${next++}`, profile, windowId, sessionId, sessionName: row.name, created: live.get(sessionId).created, startedAt: now(), calls: [], shots: [], inflight: new Set(), ended: new Promise((r) => { over = r; }), over };
+    const g = { id: `g${next++}`, profile, windowId, sessionId, sessionName: row.name, created: live.get(sessionId).created, startedAt: now(), scripts: allowScripts === true, calls: [], shots: [], inflight: new Set(), ended: new Promise((r) => { over = r; }), over };
     table.set(g.id, g);
     arm();
-    return { grant: { id: g.id, windowId, sessionId, session: g.sessionName } };
+    return { grant: { id: g.id, windowId, sessionId, session: g.sessionName, scripts: g.scripts } };
+  }
+
+  // AP14: the switch only goes off. Nothing is typed into the session (AP13); there is no way back on, because the directions already typed would then be untrue.
+  async function scriptsOff(profile, { grantId } = {}) {
+    const g = table.get(grantId);
+    if (!g) throw refuse("that grant has already ended");
+    if (g.profile !== profile) throw refuse("that grant belongs to another browser profile");
+    g.scripts = false;
+    return { scripts: false };
   }
 
   async function stop(profile, { grantId, reason } = {}) {
@@ -181,8 +218,10 @@ export function createGrants({ tmux, ps, panes, sessions, rowOf, ask, push, now 
 
   async function act({ tool, args } = {}, { pid } = {}) {
     const g = await holder(pid);
-    if (!g) { log("browser tool refused: no grant for the caller"); throw refuse(NO_GRANT); }
     const name = typeof tool === "string" ? tool.replace(/^browser_/, "") : "";
+    // What the tool list offers this caller (AP14): not a tool call, not counted, not logged, and no grant is "scripts off".
+    if (name === "scripts") return { allowed: !!g?.scripts };
+    if (!g) { log("browser tool refused: no grant for the caller"); throw refuse(NO_GRANT); }
     const logged = (e) => { // AP9: what this side refuses is in the panel's log before the reply; what the browser refuses it logs itself
       if (table.has(g.id) && !e.fromBrowser) {
         // At most one line a second per grant; the ones held back are counted into the next line, so a looping agent cannot flood the panel.
@@ -204,6 +243,8 @@ export function createGrants({ tmux, ps, panes, sessions, rowOf, ask, push, now 
       const a = args === undefined ? {} : args;
       if (!isObj(a)) throw logged(refuse("The arguments are one JSON object."));
       for (const [k, v] of Object.entries(a)) if (!Object.hasOwn(spec.args, k) || !spec.args[k](v)) throw logged(refuse(`That argument is not allowed: ${k.slice(0, 20)}.`));
+      if (spec.check) { const why = spec.check(a); if (why) throw logged(refuse(why)); }
+      if (spec.scripts && !g.scripts) throw logged(refuse(SCRIPTS_OFF));
       if (spec.needs && !spec.needs(a)) throw logged(refuse("browser_wait needs `for`, and a `value` unless it waits for load."));
       const t = now();
       if (!within(g.calls, t, MAX_CALLS) || (spec.shot && !within(g.shots, t, MAX_SHOTS))) throw logged(refuse(TOO_MANY));
@@ -222,7 +263,7 @@ export function createGrants({ tmux, ps, panes, sessions, rowOf, ask, push, now 
   }
 
   return {
-    attach, stop, act, heldBy,
+    attach, stop, act, heldBy, scriptsOff,
     // The link to a profile's browser is gone (nothing can be told): its grants end.
     linkDown: (profile) => endWhere((g) => g.profile === profile, "link", { tell: false }),
     // Minion stops: tell each browser and each session while there is still time.

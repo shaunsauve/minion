@@ -36,9 +36,38 @@ const BROWSER_TOOLS = [
     inputSchema: { type: "object", properties: { tabId, since: { type: "number", minimum: 0, description: "Milliseconds since the epoch." }, level: { type: "string", enum: ["error", "warning", "all"] } }, additionalProperties: false } },
   { name: "browser_wait", description: `Wait up to timeoutMs (at most 15000) for the page to load, for text to appear, or for a ref to appear or go. Answers {met, waitedMs}. ${UNTRUSTED}`,
     inputSchema: { type: "object", properties: { tabId, for: { type: "string", enum: ["load", "text", "ref", "gone"] }, value: { type: "string", maxLength: 1000, description: "The text or ref for for: text, ref or gone." }, timeoutMs: { type: "integer", minimum: 1, maximum: 15000 } }, required: ["for"], additionalProperties: false } },
+  { name: "browser_click", description: `Click in a tab with real mouse events: a ref from browser_snapshot, or x and y in the page's pixels. Answers {url, navigated, page:{title}}. Refuses a file chooser. ${UNTRUSTED}`,
+    inputSchema: { type: "object", properties: { tabId, ref: { type: "string", description: "A ref such as e12 from the latest browser_snapshot of that tab." }, x: { type: "number" }, y: { type: "number" }, button: { type: "string", enum: ["left", "right", "middle"] }, count: { type: "integer", minimum: 1, maximum: 3 } }, additionalProperties: false } },
+  { name: "browser_type", description: `Type text into the field a ref names (else the focused field); on a <select> it picks the option whose label is the text. clear: replace what is there; submit: press Enter after. At most 5,000 characters. It refuses password fields, one-time-code fields and file inputs: the operator signs in. Answers {url, navigated, page:{title}}. ${UNTRUSTED}`,
+    inputSchema: { type: "object", properties: { tabId, ref: { type: "string" }, text: { type: "string", maxLength: 5000 }, clear: { type: "boolean" }, submit: { type: "boolean" } }, required: ["text"], additionalProperties: false } },
+  { name: "browser_key", description: `Press a key in a tab: Enter, Tab, Escape, Backspace, an arrow, PageDown or a single character, with optional modifiers. It will not type a character into a password or one-time-code field. Answers {url, navigated, page:{title}}. ${UNTRUSTED}`,
+    inputSchema: { type: "object", properties: { tabId, key: { type: "string", maxLength: 20 }, modifiers: { type: "array", items: { type: "string", enum: ["Alt", "Control", "Meta", "Shift"] }, maxItems: 4 } }, required: ["key"], additionalProperties: false } },
+  { name: "browser_scroll", description: `Scroll a tab by dy and dx pixels, or bring a ref into view. Answers {scrollX, scrollY}. ${UNTRUSTED}`,
+    inputSchema: { type: "object", properties: { tabId, ref: { type: "string" }, dx: { type: "number" }, dy: { type: "number" } }, additionalProperties: false } },
+  { name: "browser_navigate", description: `Send a tab to an http or https address (at most 2,000 characters), or back, forward or reload. Nothing else is allowed (no file:, chrome:, data: or javascript:). Answers {tabId, url, status, page:{title}}. ${UNTRUSTED}`,
+    inputSchema: { type: "object", properties: { tabId, url: { type: "string", maxLength: 2000, description: "http or https, or back, forward, reload." } }, required: ["url"], additionalProperties: false } },
+  { name: "browser_tab_new", description: `Open a tab in the window you were given (default about:blank; otherwise http or https). It is part of your window at once. Answers {tabId}. ${UNTRUSTED}`,
+    inputSchema: { type: "object", properties: { url: { type: "string", maxLength: 2000 } }, additionalProperties: false } },
+  { name: "browser_tab_switch", description: `Bring a tab of your window to the front. Answers {tabId}. ${UNTRUSTED}`,
+    inputSchema: { type: "object", properties: { tabId: { ...tabId, description: "A tab from browser_tabs." } }, required: ["tabId"], additionalProperties: false } },
+  { name: "browser_tab_close", description: `Close a tab of your window. Closing the last one ends the handover. Answers {closed: true}. ${UNTRUSTED}`,
+    inputSchema: { type: "object", properties: { tabId: { ...tabId, description: "A tab from browser_tabs." } }, required: ["tabId"], additionalProperties: false } },
+  { name: "browser_evaluate", description: `Run a JavaScript expression in a tab (a Promise is awaited): {url, page:{value, title}, clipped}, value being the JSON text of the result (at most 60,000 characters; token-shaped strings become [redacted]); a throw answers page:{error}. Offered only when the operator ticked Allow scripts when handing over the browser; otherwise it refuses. Do not read or send cookies, storage, passwords or tokens. ${UNTRUSTED}`,
+    inputSchema: { type: "object", properties: { tabId, script: { type: "string", minLength: 1, maxLength: 10000 }, timeoutMs: { type: "integer", minimum: 1, maximum: 10000 } }, required: ["script"], additionalProperties: false } },
 ];
 for (const t of BROWSER_TOOLS) APP_ONLY[t.name] = BROWSER_OFF;
 export const BROWSER_SHORT = BROWSER_TOOLS.map((t) => t.name.slice("browser_".length));
+
+// AP14: browser_evaluate is in the list only for a caller whose grant was made with Allow scripts. The Browser plugin answers the question (op browser_act, the
+// pseudo-tool `scripts`, which is not a tool call); any failure to ask means "not offered". A call to it is refused by the plugin and the extension all the same.
+export async function toolsForCaller(ctx = {}) {
+  let allowed = false;
+  try {
+    const r = await (ctx.ask ?? ((op, args) => askHub(ctx.sock ?? hubAddress(usageRoot()), { op, args, src: `mcp:${runtimeOf(ctx.env)}` }, { timeoutMs: 3000 })))("browser_act", { tool: "scripts", args: {}, pid: ctx.pid ?? process.pid });
+    allowed = r?.p?.allowed === true;
+  } catch { /* not offered */ }
+  return TOOLS.filter((t) => t.name !== "browser_evaluate" || allowed);
+}
 const subject = { type: "string", description: "What it is about: web:<site>, repo:<root sha>, account:<id> or topic:<word>. a-z 0-9 : . _ / - only, at most 120 characters." };
 
 // The runtime this relay runs under, guessed from the environment its parent gave it.
@@ -120,7 +149,7 @@ async function handle(req, ctx) {
     case "ping":
       return reply({ result: {} });
     case "tools/list":
-      return reply({ result: { tools: TOOLS } });
+      return reply({ result: { tools: await toolsForCaller(ctx) } });
     case "tools/call": {
       try {
         if (!TOOLS.some((t) => t.name === params?.name)) throw Object.assign(new Error(`unknown tool: ${params?.name}`), { badArgs: true });

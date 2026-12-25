@@ -91,8 +91,8 @@ test("A353/A364: browser_act is for agents; the caller's pid reaches the plugin 
   await claim.close();
 });
 
-test("A364: the tool list has the 5 read-only browser tools, each saying page content is untrusted; they are app-only", () => {
-  const names = ["browser_tabs", "browser_snapshot", "browser_screenshot", "browser_console", "browser_wait"];
+test("A364/A366: the tool list has the 5 read-only and the 9 acting browser tools, each saying page content is untrusted; they are app-only", () => {
+  const names = ["browser_tabs", "browser_snapshot", "browser_screenshot", "browser_console", "browser_wait", "browser_click", "browser_type", "browser_key", "browser_scroll", "browser_navigate", "browser_tab_new", "browser_tab_switch", "browser_tab_close", "browser_evaluate"];
   for (const n of names) {
     const t = TOOLS.find((x) => x.name === n);
     assert.ok(t, n);
@@ -100,7 +100,6 @@ test("A364: the tool list has the 5 read-only browser tools, each saying page co
     assert.equal(t.inputSchema.type, "object");
     assert.equal(t.inputSchema.additionalProperties, false);
   }
-  assert.ok(!TOOLS.some((t) => t.name === "browser_click"), "acting tools are S4");
   assert.equal(TOOLS.filter((t) => t.name.startsWith("browser_")).length, 2 + names.length, "plus browser_profiles and browser_open");
 });
 
@@ -181,10 +180,29 @@ test("A364: `minion browser <tool> '<json>'` sends the same op with its own pid 
   assert.deepEqual([bad.code, bad.err.trim(), bad.out], [1, "that ref is stale; take a new snapshot", ""]);
   const junk = await cli(s.root, ["tabs", "{not json"]);
   assert.equal(junk.code, 2);
-  const unknown = await cli(s.root, ["click", "{}"]);
+  const unknown = await cli(s.root, ["nope", "{}"]);
   assert.equal(unknown.code, 2, "only the tools this version has");
   assert.equal(s.got.length, 3, "junk and unknown tools never reach the hub");
   const off = await cli(fs.realpathSync(fs.mkdtempSync("/tmp/mwo-")), ["tabs", "{}"]);
   assert.deepEqual([off.code, off.err.trim()], [1, "Minion is not running; the browser tools need it."]);
   await s.close();
+});
+
+test("A369/A370: tools/list offers browser_evaluate only to a caller whose grant has Allow scripts (the plugin is asked, by pid); a call to it is still relayed and refused there", async () => {
+  for (const allowed of [false, true]) {
+    const s = await stubHub((req) => (req.args.tool === "scripts" ? WRAP({ allowed }) : { ok: false, error: "Scripts are off for this grant; the operator can allow them when handing over the browser." }));
+    const m = mcpSession(s.root);
+    const names = (await m.ask("tools/list")).result.tools.map((t) => t.name);
+    assert.equal(names.includes("browser_evaluate"), allowed, `allowed=${allowed}`);
+    assert.ok(names.includes("browser_click"));
+    assert.equal(typeof s.got[0].args.pid, "number", "the question carries the relay's own pid");
+    const call = await m.ask("tools/call", { name: "browser_evaluate", arguments: { script: "1" } });
+    assert.equal(call.result.isError, true);
+    assert.match(call.result.content[0].text, /Scripts are off for this grant/);
+    m.end();
+    await s.close();
+  }
+  const none = mcpSession(fs.realpathSync(fs.mkdtempSync("/tmp/mwn-")));
+  assert.equal((await none.ask("tools/list")).result.tools.some((t) => t.name === "browser_evaluate"), false, "Minion off: not offered");
+  none.end();
 });

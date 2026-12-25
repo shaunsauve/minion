@@ -94,6 +94,13 @@ function panelUp(p, msg) {
     grants.stop(args.grantId, args.reason === "cancel" || args.reason === "window" ? args.reason : "stop").then(function () { panelAnswer(entry, { ok: true, result: { ended: true } }); });
     return;
   }
+  if (msg.req === "noscripts" && grants && typeof args.grantId === "string" && grants.has(args.grantId)) {
+    /* AP14: the operator's untick. Cleared here first, then Minion is told; nothing is typed, and no request turns scripts on. */
+    grants.scriptsOff(args.grantId);
+    args = { grantId: args.grantId };
+    forward();
+    return;
+  }
   if (msg.req === "attach" && !grants) {
     panelAnswer(entry, { ok: false, error: "This browser cannot hand over its window yet." });
     return;
@@ -102,9 +109,11 @@ function panelUp(p, msg) {
     /* Hand off is a gesture in this window's own panel: the window is the port's, whatever the page said (AP3). */
     args = { sessionId: args.sessionId, windowId: wid };
     if (msg.args && msg.args.move === true) args.move = true;
+    /* AP14: this side's copy of the tick is the panel's own boolean; what Minion answers cannot turn scripts on here (gate 2). */
+    if (msg.args && msg.args.allowScripts === true) { args.allowScripts = true; entry.scripts = true; }
     entry.after = function (m) {
       if (m.ok !== true || !m.result || !m.result.grant) return;
-      if (!grants || !grants.granted(p, wid, m.result.grant)) {
+      if (!grants || !grants.granted(p, wid, m.result.grant, { scripts: entry.scripts === true })) {
         toNative({ op: "panel", id: nextId++, req: "stop", args: { grantId: String(m.result.grant.id), reason: "stop" } });
         m.ok = false; m.error = "This browser cannot take the grant."; m.result = undefined;
       }
