@@ -15,6 +15,29 @@ const relAgo = (ms) => {
   return d === 1 ? "yesterday" : d < 60 ? `${d} d ago` : d < 700 ? `${Math.round(d / 30)} mo ago` : `${Math.round(d / 365)} y ago`;
 };
 
+// Popup lines for a lastRun: full local date-time, result, summary; only those with a value.
+function popLines(r) {
+  if (!r) return [];
+  return [r.at && fmt(r.at), r.result, r.summary].filter((x) => typeof x === "string" && x.trim());
+}
+
+// One in-page popup, shown on hover/focus of a Last run cell; kept inside the viewport (flips left/up near an edge).
+let pop = null;
+function hidePop() { if (pop) pop.hidden = true; }
+function showPop(cell, lines) {
+  if (!lines.length) return;
+  if (!pop) { pop = el("div", undefined, { className: "lr-pop" }); pop.setAttribute("role", "tooltip"); document.body.append(pop); }
+  pop.textContent = "";
+  for (const l of lines) pop.append(el("div", l));
+  pop.hidden = false;
+  const c = cell.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight, vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight;
+  let x = c.left, y = c.bottom + 4;
+  if (x + w > vw - 8) x = Math.max(8, c.right - w);
+  if (y + h > vh - 8) y = Math.max(8, c.top - h - 4);
+  pop.style.left = x + "px"; pop.style.top = y + "px";
+}
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") hidePop(); });
+
 function lastOf(s) {
   if (s.running) return { cls: "chip run", text: "running" };
   const r = s.lastRun;
@@ -47,21 +70,24 @@ async function refresh() {
     tr.dataset.id = s.id;
     const last = lastOf(s);
     const at = s.lastRun?.at;
-    const atText = at ? fmt(at) + " (" + relAgo(Date.parse(at)) + ")" : "—";
-    const atTd = el("td");
+    const lines = popLines(s.lastRun);
+    const atText = at ? relAgo(Date.parse(at)) : "—";
+    const atTd = el("td", atText);
     atTd.className = "at";
     if (at) {
-      const stamp = el("span", fmt(at)); stamp.className = "stamp";
-      const age = el("span", "(" + relAgo(Date.parse(at)) + ")"); age.className = "age";
-      atTd.append(stamp, " ", age);
-    } else atTd.textContent = atText;
+      atTd.tabIndex = 0;
+      atTd.addEventListener("mouseenter", () => showPop(atTd, lines));
+      atTd.addEventListener("focus", () => showPop(atTd, lines));
+      atTd.addEventListener("mouseleave", hidePop);
+      atTd.addEventListener("blur", hidePop);
+    }
     const chip = el("span", last.text); chip.className = last.cls;
     const lastTd = el("td"); lastTd.className = "status"; lastTd.append(chip);
     const nameTd = el("td", s.name);
     nameTd.className = "name";
     nameTd.title = s.name;
     tr.append(nameTd, atTd, lastTd);
-    const whenLabel = atText === "—" ? "never run" : atText;
+    const whenLabel = at ? atText : "never run";
     const label = `${s.name}, ${whenLabel}, ${last.text}`;
     tr.setAttribute("role", "link");
     tr.setAttribute("aria-label", label);
