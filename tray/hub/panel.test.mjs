@@ -76,7 +76,7 @@ test("A348: a panel request goes up and its answer comes back; a pane frame goes
 
 test("A349: only known requests with sane arguments go up; an agent cannot call the panel op; a huge answer is refused", async () => {
   const h = await boot((args) => (args.req === "sessions" ? { tmux: true, sessions: [], pad: "x".repeat(70_000) } : { sent: true }));
-  h.input.write(frame({ op: "panel", id: 1, req: "start", args: { cli: "claude" } }));
+  h.input.write(frame({ op: "panel", id: 1, req: "attach", args: { sessionId: "$1" } }));
   const refused = await h.next();
   assert.equal(refused.ok, false);
   assert.match(refused.error, /not available/i);
@@ -85,7 +85,13 @@ test("A349: only known requests with sane arguments go up; an agent cannot call 
   h.input.write(frame({ op: "panel", id: 3, req: "sessions", args: {} }));
   const big = await h.next();
   assert.equal(big.ok, false, "an answer over 60 KB never reaches the extension");
-  assert.equal(h.seen.filter((s) => s.args.req === "start").length, 0);
+  assert.equal(h.seen.filter((s) => s.args.req === "attach").length, 0);
+  h.input.write(frame({ op: "panel", id: 5, req: "start", args: { cli: "claude", project: "/p".repeat(600) } }));
+  assert.equal((await h.next()).ok, false, "a start with an absurd project is refused before the plugin hears it");
+  h.input.write(frame({ op: "panel", id: 6, req: "start", args: { cli: "claude", project: "/work/api", account: "a1" } }));
+  assert.equal((await h.next()).ok, true, "a well formed start and clis go to the plugin");
+  h.input.write(frame({ op: "panel", id: 7, req: "clis", args: {} }));
+  assert.equal((await h.next()).ok, true);
   await assert.rejects(askHub(h.sock, { op: "browser_panel", args: { req: "sessions" }, src: "mcp:claude" }), /extension|agents|refused/i);
   h.input.write(frame({ op: "panel", id: 4, req: "keys", args: { sessionId: "$1", key: "Enter" } }));
   assert.equal((await h.next()).ok, true);

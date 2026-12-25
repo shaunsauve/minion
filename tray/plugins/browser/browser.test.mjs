@@ -36,7 +36,7 @@ test("browser plugin end to end: two profiles, hub reads of tabs answered by the
   try {
     await host.start();
     assert.equal(me().enabled, true, "on by default, consent recorded as part of Minion");
-    assert.deepEqual(me().permissions, ["Run these programs if installed: tmux", "See which programs are running (ps and lsof)", "Open web pages in your browsers when an agent asks"], "asks to open tabs (E50) and, for the side panel (E80 S1), to run tmux; shown at consent");
+    assert.deepEqual(me().permissions, ["Run these programs if installed: tmux", "See which programs are running (ps and lsof)", "Read your projects list", "Read your logins (names and folders, never keys)", "Open web pages in your browsers when an agent asks"], "asks to open tabs (E50) and, for the side panel (E80 S1), to run tmux and (E80 S2) read projects and logins; shown at consent");
     await until(() => me().status === "running", "the plugin to start");
     // Other bundled plugins (agents, scheduler) share bundledDir; look only at this one's section.
     host.setShowInPopover("browser", true); // sections() lists only plugins the operator opted into the popover
