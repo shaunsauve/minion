@@ -127,3 +127,53 @@ test("A349 (private tmux): a typed line lands; pid, size and client count are th
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// ---- E80 S1 review fixes ----
+test("review 3: a new view of a changed kind resets the hash; resend does too", async () => {
+  const { exec } = fakeExec((c, a) => (a[0] === "list-panes" ? { out: LIST } : { out: "same\n" }));
+  const panel = createPanel({ exec });
+  await panel.request("view", { sessionId: "$1", visible: true }, "p");
+  assert.ok(await panel.request("frame", {}, "p"));
+  assert.equal(await panel.request("frame", {}, "p"), null);
+  await panel.request("resend", {}, "p");
+  assert.equal((await panel.request("frame", {}, "p")).text, "same", "resend: the same screen goes out again");
+  assert.equal(await panel.request("frame", {}, "p"), null);
+  await panel.request("view", { sessionId: "$1", visible: false }, "p");
+  assert.equal((await panel.request("frame", {}, "p")).text, "same", "a changed view starts from no hash");
+  await panel.request("view", { sessionId: "$1", visible: false }, "p");
+  assert.equal(await panel.request("frame", {}, "p"), null, "an identical repeat view (the panel's heartbeat) costs nothing");
+});
+
+test("review 4: a tmux timeout skips the beat; only a real failure ends the watch", async () => {
+  let mode = "ok";
+  const { exec } = fakeExec((c, a) => {
+    if (a[0] === "list-panes") return { out: LIST };
+    return mode === "ok" ? { out: "a\n" } : { out: "", code: null };
+  });
+  const panel = createPanel({ exec });
+  await panel.request("view", { sessionId: "$1", visible: true }, "p");
+  mode = "timeout";
+  assert.equal(await panel.request("frame", {}, "p"), null, "no ended on a null exit");
+  mode = "ok";
+  assert.equal((await panel.request("frame", {}, "p")).text, "a", "the watch is still there");
+});
+
+test("review 5: typed text is one line: newlines become spaces, control bytes are dropped, tab stays", async () => {
+  const { exec, log } = fakeExec((c, a) => ({ out: a[0] === "list-panes" ? LIST : "" }));
+  const panel = createPanel({ exec });
+  await panel.request("keys", { sessionId: "$1", text: "a\nb\r\nc\rd\x03e\x1bf\x7fg\th" }, "p");
+  assert.deepEqual(log.filter((l) => l[1] === "send-keys")[0], ["tmux", "send-keys", "-t", "%1", "-l", "--", "a b c defg\th"]);
+  await assert.rejects(panel.request("keys", { sessionId: "$1", text: "\x03\x04" }, "p"), /line/i, "nothing left after dropping control bytes");
+});
+
+test("review 6: the pane is resolved again every frame; a restarted tmux that moved the session is followed, and a vanished one ends the watch", async () => {
+  let list = LIST;
+  const { exec, log } = fakeExec((c, a) => (a[0] === "list-panes" ? { out: list } : { out: "x\n" }));
+  const panel = createPanel({ exec });
+  await panel.request("view", { sessionId: "$1", visible: true }, "p");
+  list = LIST.replace("%1", "%9");
+  await panel.request("frame", {}, "p");
+  assert.deepEqual(log.filter((l) => l[1] === "capture-pane").at(-1), ["tmux", "capture-pane", "-p", "-t", "%9"]);
+  list = LIST.split("\n").filter((l) => !l.startsWith("$1")).join("\n") + "\n";
+  assert.deepEqual(await panel.request("frame", {}, "p"), { sessionId: "$1", ended: true });
+});

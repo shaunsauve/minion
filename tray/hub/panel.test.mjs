@@ -110,3 +110,56 @@ test("A350: with no app listening a panel request is answered with the not-runni
   input.end();
   await exit;
 });
+
+// ---- E80 S1 review fixes: hub half, driven with fake link connections ----
+function fakeHub(pluginOp) {
+  const clock = makeClock();
+  const links = createBrowserLinks();
+  const seen = [];
+  const ops = createOpTable({ call: async (_p, name, args, ctx) => { seen.push(args); return pluginOp(args); } });
+  ops.register("browser_panel", "browser");
+  const root = fs.realpathSync(fs.mkdtempSync("/tmp/mwr-"));
+  const hub = createHub({ records: createRecords({ dir: path.join(root, "hub") }), live: { windows: () => ({}), checkedAt: () => null, notBefore: () => null }, ops, links, setTimer: clock.setTimer, clearTimer: clock.clearTimer });
+  const conn = () => { const c = { written: [], destroyed: false, write(s) { this.written.push(JSON.parse(s)); }, destroy() { this.destroyed = true; } }; return c; };
+  const req = (c, o) => hub.handle({ id: 1, src: "ext:chrome", ...o }, c);
+  return { hub, links, seen, clock, conn, req };
+}
+
+test("review 1: a second link for the same profile ends the first link's watch; closing the old conn leaves no beat running", async () => {
+  const h = fakeHub((a) => (a.req === "view" ? { intervalMs: a.args.sessionId ? 250 : null } : a.req === "frame" ? { sessionId: "$1", cols: 1, rows: 1, text: "x" + h.seen.length } : null));
+  const c1 = h.conn(), c2 = h.conn();
+  await h.req(c1, { op: "link", args: { profile: PROFILE } });
+  await h.req(c1, { op: "panel", args: { req: "view", args: { sessionId: "$1" } } });
+  await h.req(c2, { op: "link", args: { profile: PROFILE } });
+  h.hub.closed(c1);
+  const before = h.seen.length;
+  await h.clock.advance(1000);
+  assert.equal(h.seen.slice(before).filter((a) => a.req === "frame").length, 0, "no frame is asked after the link was replaced");
+  assert.equal(c2.written.length, 0, "nothing is pushed to the new conn");
+  assert.ok(h.seen.some((a) => a.req === "view" && a.args.sessionId === null), "the plugin forgets the watch");
+});
+
+test("review 3: a frame the hub drops (a newer view replaced the watch) makes the plugin send the screen again", async () => {
+  let release;
+  const h = fakeHub((a) => {
+    if (a.req === "view") return { intervalMs: 250 };
+    if (a.req === "frame") return new Promise((r) => { release = () => r({ sessionId: "$1", cols: 1, rows: 1, text: "s" }); });
+    return null;
+  });
+  const c = h.conn();
+  await h.req(c, { op: "link", args: { profile: PROFILE } });
+  await h.req(c, { op: "panel", args: { req: "view", args: { sessionId: "$1" } } });
+  await h.clock.advance(250); // a beat is now waiting on the plugin
+  await h.req(c, { op: "panel", args: { req: "view", args: { sessionId: "$1", visible: false } } }); // replaces the watch
+  release();
+  await h.clock.advance(10);
+  assert.equal(c.written.length, 0, "the stale frame was dropped");
+  assert.ok(h.seen.some((a) => a.req === "resend"), "and the plugin was told to send the current screen again");
+});
+
+test("review 3: resend is a request the panel may make", async () => {
+  const h = fakeHub(() => ({ sent: true }));
+  const c = h.conn();
+  await h.req(c, { op: "link", args: { profile: PROFILE } });
+  assert.equal((await h.req(c, { op: "panel", args: { req: "resend", args: {} } })).ok, true);
+});

@@ -94,3 +94,58 @@ test("S1: the manifests carry the side panel, the popup offers it, and the exten
   const code = ["background.js", "panel.js", "popup.js"].map(src).join("\n").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
   assert.deepEqual([...code.matchAll(/connectNative|child_process|\bspawn\b|\bexec\(/g)].map((m) => m[0]), ["connectNative"], "the one native port and nothing that runs a program");
 });
+
+// ---- E80 S1 review fixes: the panel page itself, with a fake document ----
+function bootPage() {
+  const els = new Map();
+  const mk = (id) => ({ id, textContent: "", hidden: false, value: "", handlers: {}, children: [], addEventListener(t, f) { this.handlers[t] = f; }, appendChild(c) { this.children.push(c); } });
+  const el = (id) => { if (!els.has(id)) els.set(id, mk(id)); return els.get(id); };
+  const sent = [];
+  const port = { onMessage: { addListener: (f) => { port.deliver = f; } }, onDisconnect: { addListener: (f) => { port.drop = f; } }, postMessage: (m) => sent.push(JSON.parse(JSON.stringify(m))) };
+  const timers = [];
+  const document = { getElementById: el, createElement: () => mk("x"), addEventListener() {}, visibilityState: "visible" };
+  const chrome = { runtime: { connect: () => port }, windows: { getCurrent: async () => ({ id: 1 }) } };
+  const ctx = vm.createContext({ document, chrome, navigator: { userAgent: "Chrome/1" }, location: { search: "?windowId=1" }, setInterval: (f) => { timers.push(f); return 1; }, clearInterval() {}, console, Promise });
+  vm.runInContext(src("panel.js"), ctx);
+  const tick = () => new Promise((r) => setImmediate(r));
+  const answer = (ok, extra = {}) => { const m = sent.filter((x) => x.op === "panel").at(-1); port.deliver({ op: "panel", id: m.id, ok, ...extra }); return m; };
+  return { el, sent, port, timers, tick, answer };
+}
+
+test("review 2: while a session is open the panel re-sends view each beat; when the link was down it shows the notice, not the stale frame, and the frame comes back after", async () => {
+  const p = bootPage();
+  await p.tick(); await p.tick();
+  p.answer(true, { result: { tmux: true, sessions: [{ id: "$1", name: "api", cli: "claude", project: "/p" }] } });
+  await p.tick();
+  p.el("rows").children[0].children[1].handlers.click();
+  p.answer(true, { result: { intervalMs: 250 } });
+  p.port.deliver({ op: "pane", sessionId: "$1", cols: 1, rows: 1, text: "SCREEN" });
+  assert.equal(p.el("term").textContent, "SCREEN");
+
+  const views = () => p.sent.filter((m) => m.req === "view" && m.args.sessionId === "$1").length;
+  const v0 = views();
+  p.timers[0]();                       // the beat while all is well
+  assert.equal(views(), v0 + 1, "view is sent again for the open session");
+  p.answer(false, { error: "Minion is not running; nothing was recorded." });
+  await p.tick();
+  assert.equal(p.el("notice").textContent, "Open Minion to use the side panel.");
+  assert.equal(p.el("term").textContent, "", "no stale frame under the notice");
+
+  p.timers[0]();                       // the link is back
+  p.answer(true, { result: { intervalMs: 250 } });
+  await p.tick();
+  assert.equal(p.el("notice").textContent, "");
+  p.port.deliver({ op: "pane", sessionId: "$1", cols: 1, rows: 1, text: "NEW" });
+  assert.equal(p.el("term").textContent, "NEW");
+});
+
+test("review 5: the compose box sends one line: newlines become spaces and control bytes are dropped", async () => {
+  const p = bootPage();
+  await p.tick(); await p.tick();
+  p.answer(true, { result: { tmux: true, sessions: [{ id: "$1", name: "api", cli: "claude", project: "/p" }] } });
+  await p.tick();
+  p.el("rows").children[0].children[1].handlers.click();
+  p.el("line").value = "a\nb\x03c";
+  p.el("compose").handlers.submit({ preventDefault() {} });
+  assert.equal(p.sent.filter((m) => m.req === "keys").at(-1).args.text, "a bc");
+});
