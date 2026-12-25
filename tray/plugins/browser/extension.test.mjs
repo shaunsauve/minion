@@ -219,11 +219,11 @@ test("BR9: when the port drops, it is reopened after 1 s, 5 s, 30 s, then every 
   assert.deepEqual(x.delays.filter((d) => d >= 1000), [1000], "heard from the host: the next loss starts at 1 s again");
 });
 
-test("BR9: opening a tab needs no cookie value; packs are 0.6.0", () => {
+test("BR9: opening a tab needs no cookie value; packs are 0.7.0", () => {
   const chromium = JSON.parse(fs.readFileSync(path.join(ext, "..", "apps", "chromium", "manifest.json"), "utf8"));
   const firefox = JSON.parse(fs.readFileSync(path.join(ext, "..", "apps", "firefox", "manifest.json"), "utf8"));
-  assert.equal(chromium.version, "0.6.0");
-  assert.equal(firefox.version, "0.6.0");
+  assert.equal(chromium.version, "0.7.0");
+  assert.equal(firefox.version, "0.7.0");
   assert.equal(chromium.action.default_popup, "popup.html");
   assert.doesNotMatch(src("background.js").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, ""), /cookies\.getAll\(\{url/i);
 });

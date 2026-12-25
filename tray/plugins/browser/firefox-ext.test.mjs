@@ -154,7 +154,7 @@ test("A375: text snapshot lists refs; screenshot is captureTab of the front tab;
 
 // ---- Minion's half ----
 const PROFILE = "p".repeat(26);
-function world(browserName) {
+function world(browserName, { projects = false } = {}) {
   const L = [];
   const clock = makeClock();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "s6-"));
@@ -169,7 +169,7 @@ function world(browserName) {
     return { pid: 1, onOutput: (f) => setImmediate(() => f({ stream: "stdout", data: out })), onExit: (f) => setImmediate(() => setImmediate(() => f({ code: 0 }))) };
   };
   const asked = [];
-  const panel = createPanel({ exec, projects: async () => [], accounts: async () => [], dataDir: dir, minionBin: bin, folderExists: () => true, profileInfo: async () => ({ browser: browserName, label: "Work" }),
+  const panel = createPanel({ exec, projects: async () => (projects ? [{ id: "p1", name: "api", path: "/work/api" }] : []), accounts: async () => [], dataDir: dir, minionBin: bin, folderExists: () => true, profileInfo: async () => ({ browser: browserName, label: "Work" }),
     ask: async (p, m) => { asked.push(m); return { tabs: [], window: { id: 4 }, grant: {} }; }, push: () => true, setTimer: clock.setTimer, clearTimer: clock.clearTimer, now: clock.now, log() {} });
   const typed = () => L.filter((l) => l[1] === "set-buffer").map((l) => l.at(-1));
   return { panel, L, typed, asked, bin };
@@ -274,6 +274,7 @@ test("F3/F5/F6: shadow hosts, non-web pages, read-only, disabled and contentedit
   assert.equal(b.fields.ce.textContent, "x", "no textContent fallback");
   // F5: a page that is not http(s) is judged unchecked before anything is touched
   b.location.protocol = "moz-extension:";
+  assert.equal((await b.ask("snapshot", {})).ok, false, "a page that is not http(s) is not read either");
   for (const [tool, args] of [["click", { ref: ref(b.fields.btn) }], ["type", { ref: ref(b.fields.email), text: "z" }]]) assert.equal((await b.ask(tool, args)).ok, false, tool);
   assert.equal(b.fields.btn.events.length + b.fields.email.events.length, 0);
   b.location.protocol = "https:";
@@ -330,4 +331,23 @@ test("F4: the extension says its engine on Hand off and Start; Minion uses it, e
     await assert.rejects(x.panel.request("attach", { sessionId: "$1", windowId: 4, ...(bad === undefined ? {} : { engine: bad }) }, PROFILE), (e) => e.refusal === true && /engine/.test(e.message), String(bad));
     assert.deepEqual(x.typed(), [], "no grant, nothing typed");
   }
+});
+
+test("R1: grant ids differ across Minion restarts, so a new grant never matches the page's old refs", async () => {
+  const ids = [];
+  for (let i = 0; i < 2; i++) { const w = world("Firefox"); ids.push((await w.panel.request("attach", { sessionId: "$1", windowId: 4, engine: "firefox" }, PROFILE)).grant.id); }
+  assert.match(ids[0], /^g1-[0-9a-f]{8}$/);
+  assert.notEqual(ids[0], ids[1]);
+});
+
+test("R2: a missing or unknown engine is refused with the way to fix it, and a Start that cannot make its grant makes no session", async () => {
+  for (const bad of [undefined, "gecko"]) {
+    const w = world("Firefox");
+    await assert.rejects(w.panel.request("attach", { sessionId: "$1", windowId: 4, ...(bad ? { engine: bad } : {}) }, PROFILE), (e) => e.refusal === true && e.message.includes("Reload the Minion extension (chrome://extensions → Minion → reload, or restart the browser) so it matches this Minion."));
+  }
+  const w = world("Firefox", { projects: true });
+  for (const bad of [undefined, "gecko"]) {
+    await assert.rejects(w.panel.request("start", { cli: "claude", project: "/work/api", windowId: 4, ...(bad ? { engine: bad } : {}) }, PROFILE), (e) => e.refusal === true && /Reload the Minion extension/.test(e.message));
+  }
+  assert.equal(w.L.some((l) => l.includes("new-session")), false, "no tmux session was made");
 });

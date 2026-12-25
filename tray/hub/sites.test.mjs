@@ -17,7 +17,7 @@ test("lib/sites.json is the AI-site list; both packs include those hosts and sta
   const chromium = read("apps/chromium/manifest.json");
   const firefox = read("apps/firefox/manifest.json");
   for (const m of [chromium, firefox]) {
-    assert.equal(m.version, "0.6.0");
+    assert.equal(m.version, "0.7.0");
     for (const p of sitePerms) assert.ok(m.host_permissions.includes(p), p);
     assert.ok(m.host_permissions.includes("http://*/*") && m.host_permissions.includes("https://*/*"));
   }
