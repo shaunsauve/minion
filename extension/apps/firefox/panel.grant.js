@@ -190,7 +190,10 @@
       return Promise.resolve(api.scripting.executeScript({ target: { tabId: tabId }, func: function () { return document.body ? document.body.innerText : ""; } })).then(function (r) {
         var t = r && r[0] && r[0].result;
         return typeof t === "string" ? t : "";
-      }, function () { throw refuse("The browser could not read that page."); });
+      }, function () {
+        /* a tab that closed under the call is "The tab closed.", not a page that could not be read */
+        return Promise.resolve(api.tabs.get(tabId)).then(function () { throw refuse("The browser could not read that page."); }, function () { throw refuse(TAB_CLOSED); });
+      });
     }
 
     function refAlive(tabId, backend) {
