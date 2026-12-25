@@ -88,7 +88,7 @@ document.getElementById("send").addEventListener("click", function () {
   });
 });
 
-/* E80 S1: the click is the user gesture sidePanel.open needs. Firefox has no sidePanel (its sidebar is S6), so the button stays hidden there. */
+/* E80 S1: the click is the user gesture sidePanel.open needs. Firefox has no sidePanel: its sidebar opens with sidebarAction.open(), called straight in the handler because Firefox only honours it inside the user gesture (no await before it). */
 if (api.sidePanel && api.sidePanel.open) {
   var panelBtn = document.getElementById("panel");
   panelBtn.hidden = false;
@@ -98,5 +98,16 @@ if (api.sidePanel && api.sidePanel.open) {
         document.getElementById("status").textContent = (e && e.message) || "Could not open the side panel.";
       });
     });
+  });
+}
+else if (api.sidebarAction && api.sidebarAction.open) {
+  var sideBtn = document.getElementById("panel");
+  sideBtn.hidden = false;
+  sideBtn.addEventListener("click", function () {
+    try {
+      Promise.resolve(api.sidebarAction.open()).then(function () { window.close(); }, function (e) {
+        document.getElementById("status").textContent = (e && e.message) || "Could not open the sidebar.";
+      });
+    } catch (e) { document.getElementById("status").textContent = (e && e.message) || "Could not open the sidebar."; }
   });
 }

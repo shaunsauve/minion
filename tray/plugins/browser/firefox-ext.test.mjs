@@ -160,8 +160,8 @@ function world(browserName) {
     L.push([cmd, ...args]);
     let out = "";
     if (cmd === "ps") out = "900 800\n800 700\n700 1";
-    else if (args[0] === "list-sessions") out = "$1\tapi\t1000";
-    else if (args[0] === "list-panes") out = "$1\tapi\t%1\t/work/api\tclaude\t700";
+    else if (args[0] === "list-sessions") out = "$1|~|api|~|1000";
+    else if (args[0] === "list-panes") out = "$1|~|api|~|%1|~|/work/api|~|claude|~|700";
     return { pid: 1, onOutput: (f) => setImmediate(() => f({ stream: "stdout", data: out })), onExit: (f) => setImmediate(() => setImmediate(() => f({ code: 0 }))) };
   };
   const asked = [];
@@ -199,4 +199,27 @@ test("A375: on a Firefox profile Hand off types the Firefox directions, drops th
   assert.ok(c.typed()[0].includes("browser_console"));
   await c.panel.act({ tool: "console", args: {} }, { src: "mcp:claude", pid: 900 });
   assert.equal(c.asked.length, 1, "Chromium still asks the browser");
+});
+
+test("A375: the popup's Open side panel opens Firefox's sidebar inside the click, and Chromium still uses sidePanel with the window id", () => {
+  const run = (api) => {
+    const els = new Map();
+    const el = (id) => els.get(id) ?? els.set(id, { id, hidden: true, textContent: "", classList: { toggle() {} }, handlers: {}, addEventListener(t, f) { this.handlers[t] = f; } }).get(id);
+    const ctx = vm.createContext({ document: { getElementById: el }, window: { close() { ctx.closed = true; } }, Promise, browser: api, chrome: undefined });
+    vm.runInContext(fs.readFileSync(path.join(lib, "popup.js"), "utf8"), ctx);
+    return { btn: el("panel"), ctx };
+  };
+  const base = { runtime: { sendMessage() {}, lastError: null } };
+  const calls = [];
+  const ff = run({ ...base, sidebarAction: { open: () => { calls.push("sidebar"); return Promise.resolve(); } } });
+  assert.equal(ff.btn.hidden, false);
+  assert.deepEqual(calls, [], "nothing opens until the click");
+  ff.btn.handlers.click();
+  assert.deepEqual(calls, ["sidebar"], "called synchronously in the handler, which is the gesture Firefox needs");
+  const none = run(base);
+  assert.equal(none.btn.hidden, true, "no sidebar and no sidePanel: no button");
+  const opened = [];
+  const cr = run({ ...base, sidePanel: { open: (o) => { opened.push(o.windowId); return Promise.resolve(); } }, sidebarAction: { open() { calls.push("wrong"); } }, windows: { getCurrent: (cb) => cb({ id: 7 }) } });
+  cr.btn.handlers.click();
+  assert.deepEqual([opened, calls.includes("wrong")], [[7], false], "sidePanel wins where it exists");
 });

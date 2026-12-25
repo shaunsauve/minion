@@ -23,7 +23,7 @@ test("lib/sites.json is the AI-site list; both packs include those hosts and sta
   }
   assert.match(chromium.key, /^[A-Za-z0-9+/=]{200,}$/, "a fixed key, so an unpacked load keeps one id");
   assert.equal(chromium.background.service_worker, "background.js");
-  assert.deepEqual(firefox.background.scripts, ["signin.js", "snapshot.js", "background.js"]);
+  assert.deepEqual(firefox.background.scripts, ["signin.js", "snapshot.js", "panel.grant.js", "background.js"]);
   assert.equal(firefox.browser_specific_settings?.gecko?.id, "minion@snowcreeksoftware.com");
   assert.ok(chromium.permissions.includes("debugger"));
   assert.ok(!firefox.permissions.includes("debugger"));
