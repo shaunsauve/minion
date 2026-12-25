@@ -5876,7 +5876,7 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 **Closed 2026-12-24 (coded).** A344–A347 PASS (`6f5c5a5`, 11 mutants caught). Review fixes (`ab2a0c7`, fix review clean): full-prompt view writes once on overlapping loads; the approval tag binds the job id (pre-E79 it was inside the footer words); the result file now runs the same secret check as MCP (pre-existing gap); an attach approval is pinned to its prompt.
 
 ### E80 — Browser side panel: start or hand off an agent that can work the browser
-**Track:** start=2026-12-24T23:27:27Z sha=43c55d4d60d093555702e298d637be0085c74e14 end= fc= lc= tested=
+**Track:** start=2026-12-24T23:27:27Z sha=43c55d4d60d093555702e298d637be0085c74e14 end=2026-12-25T06:11:50Z fc=81 lc=10664 tested=node-ptmux-sbx-chromium
 
 **Asked 2026-12-24:** *"next I want to drive the browser extension to both support introspection and the sidepanel functionality"*; on what the panel does: *"it should work as a new session like the claude extension, or as a mechanism to handoff to an existing tmux session, supplying the interface and directions for how those agents can interact freely with the browser page and browser"* · **Priority:** now · **Status:** in flight · **Stream:** reporter + hub. Folds in **E52** (T-ARCH-AGENT-PROXY / T-QA-AGENT-PROXY / T-AGENT-PROXY) and supersedes BR12 ("working in the tab is the agent's own browser tool").
 
@@ -5894,3 +5894,5 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 - Chromium first (`sidePanel` API); Firefox (`sidebar_action`) is named but may follow.
 
 **Proposed, not built:** cloud agents · recording/replaying macros · cross-profile grants in one session.
+
+**Closed 2026-12-25.** S1–S6 delivered. A348–A375 PASS on node, private tmux and sandboxed Chrome for Testing. Last head: `7c9abbd`; QA `f206eec`. PENDING for the operator: A374 with real Claude Code/Grok, the real side-panel chrome, and a signed Firefox live leg. Residuals: T-HUB-PEERPID, `browser_key` few-ms focus race, Firefox synthetic events with no file-chooser interception (unverified). Follow-ups: T-E80-TAILS.
