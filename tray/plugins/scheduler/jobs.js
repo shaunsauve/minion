@@ -48,13 +48,18 @@ async function refresh() {
     const last = lastOf(s);
     const at = s.lastRun?.at;
     const atText = at ? fmt(at) + " (" + relAgo(Date.parse(at)) + ")" : "—";
+    const atTd = el("td");
+    atTd.className = "at";
+    if (at) {
+      const stamp = el("span", fmt(at)); stamp.className = "stamp";
+      const age = el("span", "(" + relAgo(Date.parse(at)) + ")"); age.className = "age";
+      atTd.append(stamp, " ", age);
+    } else atTd.textContent = atText;
     const chip = el("span", last.text); chip.className = last.cls;
     const lastTd = el("td"); lastTd.className = "status"; lastTd.append(chip);
     const nameTd = el("td", s.name);
     nameTd.className = "name";
     nameTd.title = s.name;
-    const atTd = el("td", atText);
-    atTd.className = "at";
     tr.append(nameTd, atTd, lastTd);
     const whenLabel = atText === "—" ? "never run" : atText;
     const label = `${s.name}, ${whenLabel}, ${last.text}`;

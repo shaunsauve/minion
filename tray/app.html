@@ -294,6 +294,8 @@
   .av-back { align-self: flex-start; display: inline-flex; align-items: center; gap: 2px; height: 22px; padding: 0 8px 0 4px; margin: -4px 0 -4px -4px; border-radius: var(--r-ctl); color: var(--accent); background: none; border: 0; font: 13px var(--font); cursor: pointer; }
   .av-back .lu { width: 16px; height: 16px; }
   .av-back:hover { background: var(--hover); }
+  /* Chromium ignores focus({focusVisible:false}), so a programmatic focus on open still matched :focus-visible; .pf marks that focus and any key or pointer input drops it. */
+  .av-back.pf:focus-visible { outline: none; }
   .av-back:focus-visible, .av-seg button:focus-visible, .av-key:focus-visible, .av-chart:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: 1px; }
   .av-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
   .av-head .ico { width: 20px; height: 20px; }
@@ -3520,7 +3522,7 @@
     if (switching) avView.scrollTop = 0;
     paintHead();
     paintAcct();
-    $("avBack").focus({ preventScroll: true, focusVisible: false });
+    { const b = $("avBack"); b.classList.add("pf"); const off = () => b.classList.remove("pf"); b.addEventListener("keydown", off, { once: true }); b.addEventListener("blur", off, { once: true }); b.focus({ preventScroll: true, focusVisible: false }); }
     loadAcct();
     loadHistory(av.hist === null);
     paintLinks();
