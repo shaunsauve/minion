@@ -83,7 +83,11 @@ const attachedTabs = async (sw) => (await evalIn(sw, `new Promise(r=>chrome.debu
 
 try {
   // The stub CLI: turns bracketed paste on (as a real TUI does, so tmux brackets what it pastes) and keeps every byte it is typed, raw, in a file named for its tmux session.
-  fs.writeFileSync(path.join(bindir, "claude"), `#!/bin/sh\nprintf '\\033[?2004h'\necho stub-up\nstty raw -echo\nexec cat >> '${root}/stdin-'"$(tmux display -p '#S')"\n`, { mode: 0o755 });
+  // The last exec is a copy of cat named `claude`: Hand off types only into a pane whose #{pane_current_command} is an agent CLI, and a script (or a bare `cat`) reports its interpreter.
+  fs.mkdirSync(path.join(root, "real"), { recursive: true });
+  fs.copyFileSync("/bin/cat", path.join(root, "real", "claude"));
+  fs.chmodSync(path.join(root, "real", "claude"), 0o755);
+  fs.writeFileSync(path.join(bindir, "claude"), `#!/bin/sh\nprintf '\\033[?2004h'\necho stub-up\nstty raw -echo\nexec '${root}/real/claude' >> '${root}/stdin-'"$(tmux display -p '#S')"\n`, { mode: 0o755 });
   claim = await claimHub(hubAddress(usage), hub.handle, { onClose: hub.closed, lineLimit: hub.lineLimit });
   const wrapper = path.join(root, "host.sh");
   fs.writeFileSync(wrapper, `#!/bin/sh\nIAHP_USAGE_ROOT='${usage}' exec '${process.execPath}' '${bin}' host --browser chrome "$@"\n`, { mode: 0o755 });
