@@ -86,8 +86,16 @@ export function writeMcpMinionJson(dir, command) {
   try { if (!fs.existsSync(command) || !fs.statSync(command).isFile()) return null; } catch { return null; }
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const file = path.join(dir, "mcp-minion.json");
-  fs.writeFileSync(file, JSON.stringify({ mcpServers: { minion: { command, args: ["mcp"] } } }), { mode: 0o600 });
-  try { fs.chmodSync(file, 0o600); } catch { /* windows */ }
+  // Written beside the file and renamed over it, so a concurrent reader (the scheduler, a starting agent) sees the old file or the new one, never a half-written one.
+  const tmp = path.join(dir, `.mcp-minion.${process.pid}.${Math.random().toString(36).slice(2, 8)}.tmp`);
+  try {
+    fs.writeFileSync(tmp, JSON.stringify({ mcpServers: { minion: { command, args: ["mcp"] } } }), { mode: 0o600 });
+    try { fs.chmodSync(tmp, 0o600); } catch { /* windows */ }
+    fs.renameSync(tmp, file);
+  } catch (e) {
+    try { fs.rmSync(tmp, { force: true }); } catch { /* gone */ }
+    throw e;
+  }
   return file;
 }
 

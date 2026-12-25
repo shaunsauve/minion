@@ -29,17 +29,21 @@ const SHOWN_CLIS = () => Object.entries(CLIS).filter(([, c]) => c.supported).map
 // `projects()` and `accounts()` are the plugin's minion.projects.list / minion.accounts.list; `dataDir` and `minionBin` place the MCP file the way the scheduler does.
 export function createPanel({ exec, realpath = (p) => p, projects = async () => [], accounts = async () => [], dataDir, minionBin, folderExists = isDir, nameOf = sessionName } = {}) {
   const watches = new Map(); // profile -> {sessionId, paneId, visible, hash}
+  const own = new Map(); // session id -> {cli}: sessions this panel started; listed (and watched) by id even if the pane's command is not an agent name
 
   // One tmux process, its stdout, its exit code. A program that cannot start (no tmux) is code -1 and `missing`.
   function tmux(args) {
     return new Promise((resolve) => {
-      let out = "", done = false;
+      let out = "", err = "", done = false;
       const end = (v) => { if (!done) { done = true; clearTimeout(t); resolve(v); } };
-      const t = setTimeout(() => end({ code: null, out, missing: false }), TMUX_MS);
+      const t = setTimeout(() => end({ code: null, out, err, missing: false }), TMUX_MS);
       Promise.resolve().then(() => exec("tmux", args)).then((h) => {
-        h.onOutput((d) => { if (typeof d === "object" ? d.stream !== "stderr" : true) out += typeof d === "object" ? d.data ?? "" : d; });
-        h.onExit((e) => end({ code: e?.code ?? null, out, missing: e?.signal === "ENOENT" }));
-      }, (e) => end({ code: -1, out: "", missing: e?.code === "ENOENT" || /ENOENT/.test(String(e?.message)) }));
+        h.onOutput((d) => {
+          const text = typeof d === "object" ? d.data ?? "" : d;
+          if (typeof d === "object" && d.stream === "stderr") err += text; else out += text;
+        });
+        h.onExit((e) => end({ code: e?.code ?? null, out, err, missing: e?.signal === "ENOENT" }));
+      }, (e) => end({ code: -1, out: "", err: "", missing: e?.code === "ENOENT" || /ENOENT/.test(String(e?.message)) }));
     });
   }
 
@@ -53,6 +57,16 @@ export function createPanel({ exec, realpath = (p) => p, projects = async () => 
       const pane = panes.find((p) => p.sessionId === a.sessionId && agentCli(p.command));
       return { id: a.sessionId, name: a.sessionName, project: a.cwd, cli: agentCli(pane.command), grant: null, paneId: pane.paneId };
     });
+    // A session this panel started stays listed while it exists, whatever its pane's command is called now (a wrapper that execs into another name).
+    const live = new Set(panes.map((p) => p.sessionId));
+    for (const id of [...own.keys()]) if (!live.has(id)) own.delete(id);
+    for (const [id, o] of own) {
+      if (rows.some((x) => x.id === id)) continue;
+      const pane = panes.find((p) => p.sessionId === id);
+      let project = pane.cwd;
+      try { project = realpath(pane.cwd) || pane.cwd; } catch { /* keep the raw path */ }
+      rows.push({ id, name: pane.sessionName || id, project, cli: o.cli, grant: null, paneId: pane.paneId });
+    }
     return { tmux: true, rows };
   }
   async function paneOf(sessionId) {
@@ -97,19 +111,38 @@ export function createPanel({ exec, realpath = (p) => p, projects = async () => 
       let built;
       try { built = buildInteractive({ cli, project: proj, account: acct, dataDir, minionBin }); } catch (e) { throw refuse(e.message); }
       if (!folderExists(built.cwd)) throw refuse("the project folder is not there any more");
+      const sessionNamed = async (name) => {
+        const l = await tmux(["list-sessions", "-F", "#{session_id}\t#{session_name}"]);
+        if (l.code !== 0) return null;
+        for (const line of l.out.split("\n")) { const [id, n] = line.split("\t"); if (n === name && SESSION_ID.test(id ?? "")) return id; }
+        return null;
+      };
       for (let attempt = 0; attempt < 4; attempt++) {
         const name = nameOf(cli);
         const env = Object.entries(built.env).flatMap(([k, v]) => ["-e", `${k}=${v}`]);
         const r = await tmux(["new-session", "-d", "-P", "-F", "#{session_id}", "-s", name, "-c", built.cwd, ...env, "--", built.cmd, ...built.args]);
         if (r.missing) throw refuse("Minion needs tmux for side-panel sessions (`brew install tmux`).");
-        if (r.code !== 0) continue; // a name already taken (or a hiccup): another name
-        const id = r.out.trim();
+        let id = r.code === 0 ? r.out.trim() : null;
+        if (r.code === null) {
+          // tmux was slow: it may have made the session anyway. Use it if it is there; a second new-session would make a duplicate.
+          id = await sessionNamed(name);
+          if (!id) throw refuse("tmux did not answer in time; try again");
+        } else if (r.code !== 0) {
+          if (/duplicate session/i.test(r.err ?? "") || await sessionNamed(name)) continue; // a name already taken: another name
+          throw refuse("tmux could not start the session");
+        }
         if (!SESSION_ID.test(id)) throw refuse("tmux did not say which session it made");
-        // The agent is listed once its pane runs it; a CLI that quit at once leaves nothing to show.
+        // Success is that the session still exists after a short wait, found by its id (the pane's command may not be called claude). A CLI that quit at once takes its session with it.
+        let state = "gone";
         for (let i = 0; i < 20; i++) {
-          if ((await listing()).rows.some((x) => x.id === id)) return { session: { id, name, project: built.cwd, cli } };
+          if ((await listing()).rows.some((x) => x.id === id)) { state = "up"; break; }
+          const h = await tmux(["has-session", "-t", id]);
+          if (h.code === 0) state = "up?"; else if (h.code === null) state = "unknown"; else { state = "gone"; break; }
           await new Promise((res) => setTimeout(res, 100));
         }
+        if (state === "up?") state = (await tmux(["has-session", "-t", id])).code === 0 ? "up" : "gone";
+        if (state === "up") { own.set(id, { cli }); return { session: { id, name, project: built.cwd, cli } }; }
+        if (state !== "gone") await tmux(["kill-session", "-t", id]); // never leave a session behind that the panel refused
         throw refuse(`${cli} did not stay running; check that it is installed`);
       }
       throw refuse("tmux could not start the session");
