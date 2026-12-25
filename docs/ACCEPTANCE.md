@@ -6342,8 +6342,8 @@ Method:    sbx Chromium (fixture form on `127.0.0.1`)
 Check:     Snapshot, `browser_type` into the name field by ref, `browser_click` submit: the fixture server receives the POST with that value (server log, not the reply). `browser_type` on a `<select>` picks the option by label. `browser_key Enter`, `browser_scroll dy`, `browser_navigate back/reload`, `browser_tab_new` (opens in the granted window, listed in `browser_tabs`), `browser_tab_switch` (active flips), `browser_tab_close` on the last tab ends the grant (AP5 order, reason `the window was closed`).
 Evidence:  fixture server request log; `chrome.tabs.query` via CDP for window membership.
 Red-proof: Mutant: `browser_tab_new` without `windowId` -> opens in the focused window, red; DOM `click()` instead of `Input.dispatchMouseEvent` -> `isTrusted` false on the fixture, red.
-Ran-on:    not run
-Verdict:   PENDING
+Ran-on:    live sbx Chromium + node — as declared
+Verdict:   PASS — 2026-12-24 · Head `5d2936a` (pins `76093d5`), graded from a `git archive 5d2936a` copy: suite 256/256 (browser+hub+scheduler+manifest), 0 skipped. QA live: `live-s4.mjs` from the archive (Chrome for Testing 146 headless, temp `/tmp/s4-*` profile, `tmux -L s4-<rand>`, fixture on 127.0.0.1) -> 47/47. Fixture server log: one POST `name=Ann+Example&...color=b`, `pw=` empty; click beacon `trusted=true` and no `false`; `<select>` set by label (value `b`, read by the test's CDP); navigate back/reload, scroll (scrollY>0), key PageDown answer; `tab_new` tab is in window A (`chrome.tabs.get().windowId`) and listed in `browser_tabs`; `tab_switch` flips `active` both ways; closing the last tab -> `{closed:true}`, panel notice `the window was closed`, then the no-grant sentence. Pin covers Enter, real mouse events by ref, tab tools in the granted window, AP5 order on last close. The two red-proof mutants named here were not run (the live isTrusted beacon is the guard for the DOM-click one). Red: head S4 pins on `git archive 2f03302` -> acting-ext 8/8 red, acting 1/1 red (import), act 3/9 red, mcp 2/4 red.
 
 ### A367 — Never allowed inside a grant: passwords, one-time codes, upload, non-http addresses (AP7)
 Covers:    E80 · S4 · AP7 · Bad "password field", "`file:///etc/passwd` or `chrome://settings`"
@@ -6351,8 +6351,8 @@ Method:    node + sbx Chromium + `rg`
 Check:     `browser_type` into `input[type=password]` and `autocomplete="one-time-code"`: "Typing into password fields is not allowed; ask the operator to sign in."; the field's value is still empty (read via CDP `Runtime.evaluate` by the test, not the tool). `browser_navigate` / `browser_tab_new` to `file:`, `chrome:`, `chrome-extension:`, `devtools:`, `view-source:`, `data:`, `javascript:`, `about:config`, and the Chrome Web Store: "Only http and https addresses."; `about:blank` allowed. `rg -n "setFileInputFiles" extension tray` is empty.
 Evidence:  field value read by the test's own CDP session; tab URL unchanged.
 Red-proof: Mutant: check `type=password` only -> OTC field typed, red; scheme allow-list missing `javascript:` -> red.
-Ran-on:    not run
-Verdict:   PENDING
+Ran-on:    node + live sbx Chromium + `rg` — as declared
+Verdict:   PASS — 2026-12-24 · Head `5d2936a` (pins `76093d5`), graded from a `git archive 5d2936a` copy: suite 256/256 (browser+hub+scheduler+manifest), 0 skipped. QA live: `live-s4.mjs` from the archive (Chrome for Testing 146 headless, temp `/tmp/s4-*` profile, `tmux -L s4-<rand>`, fixture on 127.0.0.1) -> 47/47. password and `autocomplete=one-time-code` -> the sign-in sentence, both fields `""` by the test's own CDP; a printable key into a focused password field refused, still empty; the file input's click -> "Uploading files is not allowed."; navigate and tab_new to file:, chrome:, chrome-extension:, devtools:, view-source:, data:, javascript:, about:config and the Web Store -> "Only http and https addresses.", no tab URL changed; `rg setFileInputFiles extension tray` empty. Pins add current-/new-password and about:blank allowed. Mutants: isSecret off -> 1 red (acting-ext A367); one-time-code dropped from the autocomplete test -> 1 red; Minion scheme check off -> 1 red (acting A367); extension scheme check off -> 1 red (acting-ext A367): each gate is pinned alone. Red: head S4 pins on `git archive 2f03302` -> acting-ext 8/8 red, acting 1/1 red (import), act 3/9 red, mcp 2/4 red.
 
 ### A368 — Rate limits per grant (AP12)
 Covers:    E80 · S4 · AP12 rate
@@ -6360,8 +6360,8 @@ Method:    node (fake clock)
 Check:     120 calls in a minute answer; the 121st answers "Too many calls; wait a moment." and sends no `tool` frame; the 21st screenshot in a minute is refused while other tools still answer; `browser_evaluate` calls count toward the 120; a second grant has its own budget; a minute later calls answer again.
 Evidence:  down-frame count in the fake link.
 Red-proof: Mutant: one global budget -> second grant refused, red; evaluate uncounted -> 121st passes, red.
-Ran-on:    not run
-Verdict:   PENDING
+Ran-on:    node (fake clock) — as declared
+Verdict:   PASS — 2026-12-24 · Head `5d2936a` (pins `76093d5`), graded from a `git archive 5d2936a` copy: suite 256/256 (browser+hub+scheduler+manifest), 0 skipped. Pin: 100 tabs + 20 evaluate answer; the 121st (tabs and evaluate) -> "Too many calls; wait a moment." with no new down frame; a second grant answers; +61 s answers again; the 21st screenshot refused while tabs still answers. Mutant: `within` always true -> 1 red (acting A368). One-global-budget mutant not run (the second-grant assert is its guard). Red: head S4 pins on `git archive 2f03302` -> acting-ext 8/8 red, acting 1/1 red (import), act 3/9 red, mcp 2/4 red.
 
 ### A369 — Allow scripts is off by default: `browser_evaluate` refuses and is not offered (AP14)
 Covers:    E80 · S4 · AP14 · AP7 (script bullet) · Failure "`browser_evaluate` with Allow scripts off" · Bad "evaluate on a grant made without Allow scripts"
@@ -6369,8 +6369,8 @@ Method:    sbx Chromium + node
 Check:     The panel's Hand off and Start show an unticked **Allow scripts** each time a grant is offered. Grant made unticked: `browser_evaluate {script:"document.title"}` answers "Scripts are off for this grant; the operator can allow them when handing over the browser.", is logged as refused, attaches no debugger, and the fixture page's `window.__ran` canary stays undefined (read by the test's own CDP). The directions typed are the base block (no `browser_evaluate`, Rules line says "run page scripts").
 Evidence:  canary read over the test's own CDP session; stub stdin directions text.
 Red-proof: Mutant: default the checkbox to ticked -> red; refuse in Minion but run in the extension -> canary set, red.
-Ran-on:    not run
-Verdict:   PENDING
+Ran-on:    live sbx Chromium + node — as declared; Hand off only
+Verdict:   PASS (Hand off) — 2026-12-24 · Head `5d2936a` (pins `76093d5`), graded from a `git archive 5d2936a` copy: suite 256/256 (browser+hub+scheduler+manifest), 0 skipped. Graded against Hand off only: Start makes no grant yet, so it has no Allow scripts box; the Start grant is S5 (A351). QA live: `live-s4.mjs` from the archive (Chrome for Testing 146 headless, temp `/tmp/s4-*` profile, `tmux -L s4-<rand>`, fixture on 127.0.0.1) -> 47/47. Both windows' Hand off show the box unticked (B's not remembered from A); unticked grant: evaluate -> the scripts-off sentence, page canary `typeof window.__ran` `undefined` by the test's CDP, logged as refused. Pins: Minion refuses, logs and sends no frame; `tools/list` omits `browser_evaluate` for that caller; only boolean `true` ticks it; the extension refuses on its own whatever Minion says. The directions clause is S5 (A372; no directions text in the tree yet): not graded. The live 'attached no debugger' check is a tautology (tab A was already attached by snapshot); the node 'asks the browser nothing' pin carries it. Mutants: Minion gate off -> 3 red (acting A369/A370/A371); extension gate off -> 4 red (acting-ext); `handoffArgs` always ticks -> 1 red (acting-ext A369); panel DOM defaults the box to ticked (`checked = true`) -> 0 node red, live 17 FAIL (A369 offered `ticked:true`, A's evaluate ran): only the live leg catches it. Red: head S4 pins on `git archive 2f03302` -> acting-ext 8/8 red, acting 1/1 red (import), act 3/9 red, mcp 2/4 red.
 
 ### A370 — Ticked for a grant, scripts run on that grant's tabs only, shown and still bounded (AP14)
 Covers:    E80 · S4 · AP14 · tool table `browser_evaluate` · Failure "A script throws or runs past `timeoutMs`"
@@ -6378,8 +6378,8 @@ Method:    sbx Chromium (two windows) + node; visual part via panel-tab CDP capt
 Check:     Window A handed off ticked: panel shows "Scripts allowed" by the green dot; the log line with the script's first 200 chars is present before the reply; `browser_evaluate {script:"(window.__ran=1, document.title)"}` returns `{url, title, page:{value}}` H8-wrapped; a script returning a JWT-shaped string returns `[redacted]`; a 200,000-char result is clipped to 60,000 with `clipped: true`; a throw returns `{page:{error}}` and the grant stays; a never-resolving Promise with `timeoutMs:1000` answers "the script did not finish in time". Window B granted unticked to another session: evaluate refused there. An out-of-window tab or a `chrome://` tab: the AP4/AP7 sentences. The directions typed for A are the scripts-on variant.
 Evidence:  canary on A's tab set, B's not; reply scan; panel DOM text.
 Red-proof: Mutant: switch stored per profile -> B runs, red; skip redaction on evaluate -> JWT present, red.
-Ran-on:    not run
-Verdict:   PENDING
+Ran-on:    live sbx Chromium (two windows) + node — as declared; real side panel UNPROVEN
+Verdict:   PASS (panel-tab DOM); real side panel UNPROVEN — 2026-12-24 · Head `5d2936a` (pins `76093d5`), graded from a `git archive 5d2936a` copy: suite 256/256 (browser+hub+scheduler+manifest), 0 skipped. Graded against Hand off only: Start makes no grant yet, so it has no Allow scripts box; the Start grant is S5 (A351). QA live: `live-s4.mjs` from the archive (Chrome for Testing 146 headless, temp `/tmp/s4-*` profile, `tmux -L s4-<rand>`, fixture on 127.0.0.1) -> 47/47. B ticked: "Scripts allowed" by the dot; `(window.__ran=1, document.title)` -> H8 `{url, page:{value:'"Fixture"'}}`; canary set on B, `undefined` on A (A unticked to S1 is the other-session leg); log holds the script's first 200 chars, not 201; JWT -> `[redacted]`; 200,000 chars -> 60,000 + `clipped:true`; throw -> `page.error` and the grant stays; never-resolving Promise, timeoutMs 1000 -> "the script did not finish in time"; A's tab -> AP4 sentence; a chrome:// tab in B -> AP7 sentence. Log-before-run order is node-pinned only. Directions variant: S5, not graded. The skip-redaction and per-profile-switch mutants were not run. Red: head S4 pins on `git archive 2f03302` -> acting-ext 8/8 red, acting 1/1 red (import), act 3/9 red, mcp 2/4 red.
 
 ### A371 — Allow scripts ends with its grant and can be turned off, never on, mid-grant (AP14)
 Covers:    E80 · S4 · AP14 lifetime · Proposed "Ticking Allow scripts mid-grant"
@@ -6387,8 +6387,8 @@ Method:    node + sbx Chromium + ptmux (stub stdin)
 Check:     Ticked grant; untick in the panel: the next `browser_evaluate` is refused with the scripts-off sentence and the stub's stdin receives nothing new; the panel offers no way to tick it again in that grant. Stop, then hand the same session off again without ticking: evaluate refused. Same after each end event in A362 (node, per event): the new grant's switch is off.
 Evidence:  stub stdin byte count unchanged by the untick; refusal text.
 Red-proof: Mutant: remember the last choice per session -> second grant runs, red; type a notice on untick -> stdin grows, red.
-Ran-on:    not run
-Verdict:   PENDING
+Ran-on:    node + live sbx Chromium + private tmux — as declared
+Verdict:   PASS — 2026-12-24 · Head `5d2936a` (pins `76093d5`), graded from a `git archive 5d2936a` copy: suite 256/256 (browser+hub+scheduler+manifest), 0 skipped. Graded against Hand off only: Start makes no grant yet, so it has no Allow scripts box; the Start grant is S5 (A351). QA live: `live-s4.mjs` from the archive (Chrome for Testing 146 headless, temp `/tmp/s4-*` profile, `tmux -L s4-<rand>`, fixture on 127.0.0.1) -> 47/47. While ticked the panel shows only "Turn off scripts"; after it, evaluate -> the scripts-off sentence, S2's pane capture unchanged, no tick box offered; Stop, hand S2 off again unticked -> refused. Pin: `noscripts` types nothing (no set-buffer/paste/send-keys) and the grant stays; no `scriptsOn`/`scripts`/`allowScripts` request exists; other-profile and unknown grant refused; new grant unticked after stop, session end, moved and stopAll (window, cancel and link ends are not exercised one by one; each makes a fresh grant from Hand off's args). Mutants: extension switch off -> 4 red incl. acting-ext A371; Minion gate off -> red A371. Red: head S4 pins on `git archive 2f03302` -> acting-ext 8/8 red, acting 1/1 red (import), act 3/9 red, mcp 2/4 red.
 
 **S5 — directions and loss notice**
 
