@@ -242,3 +242,68 @@ test("stop: only the profile that made a grant can stop it; an unknown grant is 
   await assert.rejects(w.panel.request("stop", { grantId: "g999" }, PROFILE), (e) => e.refusal === true);
   assert.ok(await w.act("tabs", {}, 900), "still granted");
 });
+
+// ---- E80 S3a review fixes ----
+test("review 1: two Move-here claims on one session from two windows leave exactly one grant; the loser is refused with the 'already handed' sentence", async () => {
+  const w = world();
+  await w.attach("$1", 4);
+  const res = await Promise.allSettled([w.attach("$1", 9, { move: true }), w.attach("$1", 10, { move: true })]);
+  assert.deepEqual(res.map((r) => r.status).sort(), ["fulfilled", "rejected"]);
+  const lost = res.find((r) => r.status === "rejected").reason;
+  assert.ok(lost.refusal === true && /already handed to window \d+/.test(lost.message), lost.message);
+  const grants = (await w.panel.request("sessions", {}, PROFILE)).sessions.filter((s) => s.grant);
+  assert.equal(grants.length, 1, "one grant in the table");
+  assert.ok([9, 10].includes(grants[0].grant.windowId));
+  // the same for one window claiming two sessions
+  const w2 = world();
+  await w2.attach("$1", 4);
+  const r2 = await Promise.allSettled([w2.attach("$2", 4, { move: true }), w2.attach("$1", 4, { move: true })]);
+  const held = (await w2.panel.request("sessions", {}, PROFILE)).sessions.filter((s) => s.grant);
+  assert.equal(held.length, 1, `window 4 holds one grant (${r2.map((r) => r.status)})`);
+});
+
+test("review 2: a loss notice is never pasted into a plain shell; with no agent pane left it is skipped and logged", async () => {
+  const w = world();
+  const g = await w.attach();
+  w.sessions.get("$1").panes[0].cmd = "zsh";
+  await w.panel.request("stop", { grantId: g.grant.id }, PROFILE);
+  assert.equal(notices(w.L).length, 0, "nothing typed");
+  assert.equal(w.L.filter((l) => l[0] === "exec" && (l[2] === "paste-buffer" || l[2] === "send-keys")).length, 0);
+  assert.ok(w.logged.some((l) => /notice not typed/.test(l)), w.logged.join("|"));
+});
+
+test("review 3: a JWT cut by the 60,000-character or 500-character clip never survives as a partial token", async () => {
+  let reply;
+  const w = world({ ask: () => reply });
+  await w.attach();
+  reply = { url: "https://a.example/", page: { text: "a".repeat(59_990) + JWT + " tail" } };
+  const t = await w.act("snapshot", { mode: "text" });
+  assert.ok(!t.page.text.includes("eyJ"), "no partial JWT at the text cap");
+  reply = { page: { lines: [{ t: 1, level: "error", text: "b".repeat(490) + JWT }] }, since: 0, startedListening: true };
+  const c = await w.act("console", {});
+  assert.ok(!JSON.stringify(c).includes("eyJ"), "no partial JWT at the line cap");
+});
+
+test("review 4: refusals Minion makes are coalesced to one panel log line a second per grant, carrying the count", async () => {
+  const w = world();
+  const g = await w.attach();
+  const logs = () => w.L.filter((l) => l[0] === "push" && l[2].op === "log").map((l) => l[2]);
+  for (let i = 0; i < 300; i++) await assert.rejects(w.act("click", {}), (e) => e.refusal === true);
+  assert.equal(logs().length, 1, "300 refusals in one instant, one line");
+  assert.ok(logs().every((l) => l.grantId === g.grant.id && l.ok === false));
+  await w.clock.advance(1100);
+  await assert.rejects(w.act("click", {}));
+  assert.equal(logs().length, 2);
+  assert.match(logs()[1].note, /\+299 more/);
+  assert.ok(logs()[1].note.length <= 200);
+});
+
+// KNOWN RESIDUAL (agent-proxy.md ~57, ~232): the pid comes from the request, so any local process running as the operator's user can claim the pid
+// of a granted pane. The socket's mode is the boundary the spec accepts. This test documents that; a future peer-pid check must flip it on purpose.
+test("review 5 (known residual): a forged pid of the granted pane is accepted, because the binding trusts the caller-supplied pid", async () => {
+  const w = world();
+  await w.attach();
+  assert.ok(w.ps.get(720) === 1, "720 is a process outside the session");
+  await assert.rejects(w.act("tabs", {}, 720), (e) => e.message === NO_GRANT, "its own pid is refused");
+  assert.ok(await w.act("tabs", {}, 700), "claiming the pane's pid from that same process is answered");
+});
