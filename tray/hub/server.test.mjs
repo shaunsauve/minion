@@ -283,6 +283,25 @@ test("SC18: plugin op ctx includes cwd from the MCP args", async () => {
   await claim.close();
 });
 
+test("S1: the five schedule ops refuse a non-agent caller with the spec's sentence and refuse a pid argument; other ops keep their wording", async () => {
+  const fx = makeFixture({ short: true });
+  process.env.IAHP_USAGE_ROOT = fx.root;
+  const seen = [];
+  const ops = createOpTable({ call: async (plugin, name, args, ctx) => { seen.push({ name, args, ctx }); return { ok: true }; } });
+  const five = ["schedule_list", "schedule_preview", "schedule_add", "schedule_update", "schedule_remove"];
+  for (const n of [...five, "browser_open"]) ops.register(n, "x");
+  const hub = createHub({ records: createRecords({ dir: path.join(fx.root, "hub") }), live: { windows: () => ({}), checkedAt: () => null, notBefore: () => null }, ops });
+  const sock = path.join(fx.root, "hub.sock");
+  const claim = await claimHub(sock, hub.handle);
+  for (const n of five) {
+    await assert.rejects(askHub(sock, { op: n, args: {}, src: "ext:chrome" }), (e) => e.message === "Refused: schedules are managed from an agent's MCP door.", n);
+    await assert.rejects(askHub(sock, { op: n, args: { pid: 4242 }, src: "mcp:claude" }), (e) => e.message === "Refused: unknown field pid.", n);
+  }
+  await assert.rejects(askHub(sock, { op: "browser_open", args: {}, src: "ext:chrome" }), (e) => e.message === "Refused: that op is for agents.");
+  assert.equal(seen.length, 0, "none of the refused calls reached the plugin");
+  await claim.close();
+});
+
 test("claimHub lineLimit(conn): a link conn takes a 1.2 MB line, every other conn is cut off over 64 KB (E80 S3a)", async () => {
   const sock = path.join(short(), "h.sock");
   const seen = [];

@@ -140,6 +140,8 @@ export function createBrowserLinks({ setTimer = setTimeout, clearTimer = clearTi
   };
 }
 
+const SCHEDULE_OPS = new Set(["schedule_list", "schedule_preview", "schedule_add", "schedule_update", "schedule_remove"]);
+
 export function createHub({ records, live, env = {}, now = Date.now, levels, ops, links, services, userData, setTimer = setTimeout, clearTimer = clearTimeout }) {
   const watching = new Map(); // profile -> {timer, src}: the panes a panel is watching, one per browser profile
   async function dispatch({ op, args, src, env: relayEnv, cwd: reqCwd }, conn) {
@@ -159,7 +161,10 @@ export function createHub({ records, live, env = {}, now = Date.now, levels, ops
     if (op === "panel") return panel(args, src, conn);
     if (ops?.owner(op) !== undefined) {
       if (op === PANEL_OP) throw refusal("Refused: that op is for the browser's side panel.");
-      if (!src.startsWith("mcp:")) throw refusal("Refused: that op is for agents.");
+      const sched = SCHEDULE_OPS.has(op);
+      if (!src.startsWith("mcp:")) throw refusal(sched ? "Refused: schedules are managed from an agent's MCP door." : "Refused: that op is for agents.");
+      // The schedule ops never use the caller's pid, so a pid argument is an unknown field there (the engine's own sentence).
+      if (sched && isObj(args) && "pid" in args) throw refusal("Refused: unknown field pid.");
       const cwd = typeof reqCwd === "string" ? reqCwd : (isObj(args) && typeof args.cwd === "string" ? args.cwd : undefined);
       // The caller's own pid (the relay's, or the `minion browser` command's) goes to the plugin as ctx.pid and not as an argument it could mistake for its own.
       const { pid: argPid, ...plain } = isObj(args) ? args : {};
