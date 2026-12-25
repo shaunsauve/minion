@@ -52,11 +52,6 @@
     return o;
   }
   function isSecret(o) { return String(o.type || "").toLowerCase() === "password" || SECRET_AC.test(o.autocomplete || ""); }
-  /* The focused field, or the element at a point, judged inside the page by this fixed function (never the agent's text). unknown: a frame, which cannot be looked into. */
-  var WHO = "function(e){var f=/^(iframe|frame|object|embed)$/i;while(e&&e.shadowRoot&&e.shadowRoot.activeElement&&e===document.activeElement)e=e.shadowRoot.activeElement;" +
-    "if(!e||e===document.body||e===document.documentElement)return{editable:false,secret:false,file:false};if(f.test(e.tagName))return{unknown:true};" +
-    "var t=String(e.type||'').toLowerCase(),ac=String(e.getAttribute&&e.getAttribute('autocomplete')||'');" +
-    "return{editable:/^(input|textarea|select)$/i.test(e.tagName)||e.isContentEditable===true,secret:t==='password'||/one-time-code|current-password|new-password/i.test(ac),file:t==='file'}}";
   var KEYS = { Enter: [13, "Enter", "\r"], Tab: [9, "Tab"], Escape: [27, "Escape"], Backspace: [8, "Backspace"], Delete: [46, "Delete"], ArrowUp: [38, "ArrowUp"], ArrowDown: [40, "ArrowDown"], ArrowLeft: [37, "ArrowLeft"], ArrowRight: [39, "ArrowRight"], PageDown: [34, "PageDown"], PageUp: [33, "PageUp"], Home: [36, "Home"], End: [35, "End"] };
   var KEY_ALIAS = { Up: "ArrowUp", Down: "ArrowDown", Left: "ArrowLeft", Right: "ArrowRight", Esc: "Escape", Return: "Enter" };
   var MODBITS = { Alt: 1, Control: 2, Meta: 4, Shift: 8 };
@@ -174,6 +169,12 @@
       var p = g.attaching.get(tabId);
       if (!p) {
         p = dcall("attach", { tabId: tabId }, "1.3").then(function () {
+          /* AP7: no file picker ever opens under a grant. Interception means Chrome shows no dialog and tells us instead (see onEvent); failing to set it up is failing to attach. */
+          return send_(tabId, "Page.enable").then(function () { return send_(tabId, "Page.setInterceptFileChooserDialog", { enabled: true }); }).then(null, function (e) {
+            dcall("detach", { tabId: tabId }).catch(function () {});
+            throw e;
+          });
+        }).then(function () {
           var st = { at: now(), lines: [], listening: false };
           if (g.ended || !grants.has(g.id)) { dcall("detach", { tabId: tabId }).catch(function () {}); throw refuse(TAKEN_BACK); }
           g.attached.set(tabId, st);
@@ -277,16 +278,40 @@
       if (backend === undefined) return Promise.reject(refuse(STALE));
       return send_(tabId, "DOM.describeNode", { backendNodeId: backend }).then(function (r) {
         var o = attrsOf(r && r.node && r.node.attributes);
-        return { backend: backend, name: String((r && r.node && r.node.nodeName) || "").toUpperCase(), secret: isSecret(o), file: String(o.type || "").toLowerCase() === "file" };
+        return Object.assign({ backend: backend }, fieldOf(r && r.node));
       }, function () { throw refuse(STALE); });
     }
-    /* What is focused now (or at x,y): null when the page would not say, which is treated as "cannot check" by the callers. */
-    function probe(tabId, x, y) {
-      var expr = x === undefined ? "(" + WHO + ")(document.activeElement)" : "(" + WHO + ")(document.elementFromPoint(" + Number(x) + "," + Number(y) + "))";
-      return send_(tabId, "Runtime.evaluate", { expression: expr, returnByValue: true }).then(function (r) {
-        var v = r && r.result && r.result.value;
-        return v && typeof v === "object" ? v : null;
-      }, function () { return null; });
+    /* A node judged from the browser's own description of it (DOM.describeNode), never from page script: the page cannot lie about itself here and closed shadow roots are visible. */
+    var FRAMES = /^(IFRAME|FRAME|OBJECT|EMBED)$/;
+    function fieldOf(node) {
+      var o = attrsOf(node && node.attributes), name = String((node && node.nodeName) || "").toUpperCase();
+      if (FRAMES.test(name)) return { name: name, unknown: true }; /* a frame's inside is another document: not looked into */
+      var ce = o.contenteditable !== undefined && o.contenteditable.toLowerCase() !== "false";
+      return { name: name, secret: isSecret(o), file: String(o.type || "").toLowerCase() === "file", editable: /^(INPUT|TEXTAREA|SELECT)$/.test(name) || ce };
+    }
+    /* What actually has focus now, asked of the browser's accessibility tree (it sees into open, nested and closed shadow roots and delegatesFocus hosts).
+       null when no focused node can be found or described: every caller treats that as "cannot check" and refuses (fail closed). */
+    function focusedField(tabId) {
+      return send_(tabId, "Accessibility.getFullAXTree").then(function (r) {
+        var hit = null, root = false;
+        ((r && r.nodes) || []).forEach(function (n) {
+          if (n.ignored || n.backendDOMNodeId == null) return;
+          var focused = (n.properties || []).some(function (q) { return q && q.name === "focused" && q.value && q.value.value === true; });
+          if (!focused) return;
+          var role = n.role && n.role.value, isRoot = role === "RootWebArea" || role === "WebArea";
+          if (!hit || !isRoot) { hit = n; root = isRoot; }
+        });
+        if (!hit) return null;
+        if (root) return { name: "BODY", secret: false, file: false, editable: false }; /* nothing in particular has focus */
+        return send_(tabId, "DOM.describeNode", { backendNodeId: hit.backendDOMNodeId }).then(function (d) { return d && d.node ? fieldOf(d.node) : null; });
+      }).then(null, function () { return null; });
+    }
+    /* The element under a point, for a click: null when it cannot be described. */
+    function fieldAt(tabId, x, y) {
+      return send_(tabId, "DOM.getNodeForLocation", { x: Math.round(x), y: Math.round(y) }).then(function (l) {
+        if (!l || l.backendNodeId == null) return null;
+        return send_(tabId, "DOM.describeNode", { backendNodeId: l.backendNodeId }).then(function (d) { return d && d.node ? fieldOf(d.node) : null; });
+      }).then(null, function () { return null; });
     }
     function checkField(f) {
       if (!f || f.unknown) throw refuse(UNCHECKED);
@@ -427,7 +452,7 @@
               return send_(id, "DOM.scrollIntoViewIfNeeded", { backendNodeId: n.backend }).then(function () { return send_(id, "DOM.getBoxModel", { backendNodeId: n.backend }); }).then(centre);
             });
           } else if (typeof a.x === "number" && typeof a.y === "number") {
-            pos = probe(id, a.x, a.y).then(function (f) { if (!f || f.unknown || f.file) throw refuse(f && f.file ? UPLOAD : UNCHECKED); return { x: a.x, y: a.y }; });
+            pos = fieldAt(id, a.x, a.y).then(function (f) { if (!f || f.unknown || f.file) throw refuse(f && f.file ? UPLOAD : UNCHECKED); return { x: a.x, y: a.y }; });
           } else throw refuse("browser_click needs a ref, or x and y.");
           return pos.then(function (p) { return recheck(g, call, id).then(function () { return mouse(id, p, a.button || "left", a.count || 1); }); }).then(function () { return settle(g, call, id, before); });
         });
@@ -436,7 +461,7 @@
         if (typeof a.text !== "string" || a.text.length > 5000) throw refuse("browser_type needs `text` of at most 5,000 characters.");
         return webTabUp(g, call, a).then(function (tab) {
           var id = tab.id, before = tab.url;
-          var target = a.ref !== undefined ? nodeOf(g, id, a.ref) : probe(id).then(function (f) { checkField(f); if (!f.editable) throw refuse("No field is focused; give a ref."); return null; });
+          var target = a.ref !== undefined ? nodeOf(g, id, a.ref) : focusedField(id).then(function (f) { checkField(f); if (!f.editable) throw refuse("No field is focused; give a ref."); return null; });
           return target.then(function (n) {
             if (n) { if (n.secret) throw refuse(PASSWORD); if (n.file) throw refuse(UPLOAD); }
             if (n && n.name === "SELECT") {
@@ -447,7 +472,9 @@
             var focus = n ? send_(id, "DOM.focus", { backendNodeId: n.backend }).then(function () {
               return inFunction(id, n.backend, a.clear === true ? "function(){if(typeof this.select==='function')this.select();else{var s=getSelection();s.selectAllChildren(this)}}" : "function(){try{if(typeof this.value==='string')this.setSelectionRange(this.value.length,this.value.length)}catch(e){}}");
             }, function () { throw refuse("That element cannot take typed text."); }) : Promise.resolve();
-            return focus.then(function () {
+            /* AP7: what took focus is judged now, after the focus move: an onfocus handler, a type flip, a delegating shadow host or a frame can all have put it somewhere else. */
+            var landed = n ? focus.then(function () { return focusedField(id); }).then(checkField) : focus;
+            return landed.then(function () {
               if (a.text) return send_(id, "Input.insertText", { text: a.text });
               return a.clear === true ? pressKey(id, "Backspace", []) : undefined;
             }).then(function () { return a.submit === true ? pressKey(id, "Enter", []) : undefined; });
@@ -460,7 +487,12 @@
         return webTabUp(g, call, a).then(function (tab) {
           var before = tab.url;
           /* A character can land in whatever has focus: a password field never takes one, whichever tool brought it there. */
-          var check = name.length === 1 ? probe(tab.id).then(function (f) { if (!f || f.unknown) throw refuse(UNCHECKED); if (f.secret) throw refuse(PASSWORD); }) : Promise.resolve();
+          /* Space and Enter open a file picker on a focused file input, so they are judged too. */
+          var check = name.length === 1 || name === "Enter" ? focusedField(tab.id).then(function (f) {
+            if (!f || f.unknown) throw refuse(UNCHECKED);
+            if (f.secret && name.length === 1) throw refuse(PASSWORD);
+            if (f.file && (name === " " || name === "Enter")) throw refuse(UPLOAD);
+          }) : Promise.resolve();
           return check.then(function () { return pressKey(tab.id, name, a.modifiers); }).then(function () { return settle(g, call, tab.id, before); });
         });
       },
@@ -521,6 +553,8 @@
           /* AP14: the script's first 200 characters are in the panel's log before it runs */
           logLine(g, { t: now(), tool: "evaluate", title: clip(tab.title, 120), url: safeUrl(tab.url), target: "script: " + clip(a.script, 200).replace(/[\r\n]/g, " "), ok: true, note: "" });
           return ensureDebugger(g, call, tab.id).then(function () {
+            /* AP14: the operator's untick during the attach wins; this is the last look before the script goes */
+            if (!g.scripts || g.ended) throw refuse(g.ended ? TAKEN_BACK : SCRIPTS_OFF);
             var timer = null;
             var late = new Promise(function (_, rej) { timer = setTimeout(function () { rej(refuse(NO_FINISH)); }, ms); });
             late.catch(function () {});
@@ -641,6 +675,10 @@
     });
     listen(api.debugger && api.debugger.onEvent, function (src, method, p) {
       if (!src || !p) return;
+      if (method === "Page.fileChooserOpened") { /* AP7: the picker was held back by Chrome; whatever call opened it is told no */
+        grants.forEach(function (g) { if (g.attached.has(src.tabId)) g.calls.forEach(function (c) { if (c.tabId === src.tabId) c.reject(refuse(UPLOAD)); }); });
+        return;
+      }
       var t, level, text;
       if (method === "Runtime.consoleAPICalled") {
         t = p.timestamp; level = p.type === "error" || p.type === "assert" ? "error" : p.type === "warning" ? "warning" : "info";
