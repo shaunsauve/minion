@@ -57,9 +57,17 @@ export function claudeLastAt(tail, fallback) {
   return last ? Math.min(last, fallback) : fallback;
 }
 
+// An isolated launch (MINION_USER_DATA set) must not read the operator's logs through folder variables its shell exported: the swapped HOME
+// moves every default, but CLAUDE_CONFIG_DIR / CODEX_HOME / XDG_DATA_HOME would still name real folders (T-SANDBOX-LEAKS).
+export const sandboxedEnv = (env = process.env) => {
+  if (!env.MINION_USER_DATA) return env;
+  const { CLAUDE_CONFIG_DIR, CODEX_HOME, XDG_DATA_HOME, ...rest } = env;
+  return rest;
+};
+
 // Every place a family's logs can be: [{family, dir, login}]. `accounts` is minion.accounts.list() ({id, name, provider, launchEnv}); a root belonging to
 // one of them is shown under its name, the way the Usage page names it. A home that is not an account's is shown by its folder name.
-export function logRoots({ home = os.homedir(), usageRoot = path.join(home, ".config", "iahp-usage"), accounts = [], env = process.env } = {}) {
+export function logRoots({ home = os.homedir(), usageRoot = path.join(home, ".config", "iahp-usage"), accounts = [], env = sandboxedEnv() } = {}) {
   const out = [];
   const seen = new Set();
   // Minion tells us which login folders are each account's (accounts[].dirs, matched by identity in core); a CLAUDE_CONFIG_DIR an account
