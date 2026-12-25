@@ -114,7 +114,7 @@ export function iconSvg(provider) {
 // The yellow and red lines come from the Appearance settings (appearance.mjs), so every level below is computed here.
 let activeIds = new Set(); // tray/live.mjs: the accounts on the one working-now list (a live agent CLI whose matched log worked in the last 30 s)
 // Each row carries its provider's catalog card (template, glance default, window labels) so the glance reads no window literals of its own.
-const cardOf = (provider) => { const c = PROVIDERS.find((p) => p.id === provider); return c ? { glanceTemplate: c.glanceTemplate, glanceDefault: c.glanceDefault, windows: c.windows.map(({ key, label, class: cls }) => ({ key, label, class: cls })) } : null; };
+const cardOf = (provider) => { const c = PROVIDERS.find((p) => p.id === provider); return c ? { glanceTemplate: c.glanceTemplate, glanceDefault: c.glanceDefault, name: c.name, windows: c.windows.map(({ key, label, class: cls }) => ({ key, label, class: cls })) } : null; };
 const glanceRows = (rows) => buildRows(rows, refresher.windows(), iconSvg, newestWeb(), levelsOf(appearanceNow()), activeIds).map((r) => ({ ...r, card: cardOf(r.provider) }));
 
 // Test-only: IAHP_FAKE_USAGE=<json file of {accountId: {ok, line, windows}}> answers for the listed accounts

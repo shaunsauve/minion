@@ -12,7 +12,10 @@ import { PROVIDERS } from "../usage/catalog.mjs";
 // id/name/icon come from the provider catalog; Antigravity has a usage account and no skill roots of its own (spec P7).
 // Skills says ChatGPT where the usage catalog says Codex.
 const SKILL_NAME = { chatgpt: "ChatGPT" };
-export const MODELS = PROVIDERS.filter((p) => p.id !== "antigravity").map((p) => ({ id: p.id, name: SKILL_NAME[p.id] ?? p.name, icon: p.icon.replace(/\.svg$/, "") }));
+// The skills page keeps its own order (the catalog's is the usage page's); a provider added to the catalog lands after these, in catalog order.
+const SKILL_ORDER = ["claude", "chatgpt", "gemini", "grok", "minimax"];
+const rank = (id) => (SKILL_ORDER.includes(id) ? SKILL_ORDER.indexOf(id) : SKILL_ORDER.length);
+export const MODELS = PROVIDERS.filter((p) => p.id !== "antigravity").sort((a, b) => rank(a.id) - rank(b.id)).map((p) => ({ id: p.id, name: SKILL_NAME[p.id] ?? p.name, icon: p.icon.replace(/\.svg$/, "") }));
 export const MODEL_IDS = MODELS.map((m) => m.id);
 export const modelName = (id) => MODELS.find((m) => m.id === id)?.name ?? id;
 

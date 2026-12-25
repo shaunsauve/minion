@@ -141,18 +141,22 @@
     }
     const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 
-    // R3: 5h and week; a provider without them shows its first two windows; any other window only once it is yellow or red.
+    // R3: the card's glanceDefault windows (providers.json); a provider with none of them shows its first two windows; any other window only once it is yellow or red.
+    // `card` is the row's catalog card, sent by main (null for a provider the catalog does not know: no defaults, no labels, no groups).
     // Levels come from main (refresh.mjs levelOf, R1). The one time the page computes them is an Appearance broadcast (below): the rows it
     // holds are re-levelled with the same function so the bars change at once, before the next round brings main's own.
-    function shown(windows) {
-      const base = windows.filter((w) => w.key === "5h" || w.key === "week");
+    function shown(windows, card) {
+      const base = windows.filter((w) => card?.glanceDefault?.includes(w.key));
       const core = base.length ? base : windows.slice(0, 2);
       return windows.filter((w) => core.includes(w) || w.level !== "ok");
     }
-    const LABEL = (key) => key === "bot" ? "Grok Bot" : key === "included" ? "week" : key.replace(/^week /, "");
+    // A window the card does not list keeps its key as the label (minus a leading "week ").
+    const LABEL = (key, card) => card?.windows?.find((x) => x.key === key)?.label ?? key.replace(/^week /, "");
     // Operator, 2026-12-10: "it shouldn't be grok bot and grok as separate, it should stick to the sub-week and week windows for each, just more
-    // compact I think". A window with a short name here joins the period's row (both Grok meters are long, as sparkspan.mjs windowClass says).
-    const GROUP = { included: ["week", "Grok"], bot: ["week", "Grok Bot"] };
+    // compact I think". The grok-split template puts every week-class window the card lists into one "week" row; each meter is named by its
+    // label (the one labelled "week" by the provider's name, a leading provider name dropped: "Grok Bot" shows as "Bot", as the % column is tight).
+    const groupOf = (card, key) => (card?.glanceTemplate === "grok-split" && card.windows.find((x) => x.key === key)?.class === "week" ? "week" : null);
+    const memberName = (card, key) => { const l = LABEL(key, card); return l === "week" ? card.name : l.startsWith(card.name + " ") ? l.slice(card.name.length + 1) : l; };
 
     // H10: a web bar is the browser's own report, so it says so and when (hh:mm, as the card writes a clock).
     const pad = (n) => String(n).padStart(2, "0");
@@ -180,7 +184,7 @@
     const partCaption = (w) => partList(w).map(([, n, v]) => n + " " + pctWords(v)).join(" \u00b7 ");
     const partAria = (w) => partList(w).map(([, n, v]) => n + " " + pctWords(v) + " used").join(", ");
 
-    function winBar(w, name) {
+    function winBar(w, name, card) {
       const left = Math.round(w.left);
       const bar = el("span", "bar " + w.level);
       const fill = document.createElement("i");
@@ -190,7 +194,7 @@
       bar.append(fill, tick);
       // Product slices (Chat/Build/Other) stay on the account tile. Glance is how much of the week is left.
       // This name is not describe; a screen reader on the bar still needs the same level phrase.
-      if (w.parts) { bar.setAttribute("role", "img"); bar.setAttribute("aria-label", LABEL(w.key) + " " + left + "% left" + (w.level === "bad" ? ", low" : w.level === "warn" ? ", getting low" : "")); }
+      if (w.parts) { bar.setAttribute("role", "img"); bar.setAttribute("aria-label", LABEL(w.key, card) + " " + left + "% left" + (w.level === "bad" ? ", low" : w.level === "warn" ? ", getting low" : "")); }
       const pct = el("span", "pct " + (w.level === "ok" ? "" : w.level));
       if (name) pct.append(el("span", "pn", name));
       if (w.level !== "ok") pct.append(glyph(w.level));
@@ -200,38 +204,38 @@
         bar.title = why; pct.title = why;
       }
       if (w.capped) { // R13: the week is used up, so this short window shows 0; its own number is the hint
-        const why = LABEL(w.key) + " " + Math.round(w.own) + "% on its own; the week is used up";
+        const why = LABEL(w.key, card) + " " + Math.round(w.own) + "% on its own; the week is used up";
         bar.title = why; pct.title = why;
         if (!w.parts) { bar.setAttribute("role", "img"); bar.setAttribute("aria-label", why); }
       }
       return [bar, pct];
     }
-    function winCells(grid, w) {
-      const [bar, pct] = winBar(w);
-      const wl = el("span", "wl", LABEL(w.key));
+    function winCells(grid, w, card) {
+      const [bar, pct] = winBar(w, undefined, card);
+      const wl = el("span", "wl", LABEL(w.key, card));
       if (bar.title) wl.title = bar.title;
       grid.append(wl, bar, pct);
     }
     // Windows of one period (Grok's two weekly meters) share a row: "week" is the label, each meter a thin bar, its name beside the %.
-    function groupCells(grid, name, ws) {
+    function groupCells(grid, name, ws, card) {
       const g = el("span", "grp");
       g.append(el("span", "wl", name));
       for (const w of ws) {
         // The 58px % column is the one tight spot: "Grok Bot" shortens to "Bot" here only (operator, 2026-12-10).
-        const [bar, pct] = winBar(w, GROUP[w.key][1].replace(/^Grok Bot$/, "Bot"));
+        const [bar, pct] = winBar(w, memberName(card, w.key), card);
         g.append(bar, pct);
       }
       grid.append(g);
     }
     // Rows in order; a period with more than one grouped window becomes one row, anything else draws as before.
-    function winRows(grid, windows) {
+    function winRows(grid, windows, card) {
       const done = new Set();
       for (const w of windows) {
         if (done.has(w)) continue;
-        const g = GROUP[w.key];
-        const mates = g ? windows.filter((x) => GROUP[x.key]?.[0] === g[0]) : [];
-        if (mates.length > 1) { mates.forEach((x) => done.add(x)); groupCells(grid, g[0], mates); }
-        else winCells(grid, w);
+        const g = groupOf(card, w.key);
+        const mates = g ? windows.filter((x) => groupOf(card, x.key) === g) : [];
+        if (mates.length > 1) { mates.forEach((x) => done.add(x)); groupCells(grid, g, mates, card); }
+        else winCells(grid, w, card);
       }
     }
 
@@ -239,7 +243,7 @@
       const now = row.active ? ", active now" : "";
       if (row.state === "signin") return row.name + ": not signed in" + now;
       if (row.state !== "ok") return row.name + ": " + (row.line || "no answer") + now;
-      return row.name + ": " + row.windows.map((w) => LABEL(w.key) + " " + Math.round(w.left) + "% left" + (w.level === "bad" ? ", low" : w.level === "warn" ? ", getting low" : "")).join("; ") + now;
+      return row.name + ": " + row.windows.map((w) => LABEL(w.key, row.card) + " " + Math.round(w.left) + "% left" + (w.level === "bad" ? ", low" : w.level === "warn" ? ", getting low" : "")).join("; ") + now;
     }
 
     let timer = null;
@@ -315,7 +319,7 @@
         item.append(name);
         if (row.state === "ok" && row.windows.length) {
           const grid = el("span", "wins");
-          winRows(grid, shown(row.windows));
+          winRows(grid, shown(row.windows, row.card), row.card);
           item.append(grid);
         } else if (row.state === "checking") {
           const grid = el("span", "wins");
