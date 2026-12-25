@@ -9,6 +9,7 @@ import { promisify } from "node:util";
 import { credentialAdd, credentialDel, credentialGet, credentialSet, trashDirectory } from "../platform.mjs";
 import { checkRenewal } from "./renewals.mjs";
 import { usedRepos } from "../history/store.mjs";
+import { PROVIDERS } from "./catalog.mjs";
 import { AGY_SIGN_IN, agyDir, agyVersion } from "./agy.mjs";
 
 const exec = promisify(execFile);
@@ -16,15 +17,9 @@ const SERVICE = "minion-plan";
 const LEGACY_SERVICE = "iahp-plan"; // leftover MiniMax items until remove/re-auth
 
 // icons/: claude and googlegemini (as gemini) from simple-icons@14.0.0 (CC0); grok from @lobehub/icons-static-svg@1.107.0 (MIT); minimax from the same @lobehub/icons-static-svg@1.107.0 (MIT); codex (for the chatgpt id) from the same @lobehub/icons-static-svg@1.107.0 (MIT). openai is no longer used.
-export const PROVIDERS = [
-  { id: "claude", name: "Claude", icon: "claude.svg" },
-  { id: "grok", name: "Grok", icon: "grok.svg" },
-  { id: "minimax", name: "MiniMax", icon: "minimax.svg" },
-  { id: "chatgpt", name: "Codex", icon: "codex.svg" },
-  { id: "gemini", name: "Gemini", icon: "gemini.svg" },
-  // Antigravity: one account, the `agy` login on this Mac, read through `agy usage --json` (agy.mjs). No home of its own.
-  { id: "antigravity", name: "Antigravity", icon: "antigravity.svg" },
-];
+// The type list is the bundled catalog (usage/catalog.mjs, providers.json); a missing or invalid file stops the boot.
+// Antigravity: one account, the `agy` login on this Mac, read through `agy usage --json` (agy.mjs). No home of its own.
+export { PROVIDERS };
 
 // Tests and live checks point this at a scratch folder; never swap HOME.
 export function usageRoot() {
