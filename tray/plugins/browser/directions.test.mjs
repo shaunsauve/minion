@@ -43,7 +43,7 @@ function world({ screens = [], hook } = {}) {
   };
   const panel = createPanel({ exec, projects: async () => [{ id: "p1", name: "api", path: "/work/api" }], accounts: async () => [], dataDir: dir, minionBin: bin, folderExists: () => true, profileInfo: async () => INFO,
     ...link, setTimer: clock.setTimer, clearTimer: clock.clearTimer, now: clock.now, log: (...a) => logged.push(a.join(" ")) });
-  const attach = (sessionId = "$1", windowId = 4, extra = {}) => panel.request("attach", { sessionId, windowId, ...extra }, PROFILE);
+  const attach = (sessionId = "$1", windowId = 4, extra = {}) => panel.request("attach", { engine: "chromium", sessionId, windowId, ...extra }, PROFILE);
   const act = (tool, args = {}, pid = 900) => panel.act({ tool, args }, { src: "mcp:claude", pid });
   // every message Minion typed: the set-buffer text, with the paste and Enter that carried it
   const typed = () => {
@@ -138,7 +138,7 @@ test("A373: each end event maps to its exact reason; the tmux session ending typ
 
 test("A351: Start makes the grant for the panel's window, then types the directions after the first non-empty frame; a screen that stays empty gets them at 5 s; once", async () => {
   const w = world({ screens: ["", "  \n", "claude ready\n"] });
-  const r = await w.panel.request("start", { cli: "claude", project: "/work/api", windowId: 4 }, PROFILE);
+  const r = await w.panel.request("start", { engine: "chromium", cli: "claude", project: "/work/api", windowId: 4 }, PROFILE);
   assert.equal(r.session.id, "$9");
   assert.equal(r.grant.windowId, 4);
   assert.deepEqual((await w.panel.request("sessions", {}, PROFILE)).sessions.find((s) => s.id === "$9").grant, { windowId: 4 }, "the grant exists");
@@ -153,7 +153,7 @@ test("A351: Start makes the grant for the panel's window, then types the directi
   assert.equal(w.typed().length, 1, "typed once");
 
   const slow = world();
-  await slow.panel.request("start", { cli: "claude", project: "/work/api", windowId: 4, allowScripts: true }, PROFILE);
+  await slow.panel.request("start", { engine: "chromium", cli: "claude", project: "/work/api", windowId: 4, allowScripts: true }, PROFILE);
   await slow.clock.advance(4500);
   assert.equal(slow.typed().length, 0);
   await slow.clock.advance(1000);
@@ -162,7 +162,7 @@ test("A351: Start makes the grant for the panel's window, then types the directi
 
   // a grant that ends before the directions are typed gets none, and its notice is not owed either
   const quick = world();
-  const q = await quick.panel.request("start", { cli: "claude", project: "/work/api", windowId: 4 }, PROFILE);
+  const q = await quick.panel.request("start", { engine: "chromium", cli: "claude", project: "/work/api", windowId: 4 }, PROFILE);
   await quick.panel.request("stop", { grantId: q.grant.id }, PROFILE);
   await quick.clock.advance(6000);
   assert.deepEqual(quick.typed(), [], "no directions into a session whose grant is gone, and no notice to a session never told");
@@ -172,17 +172,17 @@ test("A351: Start in a window that already holds a grant is refused before tmux 
   const w = world();
   await w.attach("$1", 4);
   const before = w.L.length;
-  await assert.rejects(w.panel.request("start", { cli: "claude", project: "/work/api", windowId: 4 }, PROFILE), (e) => e.refusal && /already has the browser/.test(e.message));
+  await assert.rejects(w.panel.request("start", { engine: "chromium", cli: "claude", project: "/work/api", windowId: 4 }, PROFILE), (e) => e.refusal && /already has the browser/.test(e.message));
   assert.equal(w.L.slice(before).some((l) => l[2] === "new-session"), false);
   const n = world();
-  const r = await n.panel.request("start", { cli: "claude", project: "/work/api" }, PROFILE);
+  const r = await n.panel.request("start", { engine: "chromium", cli: "claude", project: "/work/api" }, PROFILE);
   assert.equal(r.grant, undefined);
   await n.clock.advance(6000);
   assert.equal(n.typed().length, 0);
 });
 
 // ---- E80 S5 review fixes ----
-const startIn = (w) => w.panel.request("start", { cli: "claude", project: "/work/api", windowId: 4 }, PROFILE);
+const startIn = (w) => w.panel.request("start", { engine: "chromium", cli: "claude", project: "/work/api", windowId: 4 }, PROFILE);
 const pastesTo = (w) => w.L.filter((l) => l[0] === "exec" && l[2] === "paste-buffer").map((l) => l.at(-1));
 
 test("review 1: Start records the CLI's own pane; a shell split in before it never gets the directions, and a shell left after the CLI quits gets no notice", async () => {

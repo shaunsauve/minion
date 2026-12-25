@@ -111,8 +111,6 @@ export function createPanel({ exec, realpath = (p) => p, projects = async () => 
       return row;
     },
     // S5: the directions, with the absolute path of `minion` (the CLI door) and the browser's own name and label.
-    // S6: the engine is the link's own browser (the Browsers page's name for `ext:firefox`).
-    engineOf: async (profile) => ((await Promise.resolve(profileInfo(profile)).catch(() => ({})))?.browser === "Firefox" ? "firefox" : "chromium"),
     directionsFor: async (g) => {
       const info = await Promise.resolve(profileInfo(g.profile)).catch(() => ({}));
       return directionsText({ bin: path.resolve(minionBin ?? defaultMinionBin()), browser: info?.browser ?? "your browser", label: info?.label ?? "this profile", scripts: g.scripts, engine: g.engine });
@@ -149,7 +147,7 @@ export function createPanel({ exec, realpath = (p) => p, projects = async () => 
     // let tmux run anything. Only after both pass does tmux run, and then it is the one `new-session` below, as argv (no shell).
     // S5 (Flow 1 steps 5-6): with `windowId` (the panel's own, put there by the extension from its port) the grant for that window is made once the session is up,
     // and the directions are typed after the first non-empty frame or 5 s.
-    async start({ cli, project, account, windowId, allowScripts } = {}, profile) {
+    async start({ cli, project, account, windowId, allowScripts, engine } = {}, profile) {
       if (typeof cli !== "string" || !Object.hasOwn(CLIS, cli)) throw refuse("that is not an agent Minion can start");
       if (!CLIS[cli].supported) throw refuse(`${cli} cannot be started from the panel yet`);
       if (typeof project !== "string" || !project) throw refuse("pick a project");
@@ -216,7 +214,7 @@ export function createPanel({ exec, realpath = (p) => p, projects = async () => 
           const session = { id, name, project: built.cwd, cli };
           if (windowId === undefined) return { session };
           try {
-            const { grant } = await grants.attach(profile, { sessionId: id, windowId, allowScripts, later: true, cliPane });
+            const { grant } = await grants.attach(profile, { sessionId: id, windowId, allowScripts, later: true, cliPane, engine });
             grants.directWhenDrawn(grant.id);
             return { session, grant };
           } catch (e) { return { session, grantError: String(e?.message ?? e).slice(0, 200) }; } // the session is running; the operator can still Hand off

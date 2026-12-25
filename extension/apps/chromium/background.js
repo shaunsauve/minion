@@ -67,6 +67,8 @@ function toNative(obj) {
     return true;
   } catch (e) { return false; }
 }
+/* E80 S6: the engine is what this browser lacks, not a user-agent string; Minion takes it from here and refuses a grant that does not carry it. */
+var ENGINE = api.debugger ? "chromium" : "firefox";
 var grants = typeof MinionGrants !== "undefined" ? MinionGrants.create({
   api: api,
   send: toNative,
@@ -107,11 +109,12 @@ function panelUp(p, msg) {
   }
   if (msg.req === "attach" || msg.req === "start") {
     /* Hand off and Start are gestures in this window's own panel: the window is the port's, whatever the page said (AP3). */
-    if (msg.req === "attach") args = { sessionId: args.sessionId, windowId: wid };
+    if (msg.req === "attach") args = { sessionId: args.sessionId, windowId: wid, engine: ENGINE };
     else { /* E80 S5: Start makes the same grant, so it carries the same two things and nothing else the page might add */
       var s = { cli: args.cli, project: args.project };
       if (args.account !== undefined && args.account !== null && args.account !== "") s.account = args.account;
       s.windowId = wid;
+      s.engine = ENGINE;
       args = s;
     }
     if (msg.args && msg.args.move === true && msg.req === "attach") args.move = true;

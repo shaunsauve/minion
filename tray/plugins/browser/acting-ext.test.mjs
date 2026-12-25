@@ -367,7 +367,7 @@ test("A369/A371: Hand off carries Allow scripts only as the panel's own boolean;
   b.port.say({ op: "panel", id: 1, req: "attach", args: { sessionId: "$1", windowId: 99, allowScripts: true } });
   await b.tick();
   const up = b.native.find((m) => m.op === "panel" && m.req === "attach");
-  assert.deepEqual(up.args, { sessionId: "$1", windowId: 1, allowScripts: true }, "this window's id, the panel's tick");
+  assert.deepEqual(up.args, { sessionId: "$1", windowId: 1, engine: "chromium", allowScripts: true }, "this window's id, the panel's tick");
   b.nativePort.deliver({ op: "panel", id: up.id, ok: true, result: { grant: { id: "g1", windowId: 1, sessionId: "$1", session: "api", scripts: true } } });
   await b.tick();
   const tool = (reqId, args) => b.nativePort.deliver({ op: "tool", reqId, grantId: "g1", tool: "evaluate", args });
@@ -522,7 +522,7 @@ test("A351/A369: Start carries this window's id (the port's, not the page's) and
   b.port.say({ op: "panel", id: 1, req: "start", args: { cli: "claude", project: "/p", account: "a1", windowId: 99, allowScripts: true } });
   await b.tick();
   const up = b.native.find((m) => m.op === "panel" && m.req === "start");
-  assert.deepEqual(up.args, { cli: "claude", project: "/p", account: "a1", windowId: 1, allowScripts: true }, "the window is the port's");
+  assert.deepEqual(up.args, { cli: "claude", project: "/p", account: "a1", windowId: 1, engine: "chromium", allowScripts: true }, "the window is the port's");
   b.nativePort.deliver({ op: "panel", id: up.id, ok: true, result: { session: { id: "$9", name: "mx-claude-aaaa" }, grant: { id: "g1", windowId: 1, sessionId: "$9", session: "mx-claude-aaaa", scripts: true } } });
   await b.tick();
   assert.deepEqual(b.got.at(-1).result.grant.id, "g1");
@@ -533,7 +533,7 @@ test("A351/A369: Start carries this window's id (the port's, not the page's) and
   b.port.say({ op: "panel", id: 2, req: "start", args: { cli: "grok", project: "/q", allowScripts: "yes" } });
   await b.tick();
   const up2 = b.native.filter((m) => m.op === "panel" && m.req === "start").at(-1);
-  assert.deepEqual(up2.args, { cli: "grok", project: "/q", windowId: 1 });
+  assert.deepEqual(up2.args, { cli: "grok", project: "/q", windowId: 1, engine: "chromium" });
   b.nativePort.deliver({ op: "panel", id: up2.id, ok: true, result: { session: { id: "$8", name: "mx-grok-bbbb" }, grant: { id: "g2", windowId: 1, sessionId: "$8", session: "mx-grok-bbbb", scripts: true } } });
   await b.tick();
   b.nativePort.deliver({ op: "tool", reqId: "r2", grantId: "g2", tool: "evaluate", args: { tabId: 11, script: "1" } });

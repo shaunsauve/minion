@@ -39,7 +39,7 @@ function world({ ask, notice = 0 } = {}) {
     push: (profile, msg) => { L.push(["push", profile, msg]); return true; },
   };
   const panel = createPanel({ exec, projects: async () => PROJECTS, accounts: async () => [], dataDir: dir, ...link, setTimer: clock.setTimer, clearTimer: clock.clearTimer, now: clock.now ?? Date.now, log: (...a) => logged.push(a.join(" ")) });
-  const attach = (sessionId = "$1", windowId = 4, extra = {}, profile = PROFILE) => panel.request("attach", { sessionId, windowId, ...extra }, profile);
+  const attach = (sessionId = "$1", windowId = 4, extra = {}, profile = PROFILE) => panel.request("attach", { engine: "chromium", sessionId, windowId, ...extra }, profile);
   const act = (tool, args = {}, pid = 900) => panel.act({ tool, args }, { src: "mcp:claude", pid });
   return { L, sessions, ps, panel, attach, act, clock, logged, dir, sent };
 }

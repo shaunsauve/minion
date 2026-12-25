@@ -119,7 +119,7 @@ function shape(tool, res) {
 // deps: tmux(args) -> {code, out}; ps() -> Map(pid -> ppid) | null; panes() -> parsed panes | null; sessions() -> Map(id -> {name, created}) | null;
 // rowOf(sessionId) -> the listed agent session, or throws a refusal; ask(profile, msg) -> the browser's result; push(profile, msg) -> bool;
 // directionsFor(grant) -> the text typed at grant start (S5; null types nothing).
-export function createGrants({ tmux, ps, panes, sessions, rowOf, ask, push, directionsFor = async () => null, engineOf = async () => "chromium", now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout, log = () => {} }) {
+export function createGrants({ tmux, ps, panes, sessions, rowOf, ask, push, directionsFor = async () => null, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout, log = () => {} }) {
   const table = new Map(); // grant id -> grant
   let next = 1;
   let timer = null;
@@ -197,12 +197,13 @@ export function createGrants({ tmux, ps, panes, sessions, rowOf, ask, push, dire
 
   // ---- the hand-off ----
   // `later` is Start: the directions wait for the CLI to draw (directWhenDrawn); Hand off types them as soon as the grant exists.
-  async function attach(profile, { sessionId, windowId, move, allowScripts, later, cliPane } = {}) {
+  async function attach(profile, { sessionId, windowId, move, allowScripts, later, cliPane, engine } = {}) {
     if (!Number.isInteger(windowId) || windowId < 0) throw refuse("that is not a window");
+    // E80 S6: the extension says which engine it is (what it lacks, not what it is called); a grant that does not say gets no tool table, and nothing defaults to Chromium's.
+    if (engine !== "firefox" && engine !== "chromium") throw refuse("This browser did not say which engine it is, so nothing was handed over. Update the Minion extension.");
     const row = await rowOf(sessionId);
     const live = await sessions();
     if (!live?.has(sessionId)) throw refuse("tmux did not answer; try again");
-    const engine = (await engineOf(profile).catch(() => "chromium")) === "firefox" ? "firefox" : "chromium"; // before the claims below: no await may sit between them and table.set
     const bySession = [...table.values()].find((g) => g.sessionId === sessionId);
     const byWindow = [...table.values()].find((g) => g.profile === profile && g.windowId === windowId);
     if (!move && bySession) throw refuse(`That session is already handed to window ${bySession.windowId}. Use Move here to take it.`);

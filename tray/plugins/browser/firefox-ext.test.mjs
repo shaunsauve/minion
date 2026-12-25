@@ -281,10 +281,10 @@ test("F3/F5/F6: shadow hosts, non-web pages, read-only, disabled and contentedit
   const sent = [];
   b.fields.email.form = { requestSubmit: () => sent.push("requestSubmit") };
   assert.equal((await b.ask("type", { ref: ref(b.fields.email), text: "q", submit: true })).ok, true);
-  assert.deepEqual([sent, b.fields.email.events.filter((e) => e.startsWith("key"))], [["requestSubmit"], []]);
+  assert.deepEqual([sent, [...b.fields.email.events].filter((e) => e.startsWith("key"))], [["requestSubmit"], []]);
   b.fields.email.form = null; b.fields.email.events.length = 0;
   assert.equal((await b.ask("type", { ref: ref(b.fields.email), text: "q", submit: true })).ok, true);
-  assert.deepEqual(b.fields.email.events.filter((e) => e.startsWith("key")), ["keydown", "keypress", "keyup"]);
+  assert.deepEqual([...b.fields.email.events].filter((e) => e.startsWith("key")), ["keydown", "keypress", "keyup"]);
 });
 
 test("F6: the Firefox manifest asks for webNavigation", () => {

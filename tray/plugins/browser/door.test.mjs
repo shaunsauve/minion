@@ -59,10 +59,10 @@ test("A353/A364 (private tmux): `minion browser tabs '{}'` run inside the grante
     const call = (op, args) => new Promise((resolve) => { const id = ++n; replies.set(id, resolve); link.write(JSON.stringify({ id, op, src: "ext:chrome", args }) + "\n"); });
     assert.equal((await call("link", { profile: PROFILE })).ok, true);
 
-    const started = await call("panel", { req: "start", args: { cli: "claude", project: proj } });
+    const started = await call("panel", { req: "start", args: { engine: "chromium", cli: "claude", project: proj } });
     assert.equal(started.ok, true, JSON.stringify(started));
     const session = started.result.session;
-    const granted = await call("panel", { req: "attach", args: { sessionId: session.id, windowId: 4 } });
+    const granted = await call("panel", { req: "attach", args: { engine: "chromium", sessionId: session.id, windowId: 4 } });
     assert.equal(granted.ok, true, JSON.stringify(granted));
 
     // a command run in a SECOND pane of the granted session, and one in another private session

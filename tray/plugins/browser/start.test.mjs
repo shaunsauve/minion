@@ -61,7 +61,7 @@ test("A352: start refuses an off CLI, an unknown CLI, an unregistered project, a
   assert.equal(log.length, 0, "a refusal runs no tmux");
 
   const ok = mk((c, a) => (a[0] === "new-session" ? { out: NEW } : a[0] === "list-panes" ? { out: listing("x") } : a[0] === "list-sessions" ? { out: SESS } : { out: "" }));
-  const reply = await ok.panel.request("start", { cli: "claude", project: "/work/api", account: "a1" }, "p");
+  const reply = await ok.panel.request("start", { engine: "chromium", cli: "claude", project: "/work/api", account: "a1" }, "p");
   const ns = ok.log.find((l) => l[1] === "new-session");
   assert.ok(ns);
   const everything = JSON.stringify([ok.log, reply]);
@@ -72,7 +72,7 @@ test("A352: start refuses an off CLI, an unknown CLI, an unregistered project, a
 
 test("A351: start execs tmux new-session -d -s mx-claude-<4 base32> -c <project> -e K=V -- claude --mcp-config <file>, with no -p, then the session is selectable", async () => {
   const { panel, log, dir } = mk((c, a) => (a[0] === "new-session" ? { out: NEW } : a[0] === "list-panes" ? { out: listing("x") } : a[0] === "list-sessions" ? { out: SESS } : { out: "" }));
-  const reply = await panel.request("start", { cli: "claude", project: "/work/api", account: "a1" }, "p");
+  const reply = await panel.request("start", { engine: "chromium", cli: "claude", project: "/work/api", account: "a1" }, "p");
   const ns = log.find((l) => l[1] === "new-session");
   assert.equal(ns[0], "tmux");
   const name = ns[ns.indexOf("-s") + 1];
@@ -98,7 +98,7 @@ test("A351: grok starts with no extra flags; a duplicate session name is retried
     if (a[0] === "new-session") return ++tries === 1 ? { out: "", code: 1, err: "duplicate session: mx-grok-aaaa" } : { out: NEW };
     return { out: a[0] === "list-panes" ? "$9|~|n|~|%9|~|/work/site|~|grok|~|900\n" : a[0] === "list-sessions" ? "$9|~|mx-claude-aaaa|~|1000\n" : "" };
   });
-  const r = await panel.request("start", { cli: "grok", project: "/work/site", account: "a2" }, "p");
+  const r = await panel.request("start", { engine: "chromium", cli: "grok", project: "/work/site", account: "a2" }, "p");
   const all = log.filter((l) => l[1] === "new-session");
   assert.equal(all.length, 2);
   assert.notEqual(all[0][all[0].indexOf("-s") + 1], all[1][all[1].indexOf("-s") + 1]);
@@ -109,7 +109,7 @@ test("A351: grok starts with no extra flags; a duplicate session name is retried
 
 test("A351: a project folder that is gone is refused before tmux", async () => {
   const { panel, log } = mk(() => ({ out: "" }), { folderExists: () => false });
-  await assert.rejects(panel.request("start", { cli: "claude", project: "/work/api" }, "p"), /folder/i);
+  await assert.rejects(panel.request("start", { engine: "chromium", cli: "claude", project: "/work/api" }, "p"), /folder/i);
   assert.equal(log.length, 0);
 });
 
@@ -117,7 +117,7 @@ const OTHER = "$9|~|x|~|%9|~|/work/api|~|python3|~|900\n"; // a session whose pa
 
 test("E80 S2 fix 1: a started session whose pane is not named claude is kept, listed and watchable by id", async () => {
   const { panel, log } = mk((c, a) => (a[0] === "new-session" ? { out: NEW } : a[0] === "list-panes" ? { out: OTHER } : a[0] === "list-sessions" ? { out: SESS } : a[0] === "capture-pane" ? { out: "hello\n" } : { out: "" }));
-  const r = await panel.request("start", { cli: "claude", project: "/work/api" }, "p");
+  const r = await panel.request("start", { engine: "chromium", cli: "claude", project: "/work/api" }, "p");
   assert.equal(r.session.id, "$9");
   assert.ok(!log.some((l) => l[1] === "kill-session"), "nothing killed");
   assert.deepEqual((await panel.request("sessions", {}, "p")).sessions.map((s) => [s.id, s.cli]), [["$9", "claude"]]);
@@ -127,23 +127,23 @@ test("E80 S2 fix 1: a started session whose pane is not named claude is kept, li
 
 test("E80 S2 fix 1: a session that exists but cannot be confirmed is killed by id before the refusal; one that exited is refused", async () => {
   const unsure = mk((c, a) => (a[0] === "new-session" ? { out: NEW } : a[0] === "has-session" ? { code: null } : a[0] === "list-sessions" ? { out: SESS } : { out: "" }));
-  await assert.rejects(unsure.panel.request("start", { cli: "claude", project: "/work/api" }, "p"), (e) => e.refusal === true);
+  await assert.rejects(unsure.panel.request("start", { engine: "chromium", cli: "claude", project: "/work/api" }, "p"), (e) => e.refusal === true);
   assert.ok(unsure.log.some((l) => l[1] === "kill-session" && l[l.indexOf("-t") + 1] === "$9"), "no orphan left");
   const gone = mk((c, a) => (a[0] === "new-session" ? { out: NEW } : a[0] === "has-session" ? { code: 1 } : { out: "" }));
-  await assert.rejects(gone.panel.request("start", { cli: "claude", project: "/work/api" }, "p"), /did not stay running/);
+  await assert.rejects(gone.panel.request("start", { engine: "chromium", cli: "claude", project: "/work/api" }, "p"), /did not stay running/);
 });
 
 test("E80 S2 fix 2: a tmux timeout never makes a second session; an existing one is used, a missing one is refused; other errors do not retry", async () => {
   const nameOf = () => "mx-claude-aaaa";
   const fresh = String(Math.floor(Date.now() / 1000) + 5);
   const there = mk((c, a) => (a[0] === "new-session" ? { code: null } : a[0] === "list-sessions" ? { out: `$7|~|mx-claude-aaaa|~|${fresh}\n` } : a[0] === "list-panes" ? { out: "$7|~|mx-claude-aaaa|~|%7|~|/work/api|~|claude|~|9\n" } : { out: "" }), { nameOf });
-  assert.equal((await there.panel.request("start", { cli: "claude", project: "/work/api" }, "p")).session.id, "$7");
+  assert.equal((await there.panel.request("start", { engine: "chromium", cli: "claude", project: "/work/api" }, "p")).session.id, "$7");
   assert.equal(there.log.filter((l) => l[1] === "new-session").length, 1);
   const none = mk((c, a) => (a[0] === "new-session" ? { code: null } : { out: "" }), { nameOf });
-  await assert.rejects(none.panel.request("start", { cli: "claude", project: "/work/api" }, "p"), (e) => e.refusal === true);
+  await assert.rejects(none.panel.request("start", { engine: "chromium", cli: "claude", project: "/work/api" }, "p"), (e) => e.refusal === true);
   assert.equal(none.log.filter((l) => l[1] === "new-session").length, 1);
   const other = mk((c, a) => (a[0] === "new-session" ? { code: 1, err: "no server running" } : { out: "" }), { nameOf });
-  await assert.rejects(other.panel.request("start", { cli: "claude", project: "/work/api" }, "p"), (e) => e.refusal === true);
+  await assert.rejects(other.panel.request("start", { engine: "chromium", cli: "claude", project: "/work/api" }, "p"), (e) => e.refusal === true);
   assert.equal(other.log.filter((l) => l[1] === "new-session").length, 1);
 });
 
@@ -191,7 +191,7 @@ test("A351 (private tmux): the session exists, runs in the project, the stub got
     const bin = path.join(dir, "minion");
     fs.writeFileSync(bin, "#!/bin/sh\n", { mode: 0o755 });
     const panel = createPanel({ exec, projects: async () => [{ id: "p", name: "proj", path: proj }], accounts: async () => [], dataDir: data, minionBin: bin });
-    const r = await panel.request("start", { cli: "claude", project: proj }, "p");
+    const r = await panel.request("start", { engine: "chromium", cli: "claude", project: proj }, "p");
     assert.match(r.session.name, /^mx-claude-/);
     assert.equal(tmux("has-session", "-t", r.session.name).status, 0, "the session exists");
     assert.equal(fs.realpathSync(tmux("display", "-p", "-t", r.session.name, "#{pane_current_path}").stdout.trim()), proj);
@@ -214,15 +214,15 @@ test("A351 (private tmux): the session exists, runs in the project, the stub got
 test("E80 S2 restart: a final has-session that times out kills the session only if id, name and created still match ours; then refuses", async () => {
   const run = (sessions) => mk((c, a) => (a[0] === "new-session" ? { out: NEW } : a[0] === "has-session" ? { code: null } : a[0] === "list-sessions" ? { out: sessions } : { out: "" }));
   const same = run(SESS);
-  await assert.rejects(same.panel.request("start", { cli: "claude", project: "/work/api" }, "p"), (e) => e.refusal === true);
+  await assert.rejects(same.panel.request("start", { engine: "chromium", cli: "claude", project: "/work/api" }, "p"), (e) => e.refusal === true);
   assert.ok(same.log.some((l) => l[1] === "kill-session" && l[l.indexOf("-t") + 1] === "$9"), "ours: killed");
   const other = run("$9|~|plain|~|2000\n");
-  await assert.rejects(other.panel.request("start", { cli: "claude", project: "/work/api" }, "p"), (e) => e.refusal === true);
+  await assert.rejects(other.panel.request("start", { engine: "chromium", cli: "claude", project: "/work/api" }, "p"), (e) => e.refusal === true);
   assert.ok(!other.log.some((l) => l[1] === "kill-session"), "a different session under the same id is never killed");
   // the "up?" path: the listing never shows it, has-session says yes once and then times out twice
   let n = 0;
   const late = mk((c, a) => (a[0] === "new-session" ? { out: NEW } : a[0] === "has-session" ? (++n === 1 ? { code: 0 } : { code: null }) : a[0] === "list-sessions" ? { out: SESS } : { out: "" }));
-  await assert.rejects(late.panel.request("start", { cli: "claude", project: "/work/api" }, "p"), (e) => e.refusal === true);
+  await assert.rejects(late.panel.request("start", { engine: "chromium", cli: "claude", project: "/work/api" }, "p"), (e) => e.refusal === true);
   assert.ok(late.log.filter((l) => l[1] === "has-session").length >= 3, "retried once");
   assert.ok(late.log.some((l) => l[1] === "kill-session"), "not left running untracked");
 });
@@ -230,14 +230,14 @@ test("E80 S2 restart: a final has-session that times out kills the session only 
 test("E80 S2 restart: after a new-session timeout a session of that name made before this call is not adopted", async () => {
   const nameOf = () => "mx-claude-aaaa";
   const old = mk((c, a) => (a[0] === "new-session" ? { code: null } : a[0] === "list-sessions" ? { out: "$7|~|mx-claude-aaaa|~|100\n" } : { out: "" }), { nameOf });
-  await assert.rejects(old.panel.request("start", { cli: "claude", project: "/work/api" }, "p"), (e) => e.refusal === true);
+  await assert.rejects(old.panel.request("start", { engine: "chromium", cli: "claude", project: "/work/api" }, "p"), (e) => e.refusal === true);
   assert.ok(!old.log.some((l) => l[1] === "kill-session"));
 });
 
 test("E80 S2 restart: a remembered session whose id is reused by a different session after a tmux restart is dropped (fake tmux)", async () => {
   let live = SESS;
   const { panel, log } = mk((c, a) => (a[0] === "new-session" ? { out: NEW } : a[0] === "list-sessions" ? { out: live } : a[0] === "list-panes" ? { out: OTHER } : { out: "" }));
-  await panel.request("start", { cli: "claude", project: "/work/api" }, "p");
+  await panel.request("start", { engine: "chromium", cli: "claude", project: "/work/api" }, "p");
   live = "$9|~|plain|~|2000\n";
   assert.deepEqual((await panel.request("sessions", {}, "p")).sessions, []);
   await assert.rejects(panel.request("keys", { sessionId: "$9", text: "hi" }, "p"), (e) => e.refusal === true);
@@ -260,7 +260,7 @@ test("E80 S2 restart (private tmux): after kill-server a plain session that gets
     const bin = path.join(dir, "minion");
     fs.writeFileSync(bin, "#!/bin/sh\n", { mode: 0o755 });
     const panel = createPanel({ exec, projects: async () => [{ id: "p", name: "proj", path: proj }], accounts: async () => [], dataDir: path.join(dir, "data"), minionBin: bin });
-    const r = await panel.request("start", { cli: "claude", project: proj }, "p");
+    const r = await panel.request("start", { engine: "chromium", cli: "claude", project: proj }, "p");
     assert.equal(r.session.id, "$0");
     tmux("kill-server");
     await new Promise((x) => setTimeout(x, 1100)); // session_created has one-second resolution
