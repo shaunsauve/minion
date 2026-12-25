@@ -22,6 +22,7 @@ const PANEL_OP = "browser_panel";
 // S1 knows three requests; each is checked here, before the plugin hears it, so the plugin's tmux argv never comes from an unchecked frame.
 const PANEL_REQS = {
   sessions: () => true,
+  resend: () => true,
   keys: (a) => typeof a.sessionId === "string" && a.sessionId.length <= 20 && ((typeof a.text === "string" && a.text.length >= 1 && a.text.length <= 4000 && a.key === undefined) || (typeof a.key === "string" && a.key.length <= 12 && a.text === undefined)),
   view: (a) => (a.sessionId === null || (typeof a.sessionId === "string" && a.sessionId.length <= 20)) && (a.visible === undefined || typeof a.visible === "boolean"),
 };
@@ -117,6 +118,10 @@ export function createHub({ records, live, env = {}, now = Date.now, levels, ops
       const id = typeof args?.profile === "string" ? args.profile.replace(/^profile:/, "") : "";
       if (!links || !conn) throw refusal("Refused: no link here.");
       if (!src.startsWith("ext:") || !PROFILE_ID.test(id)) throw refusal("Refused: a link is a browser extension's profile.");
+      if (links.connected(id) && links.profileOf(conn) !== id) { // a newer link replaces the old one: its watch ends with it
+        stopWatch(id);
+        askPanel("view", { sessionId: null }, id, "ext:hub").catch(() => {});
+      }
       links.attach(id, conn);
       return { linked: true };
     }
@@ -154,10 +159,13 @@ export function createHub({ records, live, env = {}, now = Date.now, levels, ops
     const beat = async () => {
       try {
         const f = await askPanel("frame", {}, profile, src);
-        if (watching.get(profile) !== w || !f || typeof f.sessionId !== "string" || f.sessionId.length > 20) return;
+        if (!f || typeof f.sessionId !== "string" || f.sessionId.length > 20) return;
+        // A frame the plugin counted as sent but this hub will not send: have the plugin send the screen again (the next beat, if the watch is still ours).
+        const dropped = () => { askPanel("resend", {}, profile, src).catch(() => {}); };
+        if (watching.get(profile) !== w) { dropped(); return; }
         const body = FRAME_FIELDS(f);
-        if (!body.ended && !(Number.isInteger(body.cols) && Number.isInteger(body.rows) && typeof body.text === "string" && body.text.length <= MAX_PANEL_ANSWER)) return;
-        links.push(profile, { op: "pane", sessionId: f.sessionId, ...body });
+        if (!body.ended && !(Number.isInteger(body.cols) && Number.isInteger(body.rows) && typeof body.text === "string" && body.text.length <= MAX_PANEL_ANSWER)) { dropped(); return; }
+        if (!links.push(profile, { op: "pane", sessionId: f.sessionId, ...body })) dropped();
         if (body.ended) stopWatch(profile);
       } catch { /* the next beat asks again */ }
       finally { if (watching.get(profile) === w) w.timer = setTimer(beat, ms); }

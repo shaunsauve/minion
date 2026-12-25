@@ -26,7 +26,7 @@ function fakeExec(handler) {
     return {
       pid: 1,
       onOutput: (f) => setImmediate(() => f({ stream: "stdout", data: r.out ?? "" })),
-      onExit: (f) => setImmediate(() => setImmediate(() => f({ code: r.code ?? 0 }))),
+      onExit: (f) => setImmediate(() => setImmediate(() => f({ code: r.code === undefined ? 0 : r.code }))),
     };
   };
   return { exec, log };
@@ -59,7 +59,8 @@ test("A348: two identical captures make one frame; a changed one makes the next;
   assert.equal(f1.text, "line one");
   assert.equal(await panel.request("frame", {}, "p"), null, "identical capture, no frame");
   assert.deepEqual(await panel.request("view", { sessionId: "$1", visible: false }, "p"), { intervalMs: 1000 }, "hidden panels poll slower");
-  assert.equal(await panel.request("frame", {}, "p"), null, "hiding does not repeat the frame");
+  assert.equal((await panel.request("frame", {}, "p")).text, "line one", "a changed view (hidden) sends the current screen once");
+  assert.equal(await panel.request("frame", {}, "p"), null);
   text = "line one\nline two\n";
   assert.equal((await panel.request("frame", {}, "p")).text, "line one\nline two");
   fail = true;

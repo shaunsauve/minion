@@ -18,6 +18,8 @@ const TMUX_MS = 4000;
 const SESSION_ID = /^\$[0-9]{1,9}$/;
 // The raw keys the panel offers and what tmux calls them.
 const KEYS = { Enter: "Enter", Escape: "Escape", "Ctrl-C": "C-c", Tab: "Tab", Up: "Up", Down: "Down", Left: "Left", Right: "Right" };
+// One typed line: line breaks become spaces, other control bytes (and DEL) are dropped, tab stays.
+const oneLine = (t) => t.replace(/\r\n|\r|\n/g, " ").replace(/[\x00-\x08\x0a-\x1f\x7f]/g, "");
 const refuse = (m) => Object.assign(new Error(m), { refusal: true });
 
 export function createPanel({ exec, realpath = (p) => p } = {}) {
@@ -40,6 +42,7 @@ export function createPanel({ exec, realpath = (p) => p } = {}) {
   async function listing() {
     const r = await tmux(["list-panes", "-a", "-F", TMUX_PANE_FORMAT]);
     if (r.missing) return { tmux: false, rows: [] };
+    if (r.code === null) return { tmux: true, rows: [], timedOut: true };
     const panes = parseTmuxPanes(r.out);
     const rows = agentsFromPanes(panes, realpath).map((a) => {
       const pane = panes.find((p) => p.sessionId === a.sessionId && agentCli(p.command));
@@ -64,12 +67,16 @@ export function createPanel({ exec, realpath = (p) => p } = {}) {
     // `text` is one line and Enter (exactly attachSendKeys); `key` is one raw key from the list above.
     async keys({ sessionId, text, key } = {}) {
       if (text !== undefined && key !== undefined) throw refuse("send a line or a key, not both");
-      let argvs;
+      let argvs, line;
       if (key !== undefined) {
         if (typeof key !== "string" || !Object.hasOwn(KEYS, key)) throw refuse("that key is not one the panel sends");
-      } else if (typeof text !== "string" || !text || text.length > MAX_LINE) throw refuse(`a line is 1 to ${MAX_LINE} characters`);
+      } else {
+        if (typeof text !== "string" || text.length > MAX_LINE * 2) throw refuse(`a line is 1 to ${MAX_LINE} characters`);
+        line = oneLine(text);
+        if (!line || line.length > MAX_LINE) throw refuse(`a line is 1 to ${MAX_LINE} characters`);
+      }
       const paneId = await paneOf(sessionId);
-      argvs = key !== undefined ? [["send-keys", "-t", paneId, KEYS[key]]] : attachSendKeys(paneId, text);
+      argvs = key !== undefined ? [["send-keys", "-t", paneId, KEYS[key]]] : attachSendKeys(paneId, line);
       for (const argv of argvs) {
         const r = await tmux(argv);
         if (r.code !== 0) throw refuse("tmux did not take the keys");
@@ -81,17 +88,33 @@ export function createPanel({ exec, realpath = (p) => p } = {}) {
     async view({ sessionId, visible } = {}, profile) {
       if (sessionId === null || sessionId === undefined) { watches.delete(profile); return { intervalMs: null }; }
       const prev = watches.get(profile);
-      const paneId = prev?.sessionId === sessionId ? prev.paneId : await paneOf(sessionId);
-      watches.set(profile, { sessionId, paneId, visible: visible !== false, hash: prev?.sessionId === sessionId ? prev.hash : null });
+      await paneOf(sessionId); // refused here when it is not a listed agent session; the pane itself is looked up again on every frame
+      const same = prev?.sessionId === sessionId && prev.visible === (visible !== false);
+      watches.set(profile, { sessionId, visible: visible !== false, hash: same ? prev.hash : null });
       return { intervalMs: visible === false ? HIDDEN_MS : VISIBLE_MS };
+    },
+
+    // The hub dropped a frame this watch already counted as sent (a newer view replaced the watch, or the link was gone): send the screen again.
+    async resend(_args, profile) {
+      const w = watches.get(profile);
+      if (w) w.hash = null;
+      return { ok: true };
     },
 
     // The hub's beat: null when nothing changed, a frame when it did, {ended} (and the watch stops) when the pane is gone.
     async frame(_args, profile) {
       const w = watches.get(profile);
       if (!w) return null;
-      const r = await tmux(["capture-pane", "-p", "-t", w.paneId]);
+      // The pane is found again from the session id every beat, so a tmux that restarted cannot leave a stale %N pointing at another pane.
+      const l = await listing();
+      if (watches.get(profile) !== w) return null;
+      if (l.timedOut) return null; // a slow tmux skips this beat; only a real answer ends the watch
+      const row = l.rows.find((x) => x.id === w.sessionId);
+      if (!row) { watches.delete(profile); return { sessionId: w.sessionId, ended: true }; }
+      const r = await tmux(["capture-pane", "-p", "-t", row.paneId]);
+      if (r.code === null) return null;
       if (r.code !== 0) { watches.delete(profile); return { sessionId: w.sessionId, ended: true }; }
+      if (watches.get(profile) !== w) return null;
       const lines = r.out.replace(/\n+$/, "").split("\n");
       const text = lines.join("\n").slice(0, MAX_TEXT);
       const hash = crypto.createHash("sha1").update(text).digest("hex");

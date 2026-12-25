@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Copy lib/ reporter files into both pack roots. Manifests stay per-engine.
-# --check: cmp lib/{background,snapshot,signin,options,sites,popup}.* against both
+# --check: cmp lib/{background,snapshot,signin,options,sites,popup,panel}.* against both
 # apps/chromium/ and apps/firefox/; exit 0 iff every packed copy matches lib/,
 # non-zero on any drift.
 set -euo pipefail
@@ -8,7 +8,7 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 
 packed_names() {
   local f
-  for f in "$root"/lib/{background,snapshot,signin,options,sites,popup}.*; do
+  for f in "$root"/lib/{background,snapshot,signin,options,sites,popup,panel}.*; do
     [ -f "$f" ] || continue
     printf '%s\n' "$(basename "$f")"
   done

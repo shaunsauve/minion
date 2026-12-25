@@ -23,7 +23,9 @@ function notice(reply, browser) {
   if (reply.result && reply.result.tmux === false) return "Minion needs tmux for side-panel sessions (`brew install tmux`).";
   return null;
 }
-globalThis.MinionPanel = { browserName: browserName, notice: notice };
+/* The compose box sends one line: line breaks become spaces, other control bytes are dropped, tab stays (the plugin enforces the same). */
+function oneLine(text) { return String(text).replace(/\r\n|\r|\n/g, " ").replace(/[\x00-\x08\x0a-\x1f\x7f]/g, ""); }
+globalThis.MinionPanel = { browserName: browserName, notice: notice, oneLine: oneLine };
 
 if (typeof document !== "undefined" && document.getElementById) (function () {
   var $ = function (id) { return document.getElementById(id); };
@@ -106,6 +108,18 @@ if (typeof document !== "undefined" && document.getElementById) (function () {
     refresh();
   }
 
+  /* Every few seconds: the list refreshes, or, with a session open, view is sent again. The watch lives in the hub, so a hub or link that restarted
+     has forgotten it; this puts it back, and until it answers the notice stands in for a frame that would be stale. */
+  function beat() {
+    if (!current) { refresh(); return; }
+    var mine = current;
+    request("view", { sessionId: mine.id, visible: document.visibilityState === "visible" }).then(function (r) {
+      if (current !== mine) return;
+      if (r.ok === false) { say(notice(r, browser)); $("term").textContent = ""; $("state").textContent = ""; }
+      else say("");
+    });
+  }
+
   function sendKeys(args) {
     if (!current) return;
     args.sessionId = current.id;
@@ -121,7 +135,7 @@ if (typeof document !== "undefined" && document.getElementById) (function () {
   });
   $("compose").addEventListener("submit", function (e) {
     e.preventDefault();
-    var text = $("line").value;
+    var text = oneLine($("line").value);
     if (!text) return;
     $("line").value = "";
     sendKeys({ text: text });
@@ -154,6 +168,6 @@ if (typeof document !== "undefined" && document.getElementById) (function () {
       });
     } catch (e) { port = null; }
     refresh();
-    pollTimer = setInterval(refresh, 3000);
+    pollTimer = setInterval(beat, 3000);
   });
 })();
