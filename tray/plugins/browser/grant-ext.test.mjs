@@ -359,3 +359,32 @@ test("AP4 (review 7): a window.open popup (no openerTabId) joins through webNavi
   s.chrome.tabs.onRemoved.fire(41, {});
   assert.equal((await s.ask("tabs")).result.tabs.some((t) => t.tabId === 41), false, "closed, gone");
 });
+
+test("A354 gate 2 (QA pin): an unknown grant id is refused with the no-grant sentence even while another grant is live in the profile", async () => {
+  const s = setup();
+  s.grant("g1", 1);
+  s.calls.length = 0;
+  for (const [tool, args] of [["tabs", {}], ["snapshot", { tabId: 11, mode: "text" }], ["snapshot", { tabId: 11, mode: "ax" }]]) {
+    const r = await s.ask(tool, args, "g-unknown");
+    assert.deepEqual([r.ok, r.error], [false, NO_GRANT], `${tool} on an unknown id`);
+  }
+  assert.equal(s.calls.some((c) => ["script", "attach", "cmd", "detach"].includes(c[0])), false, "no tab touched, debugger never attached");
+  assert.equal(s.calls.some((c) => c[0] === "panel"), false, "nothing logged for the live grant");
+  assert.equal(s.attached.size, 0);
+  assert.equal((await s.ask("tabs")).ok, true, "the live grant still works");
+});
+
+test("A362 (QA pin): Stop with a tab attached detaches that tab before the loss notice; nothing stays attached", async () => {
+  const s = setup();
+  s.grant("g1", 1);
+  await s.ask("snapshot", { tabId: 11, mode: "ax" });
+  assert.deepEqual([...s.attached], [11], "the ax snapshot attached the tab");
+  s.calls.length = 0;
+  await s.G.stop("g1", "panel");
+  const di = s.calls.findIndex((c) => c[0] === "detach" && c[1] === 11);
+  const ni = s.calls.findIndex((c) => c[0] === "panel" && c[1].ended === true);
+  assert.ok(di >= 0, "chrome.debugger.detach called for tab 11");
+  assert.ok(ni > di, "the loss notice comes after the detach");
+  const targets = await new Promise((r) => s.chrome.debugger.getTargets(r));
+  assert.deepEqual(targets.filter((t) => t.attached), [], "getTargets shows none attached");
+});
