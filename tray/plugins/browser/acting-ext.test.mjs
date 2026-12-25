@@ -443,3 +443,25 @@ test("A369: the Allow scripts box is unticked whenever Hand off is offered, incl
   await tick();
   assert.equal(offered() && els.get("scripts").checked === false, true, "and the tick does not survive the grant");
 });
+
+// Fail-closed pins: each branch below once had no test (reverting it left the suite green).
+test("A367: key with the focus unknown is refused; a click at a point that cannot be described is refused; a focused frame is not looked into", async () => {
+  const s = setup();
+  s.grant();
+  // (a) the browser cannot say what has focus: a character key and Enter are both refused, nothing is dispatched
+  s.hooks.focused = null;
+  for (const key of ["a", "Enter"]) assert.equal((await s.ask("key", { tabId: 11, key })).error, UNCHECKED, `key ${key}`);
+  assert.equal(s.has("Input.dispatchKeyEvent"), false, "no key was sent with the focus unknown");
+  // (b) a click at x,y whose target cannot be determined (no node there, or one that cannot be described, or a frame)
+  for (const [what, at] of [["no node at the point", null], ["a node that cannot be described", 99], ["a frame", 17]]) {
+    s.hooks.atPoint = at;
+    const r = await s.ask("click", { tabId: 11, x: 30, y: 40 });
+    assert.deepEqual([r.ok, r.error], [false, UNCHECKED], what);
+  }
+  assert.equal(s.has("Input.dispatchMouseEvent"), false, "no click reached the page");
+  // (c) a frame has focus and no inner password is visible to the browser: it is still not looked into, so type and key are refused
+  s.hooks.focused = 17;
+  assert.equal((await s.ask("key", { tabId: 11, key: "a" })).error, UNCHECKED);
+  assert.equal((await s.ask("type", { tabId: 11, text: "a" })).error, UNCHECKED);
+  assert.equal(s.has("Input.dispatchKeyEvent") || s.has("Input.insertText"), false, "nothing reached the frame");
+});
