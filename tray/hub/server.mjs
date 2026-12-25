@@ -33,6 +33,7 @@ const PANEL_REQS = {
   view: (a) => (a.sessionId === null || (typeof a.sessionId === "string" && a.sessionId.length <= 20)) && (a.visible === undefined || typeof a.visible === "boolean"),
 };
 const TOOL_MS = 20_000;
+const LINK_LINE = 1_572_864; // 1.5 MB: a 1 MB answer plus its envelope
 const MAX_TOOL_ANSWER = 1_048_576; // AP12: a reply is at most 1 MB on the wire
 const MAX_PANEL_ANSWER = 60_000; // an answer to the extension is at most this many characters; the host re-checks it
 const FRAME_FIELDS = (r) => (r.ended === true ? { ended: true } : { cols: r.cols, rows: r.rows, text: r.text });
@@ -235,6 +236,9 @@ export function createHub({ records, live, env = {}, now = Date.now, levels, ops
 
   return {
     handle,
+    // The longest line a connection may send: a browser's link carries a tool answer of up to 1 MB (AP12) and every other connection stays at the socket's 64 KB.
+    // undefined asks socket.mjs for its own default. Wiring this into claimHub is socket.mjs's and main.mjs's part (E80 S3a, pending approval).
+    lineLimit: (conn) => (links?.owns(conn) ? LINK_LINE : undefined),
     closed(conn) {
       const profile = links?.profileOf(conn);
       if (profile && watching.has(profile)) {

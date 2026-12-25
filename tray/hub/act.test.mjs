@@ -70,6 +70,15 @@ async function boot(actOp) {
   return { root, sock, claim, seen };
 }
 
+test("A358: a linked browser connection may send a 1.5 MB line; every other connection keeps the socket's own limit", () => {
+  const links = createBrowserLinks();
+  const hub = createHub({ records: createRecords({ dir: fs.mkdtempSync("/tmp/mwl-") }), live: {}, links });
+  const linked = mkConn(), other = mkConn();
+  links.attach(ID1, linked);
+  assert.equal(hub.lineLimit(linked), 1_572_864);
+  assert.equal(hub.lineLimit(other), undefined);
+});
+
 test("A353/A364: browser_act is for agents; the caller's pid reaches the plugin in ctx and not in its args; a bad pid is dropped; the reply is H8 data", async () => {
   const { sock, claim, seen } = await boot(async () => ({ page: { text: "hello" } }));
   const r = await askHub(sock, { op: "browser_act", args: { tool: "tabs", args: {}, pid: 4242 }, src: "mcp:claude" });

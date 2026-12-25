@@ -297,7 +297,7 @@ export function createPluginHost({
         if (typeof a?.profile !== "string" || !a.msg || typeof a.msg !== "object") throw new Error("hub.ask needs a profile and a message");
         if (!services.linkAsk) throw new Error("asking the browser is not available");
         // A refusal is returned as a value, not thrown: the rpc would flatten it to a message, and the plugin needs to know whether the browser said it (it logs its own refusals only).
-        try { return { ok: true, result: await services.linkAsk(a.profile, a.msg) }; } catch (e) { return { ok: false, error: String(e?.message ?? e).slice(0, 300), fromBrowser: e?.fromBrowser === true }; }
+        return Promise.resolve().then(() => services.linkAsk(a.profile, a.msg)).then((result) => ({ ok: true, result }), (e) => ({ ok: false, error: String(e?.message ?? e).slice(0, 300), fromBrowser: e?.fromBrowser === true }));
       }
       case "hub.push": {
         if (perms.tabs !== "drive") deny("tabs");
