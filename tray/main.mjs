@@ -113,7 +113,9 @@ export function iconSvg(provider) {
 // The browser's reported windows ride beside the fetched ones as their own web bars.
 // The yellow and red lines come from the Appearance settings (appearance.mjs), so every level below is computed here.
 let activeIds = new Set(); // tray/live.mjs: the accounts on the one working-now list (a live agent CLI whose matched log worked in the last 30 s)
-const glanceRows = (rows) => buildRows(rows, refresher.windows(), iconSvg, newestWeb(), levelsOf(appearanceNow()), activeIds);
+// Each row carries its provider's catalog card (template, glance default, window labels) so the glance reads no window literals of its own.
+const cardOf = (provider) => { const c = PROVIDERS.find((p) => p.id === provider); return c ? { glanceTemplate: c.glanceTemplate, glanceDefault: c.glanceDefault, windows: c.windows.map(({ key, label, class: cls }) => ({ key, label, class: cls })) } : null; };
+const glanceRows = (rows) => buildRows(rows, refresher.windows(), iconSvg, newestWeb(), levelsOf(appearanceNow()), activeIds).map((r) => ({ ...r, card: cardOf(r.provider) }));
 
 // Test-only: IAHP_FAKE_USAGE=<json file of {accountId: {ok, line, windows}}> answers for the listed accounts
 // without credentials or a network call. Inert unless the variable is set.
@@ -559,6 +561,7 @@ app.on("before-quit", () => signIn.stopAll());
 const paneState = async (error = "") => ({
   rows: (await paneRows()).map((row) => ({ ...row, signin: signIn.view(row.id) })),
   providers: PROVIDERS.map(({ id, name }) => ({ id, name, next: defaultName(readAccounts(), id) })),
+  catalog: PROVIDERS,
   error,
 });
 const mutate = (fn, fallback) => async (_event, ...args) => {
@@ -1079,7 +1082,7 @@ ipcMain.handle("app-account", async (_event, id) => {
   if (!payload) return null;
   const { spark, ...rest } = payload;
   const row = (await paneState()).rows.find((r) => r.id === payload.id);
-  return { ...rest, status: row?.status ?? "", signin: row?.signin ?? null };
+  return { ...rest, catalog: PROVIDERS, status: row?.status ?? "", signin: row?.signin ?? null };
 });
 // Ids, names, times and numbers only (history R11).
 ipcMain.handle("app-history", (_event, range, accountId) => queryHistory(String(range), accountId ? String(accountId) : undefined));
@@ -1124,7 +1127,7 @@ ipcMain.handle("app-usage", (_event, range) => {
   }
   const { repos, ...rest } = u;
   const headroom = glanceRows(refresher.rows() ?? []).filter((r) => r.ok).map((r) => ({ id: r.id, windows: r.windows.filter((w) => !w.web).map(({ key, left, resetsAt }) => ({ key, left, resetsAt })) })).filter((r) => r.windows.length);
-  return { ...rest, projects: [...folded.values()].sort((a, b) => b.tokens - a.tokens), otherProjects: other, headroom };
+  return { ...rest, projects: [...folded.values()].sort((a, b) => b.tokens - a.tokens), otherProjects: other, headroom, catalog: PROVIDERS };
 });
 // Rescan: a full round through the refresher (one at a time, hold-backs kept), then the rows as they stand.
 ipcMain.handle("app-rescan", async () => {

@@ -4,6 +4,7 @@
 // Operator, 2026-12-10: "I'd like the time graphs to not use the right edge as 'now', but instead about two thirds of the way
 // with a vertical line showing now, so that the reset time, if coming within the upcoming window can be also shown as a vertical line."
 // So that span is the PAST and fills the left two thirds; the right third is the future, half the past.
+import { PROVIDERS } from "./usage/catalog.mjs";
 const HOUR = 3_600_000;
 
 // Operator, 2026-12-10: "grok bot, doesn't seem to use the same template, and the labels and colors off". The past follows the class, not
@@ -22,17 +23,23 @@ export function sparkFutureMs(key, resetsAt, now) {
 // sub-week window reset, so only the week reset needs to be shown. Also however expiry can be shown with a different style".
 // The block between the markers is also pasted, byte for byte, into app.html (its one inline script cannot import); a test keeps the two equal.
 // <win-class>
-// The one period table. A window is "short" only when its period is at most a day; every other window is "week" (the long class).
-//   5h = 5 h (short); week* = 7 d (long); Grok's included = the billing period (long) and bot = the Grok Bot meter (long), both days away
-//   with no period we can repeat. Any other key has no known period: it is long when its next reset is more than a day away and short
-//   otherwise. That last rule is a heuristic, not a fact about the provider.
+// The one period table, read from the provider catalog (tray/usage/providers.json): setWindowTable(cards) is called once at load here and
+// when the app window receives the cards from main. A window is "short" only when its period is at most a day; every other window is "week".
+//   A listed key with a periodMs takes that period (its class follows it). A listed key with no period and class "week" is long (Grok's
+//   included and bot: days away, no period we can repeat). Any other key, listed or not, is long when its next reset is more than a day
+//   away and short otherwise. That last rule is a heuristic, not a fact about the provider.
 const DAY_MS = 86_400_000;
-const LONG_KEYS = ["included", "bot"];
-const periodOf = (key) => (key === "5h" ? 5 * 3_600_000 : /^week/.test(key) ? 7 * DAY_MS : null);
+let WIN_TABLE = new Map();
+const setWindowTable = (cards) => {
+  const t = new Map();
+  for (const c of cards ?? []) for (const w of c.windows ?? []) if (!t.has(w.key)) t.set(w.key, w);
+  WIN_TABLE = t;
+};
+const periodOf = (key) => WIN_TABLE.get(key)?.periodMs ?? null;
 const windowClass = (key, resetsAt, now) => {
   const period = periodOf(key);
   if (period) return period <= DAY_MS ? "short" : "week";
-  if (LONG_KEYS.includes(key)) return "week";
+  if (WIN_TABLE.get(key)?.class === "week") return "week";
   return resetsAt - now > DAY_MS ? "week" : "short";
 };
 // project: repeat the period past the known next reset. Only a week window projects (Anthropic's weekly reset is fixed); a short window's
@@ -53,8 +60,8 @@ function resetPlan(cls, own, weekAt, aware = false) {
 const expiryAt = (login, now, end) => ((login?.state === "expires" || login?.state === "expired") && login.at > now && login.at <= end ? login.at : null);
 // Operator, 2026-12-10: "plot on the graph very lightly an optimally efficient use curve, i.e. to use 100% in a given week", so "at a glance
 // you can see if you're behind or ahead on usage". The even-pace line runs from 100% left at a window's start (reset - period) to 0% at its
-// reset. Grok's two meters have no period of their own: both are its weekly pool, so they pace over a week.
-const paceMs = (key) => periodOf(key) ?? (LONG_KEYS.includes(key) ? 7 * DAY_MS : null);
+// reset. A listed week-class window with no period (Grok's two meters) is its weekly pool, so it paces over a week.
+const paceMs = (key) => periodOf(key) ?? (WIN_TABLE.get(key)?.class === "week" ? 7 * DAY_MS : null);
 // ends: the reset times that close each cycle (past ones the data knows, then the next, then the repeats). One segment [t0, left0, t1, left1]
 // per cycle, clipped to [from, end] and cut off at stop (the week reset that resets a short window early); a cycle outside draws nothing.
 // stop: the week reset(s) that cut a short window's cycle (a number or a list); a wedge ends at the first one after its start. A wedge starts where the
@@ -179,6 +186,7 @@ function pastResets(segs, from, to) {
 // The % left an even pace would have right now, or null when the reset or the period is unknown.
 const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Math.min(100, (100 * (resetsAt - now)) / period)) : null);
 // </win-class>
+setWindowTable(PROVIDERS);
 
 // hist: { key: [[t, usedPct][]] } from a 24h query; wins: the card's windows ({ key, resetsAt }); login: { state, at }.
 // Returns { key: { from, to, now, segs: [[t, left][]], cls, resets, weekAt, fullAt, expiresAt, refills } }, numbers only (R9), each series
@@ -255,4 +263,4 @@ export function shortUse(hist, wins = [], to, spanMs = 5 * 3600e3) {
   return { from, to, points: pts.map(([t, u]) => [t, Math.round(u * 100) / 100]), rise: Math.round(rise * 100) / 100 };
 }
 
-export { shortCycles, capShortSeries, pastResets, paceMs, paceSegments, paceEnds, paceLeft, windowClass, periodOf, futureResets, resetPlan, expiryAt };
+export { shortCycles, capShortSeries, pastResets, paceMs, paceSegments, paceEnds, paceLeft, windowClass, periodOf, setWindowTable, futureResets, resetPlan, expiryAt };

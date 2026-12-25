@@ -23,10 +23,10 @@
       "windows": [
         { "key": "included", "periodMs": null, "class": "week", "label": "week" },
         { "key": "bot", "periodMs": null, "class": "week", "label": "Grok Bot" },
-        { "key": "chat auto", "periodMs": 7200000, "class": "short", "label": "auto" },
-        { "key": "chat fast", "periodMs": 7200000, "class": "short", "label": "fast" },
-        { "key": "chat expert", "periodMs": 7200000, "class": "short", "label": "expert" },
-        { "key": "chat heavy", "periodMs": 7200000, "class": "short", "label": "heavy" }
+        { "key": "chat auto", "periodMs": null, "class": "short", "label": "auto" },
+        { "key": "chat fast", "periodMs": null, "class": "short", "label": "fast" },
+        { "key": "chat expert", "periodMs": null, "class": "short", "label": "expert" },
+        { "key": "chat heavy", "periodMs": null, "class": "short", "label": "heavy" }
       ]
     },
     {
@@ -68,7 +68,7 @@
       "windows": [
         { "key": "5h", "periodMs": 18000000, "class": "short", "label": "5h" },
         { "key": "week", "periodMs": 604800000, "class": "week", "label": "week" },
-        { "key": "daily", "periodMs": 86400000, "class": "short", "label": "daily" }
+        { "key": "daily", "periodMs": null, "class": "short", "label": "daily" }
       ]
     }
   ]

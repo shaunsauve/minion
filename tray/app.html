@@ -3076,6 +3076,7 @@
     tile("Tokens", fmtTok(u.total), u.prevTotal ? `${ch.text} vs prior ${pr}` : u.total ? "new this period" : "none yet", usChange(u.total, u.prevTotal, u.range) || `none in the last ${US_SPAN[u.range]}`);
     tile("Active accounts", String(accs.length), "accounts", "Accounts with tokens in this range.");
     tile("Active projects", String(projs.length), "projects", "Projects with tokens in this range.");
+    if (u.catalog) setWindowTable(u.catalog);
     usChart();
     usLists(accs, projs);
     usHeadroom(u);
@@ -3702,7 +3703,7 @@
     try { a = await window.app.account(av.id); } catch { /* keep what is shown */ }
     if (tok !== av.tokA || !av.id) return;
     if (a === null) { if (!avRow()) showAccountsView(); return; }
-    if (a) { av.acct = a; paintHead(); paintAcct(); drawChart(); }
+    if (a) { if (a.catalog) setWindowTable(a.catalog); av.acct = a; paintHead(); paintAcct(); drawChart(); }
   }
 
   function levelValue(left, big) {
@@ -4104,17 +4105,23 @@
   // has an unknown period, so only its next resetsAt is drawn.
   const futureOf = (from, now) => (now - from) / 2;
 // <win-class>
-// The one period table. A window is "short" only when its period is at most a day; every other window is "week" (the long class).
-//   5h = 5 h (short); week* = 7 d (long); Grok's included = the billing period (long) and bot = the Grok Bot meter (long), both days away
-//   with no period we can repeat. Any other key has no known period: it is long when its next reset is more than a day away and short
-//   otherwise. That last rule is a heuristic, not a fact about the provider.
+// The one period table, read from the provider catalog (tray/usage/providers.json): setWindowTable(cards) is called once at load here and
+// when the app window receives the cards from main. A window is "short" only when its period is at most a day; every other window is "week".
+//   A listed key with a periodMs takes that period (its class follows it). A listed key with no period and class "week" is long (Grok's
+//   included and bot: days away, no period we can repeat). Any other key, listed or not, is long when its next reset is more than a day
+//   away and short otherwise. That last rule is a heuristic, not a fact about the provider.
 const DAY_MS = 86_400_000;
-const LONG_KEYS = ["included", "bot"];
-const periodOf = (key) => (key === "5h" ? 5 * 3_600_000 : /^week/.test(key) ? 7 * DAY_MS : null);
+let WIN_TABLE = new Map();
+const setWindowTable = (cards) => {
+  const t = new Map();
+  for (const c of cards ?? []) for (const w of c.windows ?? []) if (!t.has(w.key)) t.set(w.key, w);
+  WIN_TABLE = t;
+};
+const periodOf = (key) => WIN_TABLE.get(key)?.periodMs ?? null;
 const windowClass = (key, resetsAt, now) => {
   const period = periodOf(key);
   if (period) return period <= DAY_MS ? "short" : "week";
-  if (LONG_KEYS.includes(key)) return "week";
+  if (WIN_TABLE.get(key)?.class === "week") return "week";
   return resetsAt - now > DAY_MS ? "week" : "short";
 };
 // project: repeat the period past the known next reset. Only a week window projects (Anthropic's weekly reset is fixed); a short window's
@@ -4135,8 +4142,8 @@ function resetPlan(cls, own, weekAt, aware = false) {
 const expiryAt = (login, now, end) => ((login?.state === "expires" || login?.state === "expired") && login.at > now && login.at <= end ? login.at : null);
 // Operator, 2026-12-10: "plot on the graph very lightly an optimally efficient use curve, i.e. to use 100% in a given week", so "at a glance
 // you can see if you're behind or ahead on usage". The even-pace line runs from 100% left at a window's start (reset - period) to 0% at its
-// reset. Grok's two meters have no period of their own: both are its weekly pool, so they pace over a week.
-const paceMs = (key) => periodOf(key) ?? (LONG_KEYS.includes(key) ? 7 * DAY_MS : null);
+// reset. A listed week-class window with no period (Grok's two meters) is its weekly pool, so it paces over a week.
+const paceMs = (key) => periodOf(key) ?? (WIN_TABLE.get(key)?.class === "week" ? 7 * DAY_MS : null);
 // ends: the reset times that close each cycle (past ones the data knows, then the next, then the repeats). One segment [t0, left0, t1, left1]
 // per cycle, clipped to [from, end] and cut off at stop (the week reset that resets a short window early); a cycle outside draws nothing.
 // stop: the week reset(s) that cut a short window's cycle (a number or a list); a wedge ends at the first one after its start. A wedge starts where the
@@ -4822,7 +4829,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
   }
   armMidnight();
 
-  const refresh = () => window.app.accounts().then(render);
+  const refresh = () => window.app.accounts().then((s) => { if (s?.catalog) setWindowTable(s.catalog); render(s); });
 
   // E39 slice C (docs/specs/minion-hub.md "How reported usage joins an account"): a site in the browser reports
   // usage and this provider has several accounts, so the operator picks one, once. Text only, by textContent (H8).
