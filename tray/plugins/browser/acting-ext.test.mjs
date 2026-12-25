@@ -596,3 +596,32 @@ test("A369/A351: the Start form has its own Allow scripts box, unticked each tim
   await tick();
   assert.equal(els.get("s-scripts").checked, false, "the tick does not survive the grant");
 });
+
+// A375: Allow scripts is browser_evaluate, which needs chrome.debugger. A Firefox-shaped api (no debugger) hides the box on Hand off and on the Start form; a Chromium-shaped one shows both.
+test("A375: Allow scripts is hidden on a Firefox-shaped api (Hand off and Start form) and shown on a Chromium-shaped one", async () => {
+  const html = fs.readFileSync(path.join(lib, "panel.html"), "utf8");
+  const run = async (apiShape) => {
+    const els = new Map();
+    const mk = (id, tag = "div", attrs = "") => {
+      const l = {};
+      const e = { id, tag, hidden: /\bhidden\b/.test(attrs), checked: false, value: "", disabled: false, textContent: "", className: "", children: [], parentNode: { scrollTop: 0, scrollHeight: 0 },
+        addEventListener: (t, f) => { (l[t] ??= []).push(f); }, fire: (t) => (l[t] ?? []).forEach((f) => f({ preventDefault() {} })), click() { e.fire("click"); },
+        appendChild(c) { e.children.push(c); return c; }, removeChild: () => {}, get firstChild() { return e.children[0]; } };
+      return e;
+    };
+    for (const m of html.matchAll(/<(\w+)([^>]*?)\bid="([^"]+)"([^>]*)>/g)) els.set(m[3], mk(m[3], m[1], m[2] + " " + m[4]));
+    const document = { getElementById: (id) => els.get(id), createElement: (t) => mk("", t), addEventListener() {}, visibilityState: "visible" };
+    let onMsg = null;
+    const answer = { sessions: { ok: true, result: { tmux: true, sessions: [{ id: "$1", name: "api", cli: "claude", project: "/p" }] } }, clis: { ok: false }, view: { ok: true } };
+    const port = { postMessage: (m) => { setTimeout(() => onMsg({ op: "panel", id: m.id, ...(answer[m.req] ?? { ok: true }) }), 0); }, onMessage: { addListener: (f) => { onMsg = f; } }, onDisconnect: { addListener() {} } };
+    const ctx = vm.createContext({ document, navigator: { userAgent: "x" }, location: { search: "?windowId=7" }, setInterval: () => 0, setTimeout, clearTimeout, chrome: { ...apiShape, runtime: { connect: () => port }, windows: { get: async () => ({ incognito: false }) } } });
+    vm.runInContext(fs.readFileSync(path.join(lib, "panel.js"), "utf8"), ctx);
+    const tick = () => new Promise((r) => setTimeout(r, 15));
+    await tick();
+    els.get("rows").children[0].children[1].click();
+    await tick();
+    return { handoff: !els.get("handoff").hidden, ask: !els.get("scriptsask").hidden, start: !els.get("s-scripts-l").hidden };
+  };
+  assert.deepEqual(await run({}), { handoff: true, ask: false, start: false }, "Firefox-shaped: Hand off offered, no Allow scripts anywhere");
+  assert.deepEqual(await run({ debugger: {} }), { handoff: true, ask: true, start: true }, "Chromium-shaped: both boxes shown");
+});

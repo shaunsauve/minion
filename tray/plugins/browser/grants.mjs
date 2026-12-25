@@ -120,8 +120,10 @@ function shape(tool, res) {
 // deps: tmux(args) -> {code, out}; ps() -> Map(pid -> ppid) | null; panes() -> parsed panes | null; sessions() -> Map(id -> {name, created}) | null;
 // rowOf(sessionId) -> the listed agent session, or throws a refusal; ask(profile, msg) -> the browser's result; push(profile, msg) -> bool;
 // directionsFor(grant) -> the text typed at grant start (S5; null types nothing).
-export const NO_ENGINE = "This browser did not say which engine it is, so nothing was handed over. Reload the Minion extension (chrome://extensions → Minion → reload, or restart the browser) so it matches this Minion.";
-export function checkEngine(engine) { if (engine !== "firefox" && engine !== "chromium") throw refuse(NO_ENGINE); }
+// The engine is unknown, so the browser's own name (the Browsers page's, which Minion has) picks where the extensions page is: Firefox's is about:addons, everyone else's chrome://extensions.
+const noEngine = (browser) => `This browser did not say which engine it is, so nothing was handed over. Reload the Minion extension (${/firefox|librewolf|waterfox|floorp|zen/i.test(browser ?? "") ? "about:addons → Minion" : "chrome://extensions → Minion"} → reload, or restart the browser) so it matches this Minion.`;
+export const NO_ENGINE = noEngine();
+export function checkEngine(engine, browser) { if (engine !== "firefox" && engine !== "chromium") throw refuse(noEngine(browser)); }
 export function createGrants({ tmux, ps, panes, sessions, rowOf, ask, push, directionsFor = async () => null, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout, log = () => {} }) {
   const table = new Map(); // grant id -> grant
   let next = 1;
@@ -262,7 +264,7 @@ export function createGrants({ tmux, ps, panes, sessions, rowOf, ask, push, dire
     const g = await holder(pid);
     const name = typeof tool === "string" ? tool.replace(/^browser_/, "") : "";
     // What the tool list offers this caller (AP14): not a tool call, not counted, not logged, and no grant is "scripts off".
-    if (name === "scripts") return { allowed: !!g?.scripts };
+    if (name === "scripts") return { allowed: !!g?.scripts, ...(g?.engine === "firefox" ? { tools: FIREFOX_TOOLS } : {}) }; // a Firefox grant also says which tools it has: the MCP list offers no more than those
     if (!g) { log("browser tool refused: no grant for the caller"); throw refuse(NO_GRANT); }
     const logged = (e) => { // AP9: what this side refuses is in the panel's log before the reply; what the browser refuses it logs itself
       if (table.has(g.id) && !e.fromBrowser) {
