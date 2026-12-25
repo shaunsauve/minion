@@ -61,6 +61,7 @@ function shape(tool, res) {
   const page = isObj(res.page) ? { ...res.page } : {};
   if (typeof res.title === "string") page.title = res.title;
   if (Array.isArray(res.tabs)) page.tabs = res.tabs;
+  for (const k of Object.keys(page)) page[k] = redact(page[k]); // before any clip: a token cut in half would no longer match JWT
   let clipped = p.clipped === true;
   if (typeof page.text === "string" && page.text.length > MAX_TEXT) { page.text = page.text.slice(0, MAX_TEXT); clipped = true; }
   if (Array.isArray(page.lines)) page.lines = page.lines.slice(-MAX_LINES).map((l) => (isObj(l) && typeof l.text === "string" ? { ...l, text: l.text.slice(0, MAX_LINE) } : l));
@@ -108,8 +109,8 @@ export function createGrants({ tmux, ps, panes, sessions, rowOf, ask, push, now 
     try {
       const all = await panes();
       const mine = (all ?? []).filter((p) => p.sessionId === g.sessionId);
-      const pane = mine.find((p) => agentCli(p.command)) ?? mine[0];
-      if (!pane) return;
+      const pane = mine.find((p) => agentCli(p.command)); // never a plain shell: the text would run as a command
+      if (!pane) { log("loss notice not typed: no agent pane left in the session"); return; }
       const buf = `mxn-${g.id}`;
       if ((await tmux(["set-buffer", "-b", buf, "--", text])).code !== 0) return;
       if ((await tmux(["paste-buffer", "-p", "-d", "-b", buf, "-t", pane.paneId])).code !== 0) { await tmux(["delete-buffer", "-b", buf]); return; }
@@ -143,6 +144,11 @@ export function createGrants({ tmux, ps, panes, sessions, rowOf, ask, push, now 
     if (!move && byWindow) throw refuse(`This window already has the browser handed to ${byWindow.sessionName}. Stop that first.`);
     // Move here: the old grants end first, notice and all, then the new one starts (A355).
     for (const old of new Set([bySession, byWindow])) if (old) await end(old, "moved");
+    // Another claim may have been made while the old grants were ending: look again, and the loser is refused. No await from here to table.set.
+    const raced = [...table.values()].find((g) => g.sessionId === sessionId);
+    if (raced) throw refuse(`That session is already handed to window ${raced.windowId}. Use Move here to take it.`);
+    const racedW = [...table.values()].find((g) => g.profile === profile && g.windowId === windowId);
+    if (racedW) throw refuse(`This window already has the browser handed to ${racedW.sessionName}. Stop that first.`);
     let over;
     const g = { id: `g${next++}`, profile, windowId, sessionId, sessionName: row.name, created: live.get(sessionId).created, startedAt: now(), calls: [], shots: [], inflight: new Set(), ended: new Promise((r) => { over = r; }), over };
     table.set(g.id, g);
@@ -178,7 +184,16 @@ export function createGrants({ tmux, ps, panes, sessions, rowOf, ask, push, now 
     if (!g) { log("browser tool refused: no grant for the caller"); throw refuse(NO_GRANT); }
     const name = typeof tool === "string" ? tool.replace(/^browser_/, "") : "";
     const logged = (e) => { // AP9: what this side refuses is in the panel's log before the reply; what the browser refuses it logs itself
-      if (table.has(g.id) && !e.fromBrowser) push(g.profile, { op: "log", grantId: g.id, tool: String(tool).replace(/[^a-z_]/g, "").slice(0, 32), ok: false, note: String(e.message).slice(0, 200), t: now() });
+      if (table.has(g.id) && !e.fromBrowser) {
+        // At most one line a second per grant; the ones held back are counted into the next line, so a looping agent cannot flood the panel.
+        const t = now();
+        if (g.lastLog !== undefined && t - g.lastLog < 1000) g.held = (g.held ?? 0) + 1;
+        else {
+          const more = g.held ? ` (+${g.held} more)` : "";
+          push(g.profile, { op: "log", grantId: g.id, tool: String(tool).replace(/[^a-z_]/g, "").slice(0, 32), ok: false, note: String(e.message).slice(0, 200 - more.length) + more, t });
+          g.lastLog = t; g.held = 0;
+        }
+      }
       return e;
     };
     const done = (() => { let r; const p = new Promise((x) => { r = x; }); return { p, r }; })();
