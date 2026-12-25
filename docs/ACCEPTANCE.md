@@ -6203,8 +6203,8 @@ Method:    node + ptmux (stub CLI named `claude` on a temp `PATH`)
 Check:     node: `start {cli:"claude", project}` execs `tmux new-session -d -s mx-claude-<4 base32> -c <project> -e … -- claude --mcp-config <file>` with no `-p`; the grant for that window is made; directions are typed after the first non-empty frame or 5 s. ptmux: the session exists, `#{pane_current_path}` is the project, the stub's echoed argv has no `-p`, and the session appears in `panel sessions` and in `agentsFromPanes` (Agents page source).
 Evidence:  argv from the fake exec log; `tmux -L … display -p '#{pane_current_path}'`; the stub's argv file.
 Red-proof: Mutant: reuse the headless builder (`-p`) -> red; skip `-c` -> path mismatch, red.
-Ran-on:    not run
-Verdict:   PENDING
+Ran-on:    node + ptmux — as declared
+Verdict:   PASS (start, tmux, path, no `-p`, listed); grant PENDING (S3); directions PENDING (S5) — 2026-12-24 · Head `7e69aa6` (pin `d334b5a`, base `a54b298`): suite 189/189 (browser+hub+scheduler), 0 skipped (the pin's private-tmux test ran). Pins: argv `tmux new-session -d -P -F #{session_id} -s mx-claude-<4 base32> -c /work/api -e CLAUDE_CONFIG_DIR=… -- claude --mcp-config <data>/mcp-minion.json`, no `-p` anywhere, MCP file on disk; grok gets no flags; a taken name retries with a new one; a gone folder is refused before tmux. QA ptmux (`tmux -L qa-<rand>`, killed by name; compiled stub `claude` on a temp PATH): reply `{id:"$0", name:"mx-claude-stwv", project, cli:"claude"}`; `#{pane_current_path}` = the project, `#{pane_current_command}` = claude; stub argv file `["--mcp-config","…/data/mcp-minion.json"]`; pane shows `qa-stub-up`; listed in `panel sessions` (`grant:null`) and in `agentsFromPanes`. Mutants (archive copy): `buildInteractive` args `["-p"]` -> 3 red (argv, grok, ptmux); drop `-c` -> 2 red (argv, ptmux path). `start` makes no grant and types nothing at head: those sentences are S3/S5. Red: head pins on `git archive a54b298` -> start.test 0/6, hub/panel 1 red (start/clis refused as unknown), panel-ext 1 red (Start form), browser.test 1 red (permissions).
 
 ### A352 — Start refuses an off CLI, an unregistered project, and never carries a secret
 Covers:    E80 · S2 · Flow 1 step 4 (CLI checked against `CLIS`)
@@ -6212,8 +6212,8 @@ Method:    node
 Check:     `start` with `cli:"codex"` (row off), `cli:"sh"`, or a project path not in `projects` is refused and no `tmux` exec happens. With an account whose `launchEnv` is fixture-secret-bearing, the argv, the `panel` reply and `clis` reply contain no value from the account's secret fields (scan for the fixture secret string); `clis` lists labels only.
 Evidence:  fake exec log empty for refusals; string scan of argv + replies.
 Red-proof: Mutant: drop the `CLIS` check (tmux runs anything) -> `sh` starts, red; put the token in `-e` -> scan hits, red.
-Ran-on:    not run
-Verdict:   PENDING
+Ran-on:    node — as declared, plus ptmux
+Verdict:   PASS — 2026-12-24 · Head `7e69aa6` (pin `d334b5a`): pins: `codex`, `sh`, `/work/elsewhere`, a grok login for claude, an unknown login, no project -> each a refusal, fake exec log empty; a good start with a login whose `launchEnv` holds `ANTHROPIC_API_KEY` = fixture secret -> secret absent from argv + reply, exactly one `-e` (`CLAUDE_CONFIG_DIR`); `clis` -> `["claude","grok"]`, projects, account `id/name/provider` only, no secret and no login folder. QA ptmux: `sh`, `codex`, an unregistered `/tmp` each refused with 0 new execs and no new session; a start with a token-bearing login -> exec log scan clean, `show-environment` has only `CLAUDE_CONFIG_DIR`. Mutants (archive copy): drop both `CLIS` checks (panel `start` and `buildInteractive`) -> 1 red (sh/codex start); `-e` from the whole `launchEnv` -> 1 red (scan hits). Hub also refuses a malformed `start` (1200-char project) before the plugin. Red: shared — see A351.
 
 **S3 — grant, binding, read-only tools, end events**
 
