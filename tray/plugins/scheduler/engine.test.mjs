@@ -1080,3 +1080,99 @@ test("E79 fix: an attach approval binds the prompt; editing it refuses the run a
   w.eng = w.make(); await w.eng.start();
   await assert.rejects(() => w.eng.runNow(s.id), /command changed|show the exact command/);
 });
+
+// T-SCHED-AGENT (docs/specs/minion-hub.md S1-S6): what an agent writes over the hub never runs until the operator approves it in the app.
+test("T-SCHED-AGENT S1-S6: an agent's job stays off until approved in the app; allow list, caps, operator jobs read-only, soft removal", async () => {
+  const w = world(); await w.eng.start();
+  const mcp = { src: "mcp:claude" };
+  const base = { name: "agent-review", project: "p1", prompt: "Review the diff", agent: { cli: "claude", account: "a1" }, when: { kind: "daily", time: "07:30" } };
+  const add = (o = {}) => w.eng.scheduleAdd({ ...base, ...o }, mcp);
+  const jobsOnDisk = () => JSON.parse(fs.readFileSync(path.join(w.dataDir, "jobs.json"), "utf8")).jobs;
+
+  // S1: only the MCP door.
+  await assert.rejects(() => w.eng.scheduleAdd(base, { src: "ext:p1" }), /Refused: schedules are managed from an agent's MCP door\./);
+  // S2a + S5: a new job, unapproved, its one schedule off; the operator is told.
+  const r = await add();
+  assert.deepEqual(r, { jobId: "j1", scheduleId: r.scheduleId, approved: false, enabled: false });
+  let l = await w.eng.list();
+  const j1 = l.jobs.find((j) => j.id === "j1");
+  assert.equal(j1.approved, null); assert.equal(j1.createdBy, "mcp:claude"); assert.ok(j1.createdAt);
+  assert.deepEqual([j1.agent.permissionMode, j1.runHow.kind], ["default", "new"]);
+  assert.deepEqual(l.schedules.filter((s) => s.jobId === "j1").map((s) => s.enabled), [false]);
+  assert.equal(w.notes.at(-1), "mcp:claude added job j1 “agent-review”. It stays off until you approve it.");
+  assert.equal(w.notes.last.why, "agent");
+  const nj = fs.readFileSync(path.join(w.dataDir, "notify.jsonl"), "utf8").trim().split("\n").map((x) => JSON.parse(x)).at(-1);
+  assert.deepEqual([nj.why, nj.scheduleId], ["agent", "j1"]);
+  await w.clock.advance(24 * 60 * MIN); await settle();
+  assert.equal(w.execs.length, 0, "a due time passes and nothing runs");
+
+  // S2a allow list (any depth) and S4 scope: each row refuses the whole call and adds nothing.
+  for (const [o, re] of [
+    [{ approved: "x" }, /unknown field approved/], [{ enabled: true }, /unknown field enabled/], [{ env: {} }, /unknown field env/],
+    [{ runHow: { kind: "new" } }, /unknown field runHow/], [{ id: "j9" }, /unknown field id/], [{ jobId: "j1" }, /unknown field jobId/],
+    [{ agent: { cli: "claude", permissionMode: "bypassPermissions" } }, /unknown field permissionMode/],
+    [{ when: { kind: "daily", time: "07:30", source: "x" } }, /unknown field source/],
+    [{ agent: { cli: "codex" } }, /cli/], [{ agent: { cli: "tmux" } }, /cli/], [{ agent: { cli: "grok", account: "a1" } }, /account/],
+    [{ project: w.projDir }, /project/], [{ when: { kind: "interval", everyMin: 30 } }, /60/],
+    [{ when: { kind: "trigger", source: "x", event: "post" } }, /trigger/], [{ when: { kind: "dates", dates: ["2027-01-01T07:00"] } }, /dates/],
+  ]) await assert.rejects(() => add(o), re, JSON.stringify(o));
+  assert.equal((await w.eng.list()).jobs.length, 1);
+
+  // S2b: the hub preview shows the command and the next 5 times, and approves nothing.
+  const pv = await w.eng.schedulePreview({ jobId: "j1" }, mcp);
+  assert.match(pv.text, /claude -p /); assert.equal(pv.next.length, 5); assert.ok(pv.hash);
+  assert.equal((await w.eng.schedulePreview({ draft: { ...base, when: { kind: "interval", everyMin: 60 } } }, mcp)).next.length, 5);
+  await assert.rejects(() => w.eng.saveSchedule({ id: r.scheduleId, jobId: "j1", when: base.when, enabled: true }), /show the exact command/);
+
+  // S5: operator jobs are read-only to agents; schedule_list shows them with only the listed fields.
+  const op = await enable(w.eng, draft({ name: "operator-job" }));
+  for (const f of [() => w.eng.scheduleUpdate({ jobId: op.id, prompt: "x" }, mcp), () => w.eng.scheduleRemove({ jobId: op.id }, mcp)]) await assert.rejects(f, /Refused: that job was made in Minion; change it there\./);
+  const sl = await w.eng.scheduleList({}, mcp);
+  assert.deepEqual(sl.jobs.map((j) => [j.id, j.approved]), [["j1", false], [op.id, true]]);
+  assert.deepEqual(Object.keys(sl.jobs[0]).sort(), ["agent", "approved", "createdBy", "id", "name", "project", "prompt", "schedules", "timeoutMin"]);
+
+  // S2c: the operator approves j1 in the app; a when-only agent change keeps the approval but turns it off; a prompt change clears it.
+  await w.eng.preview({ id: "j1" });
+  await w.eng.saveSchedule({ id: r.scheduleId, jobId: "j1", when: base.when, enabled: true });
+  const approvedHash = jobsOnDisk().find((j) => j.id === "j1").approved;
+  await w.eng.scheduleUpdate({ jobId: "j1", when: { kind: "daily", time: "08:00" } }, mcp);
+  l = await w.eng.list();
+  assert.equal(l.schedules.find((s) => s.jobId === "j1").enabled, false);
+  assert.equal(jobsOnDisk().find((j) => j.id === "j1").approved, approvedHash);
+  await w.eng.scheduleUpdate({ jobId: "j1", prompt: "Review it again" }, mcp);
+  assert.equal(jobsOnDisk().find((j) => j.id === "j1").approved, null);
+  assert.equal(w.notes.at(-1), "mcp:claude changed job j1. It is off until you turn it on again.");
+
+  // S4: 6 writes a minute across every mcp: source (3 so far), then 10 agent jobs at most.
+  await add({ name: "a2" }); await w.eng.scheduleAdd({ ...base, name: "a3" }, { src: "mcp:grok" }); await add({ name: "a4" });
+  await assert.rejects(() => add({ name: "a5" }), /Refused: at most 6 schedule changes a minute and 50 a day from agents\./);
+  for (let i = 5; i <= 10; i++) { if (i === 8) await w.clock.advance(MIN + 1000); await add({ name: `a${i}` }); }
+  await w.clock.advance(MIN + 1000);
+  await assert.rejects(() => add({ name: "a11" }), /Refused: agents may keep at most 10 jobs; remove one first\./);
+
+  // S6: soft removal, restore, and the 7-day sweep (at start and on the hourly tick).
+  await w.eng.scheduleRemove({ jobId: "j1" }, mcp);
+  assert.equal(w.notes.at(-1), "mcp:claude removed job j1. It is kept 7 days.");
+  assert.ok(jobsOnDisk().find((j) => j.id === "j1").removedAt);
+  assert.equal((await w.eng.list()).jobs.some((j) => j.id === "j1"), false);
+  assert.equal((await w.eng.scheduleList({}, mcp)).jobs.some((j) => j.id === "j1"), false);
+  await add({ name: "a11" }); // a removed job no longer counts toward the 10
+  await w.clock.advance(MIN + 1000);
+  await assert.rejects(() => w.eng.scheduleUpdate({ jobId: "j1", restore: true }, mcp), /at most 10 jobs/);
+  await w.eng.scheduleRemove({ jobId: "j12" }, mcp);
+  await w.eng.scheduleUpdate({ jobId: "j1", restore: true }, mcp);
+  l = await w.eng.list();
+  assert.ok(l.jobs.some((j) => j.id === "j1"));
+  assert.equal(l.schedules.find((s) => s.jobId === "j1").enabled, false, "restoring cannot make it run");
+  await w.eng.scheduleRemove({ jobId: "j1" }, mcp);
+  const removedAt = Date.parse(jobsOnDisk().find((j) => j.id === "j1").removedAt);
+  await w.eng.stop();
+  const later = world({ dir: w.dataDir, clock: makeClock(removedAt + 7 * 1440 * MIN - MIN) });
+  await later.eng.start();
+  assert.ok(jobsOnDisk().some((j) => j.id === "j1"), "7 d - 1 min: still kept");
+  await later.clock.advance(61 * MIN); await settle();
+  assert.equal(jobsOnDisk().some((j) => j.id === "j1"), false, "swept on the hourly tick past 7 d");
+  assert.equal(jobsOnDisk().some((j) => j.id === "j12"), false, "an older removal is swept too");
+  assert.equal(later.execs.length + w.execs.length, 0, "no agent job ever spawned anything");
+  await later.eng.stop();
+});
