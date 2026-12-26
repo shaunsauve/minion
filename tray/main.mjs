@@ -1438,10 +1438,12 @@ function openPluginDialog(id, opts = {}, sender) {
   const origin = `minion-plugin://${id}/`;
   w.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   w.webContents.on("will-navigate", (e, nav) => { if (!nav.startsWith(origin)) e.preventDefault(); });
-  pluginViews.set(w.webContents.id, id);
+  // The id is captured now: once the window is closed its webContents is destroyed and reading .id throws (T-DIALOG-DESTROYED).
+  const viewId = w.webContents.id;
+  pluginViews.set(viewId, id);
   pluginDialogs.set(id, w);
   w.on("closed", () => {
-    pluginViews.delete(w.webContents.id);
+    pluginViews.delete(viewId);
     if (pluginDialogs.get(id) === w) pluginDialogs.delete(id);
   });
   w.loadURL(url);
