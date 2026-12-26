@@ -5360,7 +5360,7 @@ Check:     `just run` (Electron.app only; that restart may stop the old app). Re
 Evidence:  window capture of Scheduler (one window id, not the whole screen) showing Week pressed, chips time+name, no record table; then Day and Month; then Today restoring this month. AX / DOM: no `th` Name/When/Project/Agent/Next/Last. Same session as A287–A289. Not (x) file parse alone. Not A282's Jobs topics.
 Red-proof: current HEAD before SC20 lands: `page.html` `<table><thead>` Name / When / Project / Agent / Next / Last and `page.js` row `ibtn` ops — spec (x) names that red. After: table still there, Week not default, no prev/next/Today, chips carrying last result, or **New schedule** gone, also DIVERGE. A green (x) HTML parse with the live tray still a table is not this.
 Ran-on:    journey — live Electron pid 61939 window 28181, then `just run` (Electron.app path only) pid 65488 — as declared, gestures incomplete
-Verdict:   UNPROVEN — 2026-12-21 · live Month calendar is not the Name/When/Project/Agent/Next/Last table: heading Day|Week|Month, prev/next, Today, New schedule, cog; chip `07:30` + name (`live-ok`, truncated); AX `ntables=0`; `page.html` has `#grid` / `#triggers` and no `th` Name/When. Disabled once still chips (muted). evidence:t-sched-calview-2026-12-21/scheduler-month.png sha256:d13f0d86ae5a. Did not see Week pressed (session already on Month; after `just run` the main window did not open). AXPress and CGEvent mouse on the webview did not change the view, so Day/Today/prev/next were not driven. Live data is `when.kind=once` at 2026-12-21T07:30, not a daily 07:30. What would settle: open Scheduler after `just run` with Week pressed, click Day and Today, and a daily 07:30 in the tray. Red `4e89969` table/`page.js` row ops — spec (x). · ledger: BLOCKED-BY-ENVIRONMENT, blocker "Electron plugin webview ignores AXPress and synthetic mouse; main window absent after just run"
+Verdict:   PASS — 2026-12-26 · /qa accept live, isolated `git archive` copy of cc3f005 (tray/node_modules symlinked), real Electron, temp HOME / MINION_USER_DATA / IAHP_USAGE_ROOT under /tmp/qa-acc, accounts atlas / webapp / api, jobs j1-j5 (daily 07:30, weekly mon+fri 16:00, webhook trigger, one disabled daily 09:00); drive = CDP over 127.0.0.1 (DOM .click(), real key events) + window capture by id. Scheduler opens with Week pressed (seg Day|Week|Month|Schedule), week 20-26 Dec (locale Sunday first), heading cog, + (Create new schedule), prev/next, Today; no `<table>` (`tables=0`, AX/DOM); daily chips paint time + name (name truncated to its width in the 720 pane), disabled daily muted, past-in-range chips still painted. Day / Month / Schedule driven: sub-line and `aria-label` follow (Previous day / month / 30 days); next, next, prev, Today from Month returns Month of December 2026; Week next then Today returns 20-26 Dec. evidence:accept-2026-12-26/sch-week.png sha256:814a008ceaba; sch-viewSchedule.png sha256:05ab3462e684; sch-viewMonth.png. Gaps, not rounded up: the zero-schedule and no-chip copy variants and a live chip run on a due tick were not staged; gestures are DOM `.click()` (a CDP mouse event did not reach the unfocused webview), so this is a journey by synthetic DOM click, not an OS pointer.
 
 ### A287 — Chip opens that job; details live on the job page, not the grid
 Covers:    E55 · T-SCHED-CALVIEW · SC20 · T-SCHED-OPS on job page · `docs/specs/minion-schedule-views.md` · pin (x) job ops (sha `4e89969`)
@@ -5369,7 +5369,7 @@ Check:     On the A286 Week grid, click a chip for a known schedule id (keyboard
 Evidence:  job page capture after the click (id, Prompt, History, four heading icons) plus Scheduler capture with no ops column. Click target id equals the job hash / `open`. Not A282's coded topics. Not A283's MCP row.
 Red-proof: chip click does nothing or opens the wrong id; job page is still Prompt + History only (`job.js` has no `ibtn` / `openDialog` / `runNow` / `remove`) while the calendar still has row ops — spec (x) job-ops red. After: details (prompt/history/edit/run/delete) painted on the grid, or ops missing on both surfaces, also DIVERGE.
 Ran-on:    journey — same live session as A286; chip click did not land — as declared, gesture missing
-Verdict:   UNPROVEN — 2026-12-21 · Scheduler capture has no ops column (chips only). Chip click (AXPress / CGEvent) did not open the job page, so heading Edit/Run now/Delete, Prompt, and History were not observed on this run. `job.js` has `ibtn` pencil/play/square/trash + `danger-ico` (source, not the journey). What would settle: click the `07:30 live-ok` chip (id `79b3a4172b03505a`) and capture the job page with those four heading icons. evidence:t-sched-calview-2026-12-21/scheduler-month.png sha256:d13f0d86ae5a (grid, no ops). · ledger: BLOCKED-BY-ENVIRONMENT, blocker "webview ignores AXPress and synthetic mouse; chip click never reached openJob"
+Verdict:   PASS — 2026-12-26 · same session as A286. Chip `16:00 api weekly digest` clicked (DOM) opens job.html#j2, id equals the chip's job; Enter and Space on a focused Schedule row (real key events, keydown then keyup 1.5 s apart) each open job.html#j1; heading tools Edit job / Run now / Delete job (pencil / play / trash), name + id + status, Prompt card with stored prompt and a closed Show full prompt, Schedules card, History; Scheduler grid has no ops. Edit's child window not opened (Add schedule's was). evidence:accept-2026-12-26/chip-job.png sha256:15414ebea28d. Note: a Space keyup sent in the same millisecond as keydown bounced to Jobs because job.js focuses the back button on load; with a real key gap it does not (harness artifact, not a defect).
 
 ### A288 — Recurring expands the visible window; trigger-only is On trigger; interval month is capped
 Covers:    E55 · T-SCHED-CALVIEW · SC20 `occurrences` · `docs/specs/minion-schedule-views.md` walk · pin (x) `occurrences` (sha `4e89969`)
@@ -5378,7 +5378,7 @@ Check:     Live, mid-week (or with cursor not on the week's first day): an enabl
 Evidence:  Week capture that still shows the week's already-past daily chip; On trigger strip capture (not a midnight cell). Pin (x) `got.length === 7` and `many.length <= cap` from `when.test.mjs`, not from `nextRun` alone. Live month of a 15-minute Custom is not the cap proof (that hang is the red).
 Red-proof: walk starts at `now` and drops Monday when today is Wednesday; trigger-only painted at midnight / in a day cell; 15-minute Custom over a month paints `> cap` chips or hangs. Current HEAD: `when.mjs` has `nextRun` and no `occurrences` (import throws) — spec (x) names that red. A Week of seven chips that still came from seven `nextRun` calls starting at now is the miss this criterion exists for.
 Ran-on:    journey — live Month grid (past once chip) + coded `cd tray && TZ=America/Los_Angeles node --test plugins/scheduler/when.test.mjs` 9/9/0 — trigger strip not shown
-Verdict:   UNPROVEN — 2026-12-21 · coded cap PASS: pin (x) `occurrences` 9 pass / 0 fail including daily 7 instants, trigger `[]`, interval month `length <= cap` (`f54166d` red import throw). Live: `live-ok` is `once` at 2026-12-21T07:30, `nextRun` null, `enabled` false, yet Month still paints that 07:30 chip at 22:09 local — walk is not `nextRun` from now. No `when.kind=trigger` in `schedules.json`; New schedule was not driveable, so **On trigger** strip was not seen. Do not round the trigger beat to PASS. What would settle: New schedule daily 07:30 (Mon chip on a past-in-range week) and More options Source trigger-only named under **On trigger**. evidence:t-sched-calview-2026-12-21/scheduler-month.png sha256:d13f0d86ae5a. · ledger: BLOCKED-BY-ENVIRONMENT, blocker "no trigger row in live tray; New schedule webview not driveable"
+Verdict:   PASS — 2026-12-26 · live, same session. On Fri 25 Dec the week still paints Sun 20 .. Thu 24 daily chips (walk from window start, not now); webhook trigger job is named under **On trigger** strip and not in a day cell; Month next/next/prev/Today cycle; coded cap leg stands from 2026-12-21 (`when.test.mjs` 9/9). Not staged: a disabled trigger muted in the strip. evidence:sch-week.png sha256:814a008ceaba.
 
 ### A289 — Jobs list, glance Scheduled, and firing stay the SC19 / SC1–SC18 surfaces
 Covers:    E55 · T-SCHED-CALVIEW · SC20 Out · glance Scheduled · Jobs list · SC1–SC18 firing
@@ -5387,7 +5387,7 @@ Check:     After the A286 calendar is on screen: open **Jobs** — still the Acc
 Evidence:  Jobs list capture + glance Scheduled capture in the same session as A286 (still list / Next, not a grid). Diff of `engine.mjs` fire / `jobs.html` / glance payload vs pre-task is empty or unrelated. Not A286's Week chips. Not A283's MCP.
 Red-proof: Jobs list replaced by a calendar, glance Scheduled became Day/Week/Month, or a chip paint started a run / `engine.mjs` `tick`/`decide` changed this pass. A green calendar with Jobs/glance unopened is not this — that is A286 still PENDING for the Out list.
 Ran-on:    journey — glance capture after `just run`; Jobs list not opened; git diff empty on fire path
-Verdict:   UNPROVEN — 2026-12-21 · glance **Scheduled** is still Next-empty copy **No schedules** / More…, not Day/Week/Month (live-ok disabled, `nextRun` null). evidence:t-sched-calview-2026-12-21/glance-scheduled.png sha256:f03e925b35bf. `git diff 4e89969^..HEAD` on `engine.mjs` / `jobs.html` / `jobs.js` is empty (0 bytes); calview touched page/when/job heading only. Jobs list was not opened this run (sidebar AXPress and mouse no-op; after `just run` no main window). Painting the Month chip did not start a run. What would settle: open Jobs in the same session and capture the Name/Project/Last/Summary list (no New schedule, no Day/Week/Month). · ledger: BLOCKED-BY-ENVIRONMENT, blocker "Jobs topic not opened; webview/sidebar gestures ignored"
+Verdict:   UNPROVEN — 2026-12-26 · Jobs list opened in the same session (Name / Last run / Status, `New job` button, no Day/Week/Month, no New schedule; rows open the job) and painting chips started no run. The glance **Scheduled** capture was not taken (glance window is hidden in the isolated launch and the plugin glance row was not read), so the Out list is not fully shown. A due weekly tick fired on a clock jump and the engine refused it (`command changed since it was shown`), i.e. the existing engine path, not the paint. What would settle: read the glance Scheduled row from the same session. evidence:jobs0.png sha256:6440c6d5500c.
 
 ## Scope addendum 2026-12-21 — E56 / T-SCHED-JOBLIST, Jobs list is last run and status (A290–A291)
 
@@ -5404,7 +5404,7 @@ Check:     Open **Jobs** (pane already visible; do not `just run` unless it is g
 Evidence:  window capture by id of the Jobs list (Name / Last run / Status; no Summary header; no MCP sentence in cells; never-run **—**; one finished `lastRun.at` formatted). AX / DOM: those three `th` only. Pin (y) may pin thead; it does not discharge the painted cells. Not A289's old four-column Out. Not A282's topics. Not A291's History.
 Red-proof: current HEAD: `jobs.html` `<th>Name</th><th>Project</th><th>Last</th><th>Summary</th>` and `jobs.js` `summaryOf` / `lastRun.summary` in a td while `lastRun.at` exists. After: still those headers, Last run showing the summary sentence, never-run a fake time, or Project still a list column, also DIVERGE. A green (y) parse with the live table still four columns is not this.
 Ran-on:    journey — live Jobs list. Not `jobs.js` parse alone for the visual half
-Verdict:   PENDING
+Verdict:   PASS — 2026-12-26 · live, isolated `git archive` copy of cc3f005 (tray/node_modules symlinked), real Electron, temp HOME / MINION_USER_DATA / IAHP_USAGE_ROOT under /tmp/qa-acc, accounts atlas / webapp / api, jobs j1-j5 (daily 07:30, weekly mon+fri 16:00, webhook trigger, one disabled daily 09:00); drive = CDP over 127.0.0.1 (DOM .click(), real key events) + window capture by id. Jobs list `th` = Name | Last run | Status only; never-run rows Last run `—` + chip `never run`; finished row `2026-12-25 09:24` with muted relative `(3 h ago)` and chip `ok`; no Project, no Summary, no `3 open PRs` sentence in any cell; rows open the hidden job. evidence:accept-2026-12-26/jobs0.png sha256:6440c6d5500c.
 
 ### A291 — Job page History still has Summary
 Covers:    E56 · T-SCHED-JOBLIST · SC19 job page History · `docs/research/scheduler-jobs.md` History
@@ -5413,7 +5413,7 @@ Check:     From the A290 list, open a job that has a finished run (existing `liv
 Evidence:  job-page capture (one window id) showing History **Summary** with the stored sentence. `job.html` thead still those six. Not A290's list. Not A283's live MCP pass.
 Red-proof: `job.html` History drops `<th>Summary</th>` (and Progress/Log) while A290's list also has none — the sentence has nowhere to live. A list that dropped Summary while History still has it is A290 only.
 Ran-on:    journey — live job page History from the A290 session
-Verdict:   PENDING
+Verdict:   PASS — 2026-12-26 · live. Job page History for j1 shows Summary `3 open PRs on webapp` with muted **MCP** (from `outcomeFrom`), Progress column, Duration, Result chip; second run with no outcome has a blank Summary. The thead now leads with a **Run** column (A310, later criterion) and has no Log `th`, so "those six" is read as A310/A293 amend it. evidence:accept-2026-12-26/job-full.png sha256:73c32d007de6 (CDP full-page capture of the plugin page; the window capture clips History at the 720x480 pane).
 
 ## Scope addendum 2026-12-21 — E56 / T-SCHED-NOLOG, Job page History has no Log (A292)
 
@@ -5430,7 +5430,7 @@ Check:     From Jobs, open a job that has a finished run (existing `live-ok` is 
 Evidence:  job-page capture (one window id) with no Log header/button/`pre`; History still has Summary. AX / DOM: five `th` only; no `#log`. Pin (z) may pin thead; it does not discharge the painted table. Not A291's Summary-exists. Not A282's then-true Log column.
 Red-proof: current HEAD: `job.html` `<th>Log</th>` + `<pre id="log">` and `job.js` `el("button", "Log")`. After: those still painted, also DIVERGE. A green (z) parse with live Log still shown is not this.
 Ran-on:    journey — live job page History. Not `job.html` parse alone for the visual half
-Verdict:   PENDING
+Verdict:   PASS — 2026-12-26 · live. History has no Log `th` and no per-row Log cell (thead Run | Start | Duration | Result | Summary | Progress). The Log button and `#log` `<pre>` this criterion's text forbids are the ones A293 (pin aa) later requires; A292's Log-column intent holds. evidence: job-full.png sha256:73c32d007de6.
 
 ## Scope addendum 2026-12-21 — E56 / T-SCHED-LOGBTN, Job details Log button (A293)
 
@@ -5447,7 +5447,7 @@ Check:     From Jobs, open a job that has a finished run with a log (existing `l
 Evidence:  job-page capture (one window id) with History five `th` plus labeled **Log** on `.mp-bh`; after click, `#log` holds that run's text. AX / DOM: five `th`; one labeled Log button not in `#ops`; `#log` after click. Hide observed on a never-run or `log: false` job, or stated from the same paint path. Pin (aa) may pin header/`call`; it does not discharge the painted button. Not A292's no Log column. Not A291's Summary-exists. Not A282's then-true Log column.
 Red-proof: current HEAD after NOLOG (`c384fff` pin (z)): `job.html` History `.mp-bh` is only `h2` History; no labeled Log button; no `#log`; `job.js` has no `call("log"`. After: still no button, or a sixth Log `th`, or the control is an `#ops` icon, or always shown when no run has a log, or click does not load newest `log` `{ id, run }` into `#log`, also DIVERGE. A green (aa) parse with live no button is not this. Five `th` without the button is A293 only (A292 can still PASS).
 Ran-on:    journey — live job page History. Not `job.html` parse alone for the visual half
-Verdict:   PENDING
+Verdict:   PASS — 2026-12-26 · live. History `.mp-bh` holds one button labelled **Log** (not in `#ops`); click (DOM) fills `#log` with the newest logged run's file text (`build log line 1 / dependency audit: 0 vulnerabilities / done`) and unhides it; on never-run j2 History reads `No runs yet.` and the Log button is absent. Thead is Run + Start/Duration/Result/Summary/Progress (Run per A310). evidence: job-full.png sha256:73c32d007de6; chip-job.png sha256:15414ebea28d.
 
 ## Scope addendum 2026-12-22 — E57 / T-SCHED-JOBENT, a job is what you schedule (A294–A298)
 
@@ -5920,7 +5920,7 @@ Check:     Seeded store above, range 7 d. Exactly one inferred path for the week
 Evidence:  see verdict
 Red-proof: Fail-today: the inferred loop `continue`s on `refillBetween(resets, a, b)`; no path covers 01:00–03:58. After: a stretch starting at 03:58 or at 21:45, a solid stretch, or a stretch not at 100% at `r` also DIVERGE.
 Ran-on:    coded — pin (ax) — as declared
-Verdict:   PASS — 2026-12-24 · 41970a6 this pass (coded): (ax) drives real `<chart-join>` + real `pastResets` on the measured seed: one stretch [(01:00,100),(B,100)]; 30-used variant ends at 70; two refills start at the earliest; hover polyline starts at r at 100. 8bbacc3 red (no block), 41970a6 green. Live after just run UNPROVEN (Display Shield).
+Verdict:   PASS — 2026-12-26 · live dashboard (Accounts > atlas, Plan left over time, 7 d) on a fixture history (week window, `resetsAt` Fri 06:00Z = 01:00 local inside a hole from Thu 21:45 to Fri 03:58:37, first wake sample 0 used): one dotted stretch at 100% from the reset to the first wake sample, window colour, then measured solid. Only the 7 d range was seen. evidence:accept-2026-12-26/chart7d-b.png sha256:9c2859f1dd4e. Hover-card painter not reachable (account not signed in, no card).
 
 ### A326 — The dashboard inferred stroke reads as one line at 7 d, 30 d and 3 mo
 Covers:    E75 · T-CHART-SLEEPGAP · `docs/specs/minion-history.md` R2 *Density* + scenario "Bad (today): the same night" (Tue 2 h 20 m join) · pin (ay)
@@ -5929,7 +5929,7 @@ Check:     For ranges 7 d, 30 d, 3 mo every dashboard inferred path (sampling-ho
 Evidence:  see verdict
 Red-proof: Fail-today: `drawChart` appends `"stroke-dasharray": "1.6 3.2"` at every range. After: 24 h changed, a value colliding with login-expiry or reset verticals, or a solid inferred stroke also DIVERGE.
 Ran-on:    coded — pin (ay) — as declared
-Verdict:   PASS — 2026-12-24 · 41970a6 this pass (coded): (ay) `inferStyle` gives 2.4 1.2 butt at 7d/30d/3mo, 1.6 3.2 round at 24h, no colliding value; drawChart inferred paths and the legend key both spread the same `istyle` (read in diff, drawChart is not extractable so the wiring is not driven by the pin); measured paths carry no dasharray. 8bbacc3 red, 41970a6 green. Live after just run UNPROVEN (Display Shield).
+Verdict:   UNPROVEN — 2026-12-26 · 7 d draws the inferred stroke `2.4 1.2` butt as one dotted line; the 30 d and 3 mo ranges were not shown (the range buttons did not switch on a DOM click in the isolated launch, the read-back attribute was still 7 d). What would settle: switch to 30 d and 3 mo and capture. evidence: chart7d-b.png sha256:9c2859f1dd4e.
 
 ### A327 — Hover-card spark() draws the same refill stretch
 Covers:    E75 · T-CHART-SLEEPGAP · `docs/specs/minion-history.md` R2 *Refill inside a sampling hole* (both painters) + test (d) card · pin (az)
@@ -5938,7 +5938,7 @@ Check:     Card week window from the seed via `sparkWindows` (24 h span, `refill
 Evidence:  see verdict
 Red-proof: Fail-today: `spark()` `continue`s on `refillBetween(p.refills, …)`; nothing from 01:00 to 03:58. After: card stretch solid, A230–A232 broken, or tiles joining also DIVERGE.
 Ran-on:    coded — pin (az) — as declared
-Verdict:   PASS — 2026-12-24 · 41970a6 this pass (coded): (az) real `spark()` week window: one 2-pt inferred path from x(r) to x(B) at plot top (100%), `var(--win-week)`, 1.6 3.2 round, non-scaling-stroke; old cycle and tail stay solid. 5h variant only via A231 (count and 2 points, start not asserted). 8bbacc3 red, 41970a6 green. Live after just run UNPROVEN (Display Shield).
+Verdict:   UNPROVEN — 2026-12-26 · hover-card spark() not drawn: fixture accounts are not signed in, so the glance row is `ok:false` and has no card. What would settle: a fixture usage answer (IAHP_FAKE_USAGE) plus history for the card's account and a hover capture.
 
 ### A328 — Still no segment from the old cycle through the refill, on either painter
 Covers:    E75 · T-CHART-SLEEPGAP · `docs/specs/minion-history.md` R2 *Reset* + "Still no segment from A through `r`; A is not extended to `r`" · A231 (unchanged) · pin (ba)
@@ -5947,7 +5947,7 @@ Check:     Same seed. Dashboard and card: no path (solid or dotted) with a point
 Evidence:  see verdict
 Red-proof: Fail-today: holds already (no join through `r`); this pin guards the A325/A327 change. After: a 21:45 → 03:58 diagonal, a 21:45 → 01:00 flat, DarkWake samples dropped, or a sleep band also DIVERGE.
 Ran-on:    coded — pins (ba) — as declared
-Verdict:   PASS — 2026-12-24 · 41970a6 this pass (coded): (ba) dashboard: no polyline or inferred path spans 21:45 to r, DarkWake samples kept, hover just left of r reads nothing; card: no path spans 21:45..r. A231 amended to one stretch, consistent. Red is via missing block/no stretch, not a diagonal mutant. 41970a6 green. Live after just run UNPROVEN (Display Shield).
+Verdict:   UNPROVEN — 2026-12-26 · dashboard half seen live: no segment from the 21:45 point through the reset to the new cycle, DarkWake samples drawn, no slept band. The hover-card painter ('either painter') and hover just left/right of the reset were not driven. evidence: chart7d-b.png sha256:9c2859f1dd4e.
 
 ### A329 — Unknown or early refill: no inferred stretch; the first sample starts the cycle
 Covers:    E75 · T-CHART-SLEEPGAP · `docs/specs/minion-history.md` R2 *Unknown or early refill* + scenario "Bad, accepted: refill instant unknown" · R19 early remaining jump · pin (bb)
@@ -5956,7 +5956,7 @@ Check:     Variant 1: the seed with no `resetsAt` on the pre-sleep samples, wake
 Evidence:  see verdict
 Red-proof: Fail-today: holds already; guards the change. After: a stretch drawn from the announced-but-later `resetsAt`, from the hole's start, or a zero-length path at B's first sample also DIVERGE.
 Ran-on:    coded — pins (bb) — as declared
-Verdict:   PASS — 2026-12-24 · 41970a6 this pass (coded): (bb) no-resetsAt and early-jump (Fri resetsAt, 100 at B) variants on both painters: no 100% stretch, early jump no join to B, first sample starts the cycle; sibling no-refill hole still joins. Gap: dashboard early variant does not assert absence of an A-to-B diagonal (code does not draw one). Criterion says no inferred path for variant 1, spec says today's ordinary join; pin follows the spec. 41970a6 green. Live after just run UNPROVEN (Display Shield).
+Verdict:   UNPROVEN — 2026-12-26 · not staged (unknown or early refill variant).
 
 
 ## Scope addendum 2026-12-24 — E76, carry the old cycle to a known refill, dotted riser at the reset (A330–A334)
@@ -5974,7 +5974,7 @@ Check:     Seeded store above, range 7 d. Inferred geometry for the week window:
 Evidence:  see verdict
 Red-proof: Fail-today: `joinPlan` pushes a new polyline starting at `[r, 100]`; nothing from (21:45, L) to (01:00, L) and no vertical at 01:00. After: a carry that slopes, a carry at another level than L, a riser not at x = r, or a solid carry/riser also DIVERGE.
 Ran-on:    coded — dashboard pin — as declared
-Verdict:   PASS — 2026-12-24 · f003c24 this pass (coded): (bc) real `<chart-join>` `joinPlan` + real `pastResets` on the seed: inferred exactly (A,36)->(r,36), (r,36)->(r,100), (r,100)->(B,100); 70-wake variant keeps carry, stretch ends at 70; 21:45 stays in measured segs; style via `inferStyle` (2.4 1.2 butt 7d, 1.6 3.2 round 24h) and a source match that drawChart spreads `istyle` on every `plan.inferred` path (read in code: measured drawn from `plan.segs`, so the carry is not also solid). drawChart itself not driven. c51518f red (fails at base code), f003c24 green. Live after just run UNPROVEN (Display Shield).
+Verdict:   PASS — 2026-12-26 · live dashboard, 7 d: flat dotted carry from the 21:45 level (about 70% left) to the reset, a vertical dotted riser at the reset up to 100%, dotted 100% stretch to the first wake sample, measured solid after; no sloped segment across the reset. evidence: chart7d-b.png sha256:9c2859f1dd4e.
 
 ### A331 — Hover-card spark() draws the same carry and riser
 Covers:    E76 · `docs/specs/minion-history.md` R2 *Carry and riser (E76)* (both painters) + test (d) card · new card pin
@@ -5983,7 +5983,7 @@ Check:     Card week window from the seed via `sparkWindows` (`refills` from `pa
 Evidence:  see verdict
 Red-proof: Fail-today: `spark()` sets `from = [r, 100]` and draws only (r, 100) → B; nothing from x(21:45) to x(01:00). After: carry or riser solid, dashed `3 2`, or tiles joining also DIVERGE.
 Ran-on:    coded — card pin — as declared
-Verdict:   PASS — 2026-12-24 · f003c24 this pass (coded): (bc) real `spark()` week window: one flat carry x(21:45)->x(r) at y(L), one riser at x(r) y(L)->0, one stretch x(r)->x(B); every inferred path `var(--win-week)`, 1.5, round, non-scaling-stroke; old cycle and tail solid. 5h variant only via A231 (3 inferred, stretch start at x(r); carry/riser geometry not asserted). `spark()` keeps its own `dot`, no shared helper. card-graphs (A193) green. c51518f red (fails at base code), f003c24 green. Live after just run UNPROVEN (Display Shield).
+Verdict:   UNPROVEN — 2026-12-26 · card spark() not drawn (see A327).
 
 ### A332 — Still no sloped segment from the old cycle to the new, and only the riser at r, on either painter
 Covers:    E76 · `docs/specs/minion-history.md` R2 *Reset* + *Carry and riser* "the riser is the only segment at `r`" · successor to A328's no-extension clause · new pins on both painters
@@ -5992,7 +5992,7 @@ Check:     Same seed. Dashboard and card: no path (solid or dotted) with a non-v
 Evidence:  see verdict
 Red-proof: Fail-today: holds already (nothing crosses `r`); this pin guards the A330/A331 change. After: a 21:45 → 03:58 diagonal, a carry that runs past 01:00, a second line at 01:00, or a dashboard reset marker also DIVERGE.
 Ran-on:    coded — pins on both painters — as declared
-Verdict:   PASS — 2026-12-24 · f003c24 this pass (coded): (bd) both painters: no segment crosses r, exactly one vertical (at r), dashboard levels at r are only {L,100}, no A-to-B diagonal; (ba) amended to "only the flat carry arrives at r". Gap: dashboard markers/bands not driven (drawChart not extractable); diff adds none. c51518f red (fails at base code), f003c24 green. Live after just run UNPROVEN (Display Shield).
+Verdict:   UNPROVEN — 2026-12-26 · dashboard: only the flat carry arrives at the reset and exactly one vertical riser, no extra marker or band (seen). Card painter ('either painter') not drawn. evidence: chart7d-b.png sha256:9c2859f1dd4e.
 
 ### A333 — Unknown or early refill: no carry, no riser, no stretch, on either painter
 Covers:    E76 · `docs/specs/minion-history.md` R2 *Unknown or early refill* + scenario "Bad, accepted: refill instant unknown" + test (d) last sentence · R19 early remaining jump · new pins on both painters
@@ -6001,7 +6001,7 @@ Check:     Variant 1: the seed with no `resetsAt` on the pre-sleep samples, wake
 Evidence:  see verdict
 Red-proof: Fail-today: holds already; guards the change. After: a carry to B's first sample, a riser at 03:58:37, or a carry drawn from the announced-but-later `resetsAt` also DIVERGE.
 Ran-on:    coded — pins on both painters — as declared
-Verdict:   PASS — 2026-12-24 · f003c24 this pass (coded): (be) both painters, no-resetsAt and Fri-resetsAt early jump: no vertical, nothing to r, dashboard inferred ends are real samples; with (bb) the early jump draws no join and variant 1 keeps today's A-to-B join. Mutant run in a throwaway copy (flat carry A->(B,L) on the early jump, both painters): (bb) went red on both, (be) alone stayed green. Holds at c51518f as declared. Live after just run UNPROVEN (Display Shield).
+Verdict:   UNPROVEN — 2026-12-26 · not staged (unknown or early refill: no carry, no riser).
 
 ### A334 — Dashboard hover reads the old level before r and the stretch at and after r
 Covers:    E76 · `docs/specs/minion-history.md` R2 *Carry and riser* "Dashboard hover before `r` reads A's level …" + R2 "Dashboard hover interpolates along the drawn line" · new dashboard pin
@@ -6010,7 +6010,7 @@ Check:     Same seed, 7 d. Hover at 23:30 and just left of 01:00 reads L% left (
 Evidence:  see verdict
 Red-proof: Fail-today: hover just left of 01:00 reads nothing (A328 asserts this), hover at 23:30 reads `no data`. After: hover before `r` reading 100, a value sloping between L and 100, or hover after `r` reading L also DIVERGE.
 Ran-on:    coded — dashboard pin — as declared
-Verdict:   PASS — 2026-12-24 · f003c24 this pass (coded): (bf) real `along` lifted into `<chart-join>`: 23:00 and r-1 read 36 (L), r, 02:30 and 04:05 read 100, 70-wake midpoint reads 85; old poly ends [r,L], new starts [r,100]; reversed scan makes r read the new cycle. drawChart hover calls the same `along(ln.polys)` (read in code). c51518f red (fails at base code), f003c24 green. Live after just run UNPROVEN (Display Shield).
+Verdict:   UNPROVEN — 2026-12-26 · hover readings at 23:30, just left of the reset, at the reset and at 02:30 were not driven: dispatched pointer events did not reach the chart's handler in the isolated launch.
 
 ## Scope addendum 2026-12-24 — E77, Scheduler Schedule view: one linear list by day (A335–A342)
 
@@ -6045,7 +6045,7 @@ Check:     Seed variant with a weekly-Mon-only job and no dailies: groups exist 
 Evidence:  see verdict
 Red-proof: Fail-today: no Schedule list exists. After: empty days drawn, lowercase or numeric label, a today mark on another day, the Week ring instead of the circle, or a new colour token also DIVERGE.
 Ran-on:    coded — page pin — as declared; visual half live UNPROVEN
-Verdict:   PASS (coded); live UNPROVEN (Display Shield) — 2026-12-24 re-grade · dffa439: earlier pass PASS at 709d3a8 holds (pin green). Live-risk fix: `.sched-lbl` `white-space: nowrap`, `.sched-date` 6rem (5.5rem at 320) — est. 24px circle + gap + `DEC, THU` at 10px ~ 80px < 88px. Pins: nowrap and base width red at 709d3a8 code (test 25) and on head mutants (drop nowrap, 4.5rem). Gap: the `>= 5.5 at 320` pin is vacuous — its regex starts at the Week 320 block and reads the base 6rem rule; head mutant 320 `.sched-date` 4rem stays green 35/35 -> /coder. Head 35/35 (page + when).
+Verdict:   PASS (coded); live PASS (daily seed) — 2026-12-26 · live Schedule view: one group per day with runs, left column day number + `DEC, FRI` / `DEC, SAT` (uppercased month + weekday), only today (25 Dec) has the accent circle, hairline between groups. Weekly-Mon-only variant (no group for empty days) not staged live; coded pin stands. evidence:accept-2026-12-26/sch-viewSchedule.png sha256:05ab3462e684; a342-320.png sha256:131a019a7fef.
 
 ### A338 — Row is dot · HH:MM · full job name; chip states; click / Enter / Space opens the job
 Covers:    E77 · § Schedule view rules 3 + 5 + § Chip · new page pin
@@ -6054,7 +6054,7 @@ Check:     24 Dec group rows in time order: `07:30 nightly-review`, `12:00` off 
 Evidence:  see verdict
 Red-proof: Fail-today: no Schedule rows. After: an ellipsized name, the off job dropped, `run` on every occurrence of the job, `open` = schedule id instead of `jobId`, or rows that are not buttons also DIVERGE.
 Ran-on:    coded — page pin — as declared; visual half live UNPROVEN
-Verdict:   PASS (coded); live UNPROVEN (Display Shield) — 2026-12-24 re-grade · dffa439: `.sched button.occ.chip { max-width: none; overflow: visible; white-space: normal; border-radius: var(--r-ctl) }` (0,3,1) beats `.chip` 28ch cap, so the running row is uncapped and wraps (spec rule 5). CSS pin red on 709d3a8 code (`/max-width:\s*none/` actual '' once the A337 lines are patched in), red on head mutants (drop the rule, drop `max-width: none`). New behavioural test (long name `chip run`, `step 2 of 9`) passes on old code too — textContent cannot see the cap; the CSS pin is the guard. Head 35/35 (page + when).
+Verdict:   PASS (coded); live PASS — 2026-12-26 · live: rows are `<button>` with dot, `HH:MM`, full job name (the 53-character name wraps, no ellipsis, `cssEll` false); disabled 09:00 row muted and present; `aria-label` `16:00, api weekly digest` / `09:00, atlas disabled daily check, off`; click, Enter and Space each open the row's job (job.html#j2 / #j1). The `chip run` running-row variant not staged. evidence: sch-viewSchedule.png sha256:05ab3462e684.
 
 ### A339 — Now line sits inside today's group between past and upcoming
 Covers:    E77 · § Schedule view rule 6 · new page pin
@@ -6063,7 +6063,7 @@ Check:     Seed (now 10:00): exactly one now-line element in the whole list, ins
 Evidence:  see verdict
 Red-proof: Fail-today: no now line exists. After: a line in another day's group, two lines, a line across the list outside any group, or a line in a range without today also DIVERGE.
 Ran-on:    coded — page pin — as declared; visual half live UNPROVEN
-Verdict:   PASS (coded); live UNPROVEN (Display Shield) — 2026-12-24 · 709d3a8 this pass: pin: one `.now-line`, `aria-hidden`, inside the 24 Dec group, rows `07:30 | 12:00 19:00`; now 06:00 -> top, 21:00 -> bottom, Next -> none, weekly-Mon on Thu -> none; CSS `.now-line` `var(--accent)`. Read in code: line only when `day === today`, before first `t >= now`, else appended. 03bb1c9 red (tests 23-25 fail at base code), 709d3a8 green 34/34 (page + when, archive copy of 709d3a8).
+Verdict:   PASS (coded); live PASS — 2026-12-26 · live at 12:4x: one accent now-line inside today's group after 09:00 and before 16:00; at 01:50 (clock moved past midnight) the line is at the top of today's group, above the 07:30 row. Next-once / no-occurrence variants not staged. evidence: sch-viewSchedule.png sha256:05ab3462e684; a342-320.png sha256:131a019a7fef.
 
 ### A340 — `#sub` reads Schedule from x–y. then pending of total; empty copy
 Covers:    E77 · Heading `.mp-sub` **Schedule** + empty copy + § Schedule view rule 7 · new page pin
@@ -6090,7 +6090,7 @@ Check:     `page.css` list rules: the date column has a fixed / `flex: none` wid
 Evidence:  see verdict
 Red-proof: Fail-today: no list CSS. After: date column dropped or stacked at 320, names ellipsized, or a horizontal scrollbar also DIVERGE.
 Ran-on:    coded — CSS pin — as declared; live half UNPROVEN
-Verdict:   PASS (coded); live UNPROVEN (Display Shield) — 2026-12-24 re-grade · dffa439: guard now `assert.ok(m320)`; m320 matches the E77 320 block (line 185). Head mutants: block -> `.sched-date { display: none }` red, block deleted red, `.sched-day` `flex-direction: column` red (all were green at 709d3a8 with the `if (m320)` guard). Code unchanged in kind: `.sched-date` `flex: none` 6rem/5.5rem, `.n` wraps, no `overflow-x`. Residual: 320 width-floor pin vacuous (see A337). Head 35/35 (page + when). Live 320 capture UNPROVEN (Display Shield).
+Verdict:   PASS (coded); live PASS at emulated width — 2026-12-26 · plugin page forced to 320 px by CDP device-metrics override (the app window cannot go below 720): `scrollWidth` = `clientWidth` = 320, no horizontal scroll, the `26` circle and `DEC, SAT` stay left, the long name wraps under itself, the toolbar `‹ ›` stay together. A real 320 px window is not possible, so this is emulation of the pane. evidence:accept-2026-12-26/a342-320.png sha256:131a019a7fef.
 
 ## Scope addendum 2026-12-24 — E78 / T-SCHED-HIDEJOBID, Job Id off the Jobs list, kept on the job page (A343)
 
@@ -6107,7 +6107,7 @@ Check:     `tray/plugins/scheduler/jobs.html` thead is exactly **Name | Last run
 Evidence:  see verdict
 Red-proof: Fail-today HEAD `322ba28`: `jobs.html` four `th` `<th>Name</th><th>Job Id</th><th>Last run</th><th>Status</th>`; `jobs.js` `tr.append(nameTd, idTd, atTd, lastTd)`. After: Job Id `th` or id `td` remains, a column dropped or reordered, or `#jobId` removed from the job page also DIVERGE.
 Ran-on:    coded — pin (aj) `tray/plugins/scheduler/page.test.mjs` — as declared
-Verdict:   PASS (coded); live UNPROVEN (Display Shield) — 2026-12-24 · df8f904 (pin c04d161): (aj) reads `jobs.html` thead exactly `<th>Name</th><th>Last run</th><th>Status</th>`, no Job Id/Project/Summary `th`; `jobs.js` no `idTd` / `el("td", s.id)`, `tr.append(nameTd, atTd, lastTd)`, aria-label has no `s.id`; `job.js` `$("jobId").textContent = s.id`. Read in code: Name cell `el("td", s.name)` (no id fallback); `job.html` `#jobId` beside `#title`; `job.css` `#jobId` `var(--text-2)` (muted not pinned). Red: archive of 2825368 tray + head `page.test.mjs` -> 25/26, only (aj) fails. Green: head 26/26. Live Jobs list UNPROVEN (Display Shield).
+Verdict:   PASS (coded); live PASS — 2026-12-26 · live Jobs list: three `th` Name | Last run | Status, no id cell; job page heading shows the stored id (`j1`, `j2`) muted beside the title. evidence: jobs0.png sha256:6440c6d5500c; chip-job.png sha256:15414ebea28d.
 
 ## Scope addendum 2026-12-24 — E79, full prompt view and the JSON result contract (A344–A347)
 
@@ -6142,7 +6142,7 @@ Check:     `#promptBox` still shows the stored prompt, and has a closed **Show f
 Evidence:  see verdict
 Red-proof: Fail-today HEAD `9e7f166`: `job.html` `#promptBox` is `<h2>` + `<pre id="prompt">` only; `job.js` never calls `preview`; `preview` returns no `prompt`/`footer`. After: footer built in `job.js`, label missing, editable view, or `promptOnly` enabling a schedule DIVERGE.
 Ran-on:    coded — pin (as) — as declared
-Verdict:   PASS (coded); live UNPROVEN (Display Shield) — 2026-12-24 · 5b7c32a (pin f42a352): (as) real `job.html`/`job.js`: closed `details#fullPrompt` "Show full prompt", no preview call while closed, open calls `{id: "j1", promptOnly: true}`, paints `#fullMine` = prompt minus footer, `#fullLabel` "Added by Minion", `#fullFooter` trimmed of `---`; empty footer no label; preview error shows its message; trigger `when` passed; no textarea/contenteditable; `job.js` has no `schedule_result`/`schedule-results`. Engine (ar): `prompt === job.prompt + footer`, `args[1] === prompt`, `promptOnly` preview then enable rejects "show the exact command". Mutants: label renamed, footer text built in `job.js`, trigger `when` dropped, `promptOnly` adds to previews -> each red. `job.css` `.by` `--text-2` read in code (muted not pinned). Red: shared — see A344. Live look UNPROVEN (Display Shield).
+Verdict:   PASS (coded); live PASS — 2026-12-26 · live (project registered so `preview` works): Show full prompt opens to the operator text `Count open PRs on webapp and write the result.`, muted label **Added by Minion**, then the footer; displayed operator part equals `prompt` minus `footer`, displayed footer is the tail of `footer` (checked against the real `preview` call), no textarea; footer text wraps at word breaks (`schedule_progress` unbroken). evidence:accept-2026-12-26/job-prompt.png sha256:64437f84cb9a.
 
 ### A347 — An approval made with the old footer still fires after the change; a prompt edit still voids it
 Covers:    E79 · `docs/specs/minion-plugins.md` SC1 Approval rule · Scenarios Good "approval survives" / Bad "footer reword", "prompt edit" · pin (ar)
@@ -6619,7 +6619,7 @@ Check:     In the copy: `rg -n "export const PROVIDERS = \[" tray/usage/sources.
 Evidence:  `rg` prints nothing; the `node -e` prints `true claude,grok,minimax,chatgpt,gemini,antigravity`; the JSON equals the spec's filled cards except where the spec text itself is wrong, and any such difference is named in the verdict, not silently chosen; every `icon` file exists under `tray/icons/`; for each known key the card's `periodMs` and `class` equal what the old tables yielded (`5h` 18000000 short; `week*` 604800000 week; `included` and `bot` null week; `chat *` 7200000), so no history key is renamed (P3).
 Red-proof: Fail-today HEAD `3a71b4b`: `rg` hits `sources.mjs:19`, `providers.json` is absent (`lsd: No such file`), and the six ids print from the array literal. Mutant: leave the literal in place beside the JSON -> the `rg` leg is red.
 Ran-on:    node on a `git archive` copy — as declared
-Verdict:   PENDING
+Verdict:   PASS — 2026-12-26 · copy of cc3f005: `rg "export const PROVIDERS = \["` prints nothing; import prints `true claude,grok,minimax,chatgpt,gemini,antigravity`; every card `icon` exists under `tray/icons/` (chatgpt uses codex.svg). The cards equal the spec's filled cards except two spec-text differences, named here: Grok `chat auto|fast|expert|heavy` and Antigravity `daily` carry `periodMs: null` on the card where the spec JSON (and this criterion's `chat *` 7200000) says 7200000 / 86400000. The base `sparkspan.mjs` `periodOf` returned null for every key except `5h` and `week*` (the heuristic decided), so the card follows the old tables and the spec/criterion text is the wrong one (commit 7be2eea says so). Keys unchanged, no history rename.
 
 ### A392 — A missing or invalid catalog stops the boot; the app never starts with an empty type list
 Covers:    T-PLAN-CATALOG · promise 3 · P2 · Scenarios "Good: missing catalog", "Bad: a JS fallback `PROVIDERS` after a failed read"
@@ -6628,7 +6628,7 @@ Check:     In separate copies: delete `providers.json`; make it `[]`; make it `{
 Evidence:  per case: the `node -e` import exits non-zero with a message that names the file and the broken rule; the launched app opens no menu-bar item and no glance window (process exits non-zero; the sandbox debug log under `MINION_USER_DATA` holds the message), and never reaches an "Add account" empty state. A valid copy launched once as the control opens its glance (DOM text of the glance window has the fixture account's label).
 Red-proof: Mutant: wrap the read in try/catch that falls back to `[]` or to a JS table -> every case's boot leg is red (the app opens). Fail-today: no catalog exists, so the control also cannot run.
 Ran-on:    live `git archive` copies — as declared (menu-bar item absent is read from the process list and the debug log; window pixels UNPROVEN)
-Verdict:   PENDING
+Verdict:   DIVERGE — 2026-12-26 · 21 broken-catalog copies (deleted file, `[]`, `{}`, version 2, empty providers, duplicate id, each of six card fields missing, template `fourth`, window missing key / class / label, class `medium`, periodMs string and NaN, unparseable JSON): every `node -e` import exits 3 with a message naming `providers.json` and the broken rule (for example `card claude: glanceTemplate must be one of …`). Launched each copy and waited 9 s: none opens a menu-bar item, glance window or Add-account state (the only window is Electron's 520x3xx `App threw an error during load` dialog), and the valid control copy does open its tray item and glance. But the criterion's evidence also says the process exits non-zero and the sandbox debug log holds the message: every broken copy was still running after 9 s (stopped by its own pid) showing that default error dialog, and `MINION_USER_DATA/Logs/debug.log` held nothing about it (the failure is a static-import throw before the logger exists). The safety property holds; the exit and log evidence does not. -> /coder: exit or surface the error and write it to the debug log.
 
 ### A393 — Editing one card changes the app: a new window gets its period, class, label and glance default, and a window the card does not know still draws
 Covers:    T-PLAN-CATALOG · promises 2, 5 · P4, P5 · Scenarios "Good: add Claude's extra week", "Good: Gemini grows a model", "Bad: dropping `week opus`"
@@ -6637,7 +6637,7 @@ Check:     (1) Control: the fixture shows the Claude `5h` and `week` rows, Grok 
 Evidence:  (2) the glance shows a row labelled `haiku` (warn/bad at 8%), and the Usage page and hover card show it at any level; its chart span/class follows `week` (read from the sparkline element's class or the card payload `class`). (3) only `week` shown while green. (4) `week unknown` draws on the Usage page at 30% and on the glance only at 8%, with class `week` when its `resetsAt` is more than a day away, `short` otherwise (the old heuristic); it is never dropped. (5) first two on the glance, all three elsewhere. (6) Grok's rows draw as plain bars, no grouped `week` row (the template, not code, decides). History files keep the key names unchanged.
 Red-proof: Mutant: the glance reads its own `5h`/`week` literals instead of `glanceDefault` -> (3) red. Mutant: drop payload windows the card does not list -> (4) red. Fail-today: (2), (3), (6) cannot be done by editing a file (`PROVIDERS` is code), which is the whole of the task.
 Ran-on:    live `git archive` copies, DOM text — as declared; the sparkspan class read blocked on T-CHART-PACE (gap 1)
-Verdict:   PENDING
+Verdict:   UNPROVEN — 2026-12-26 · glance legs observed on `IAHP_FAKE_USAGE` copies (CLAUDE_CONFIG_DIR cleared): control Claude 5h + week, Grok one `week` row with two bars (`Grok` and `Bot`: the glance shortens `Grok Bot` to `Bot` by operator decision 2026-12-10, glance.html:224, the card label is `Grok Bot`), (2) added `week haiku` 8% left shows a row `haiku`, (3) `glanceDefault ["week"]` shows only week while green (haiku at 8% still shown), (4) `week unknown` hidden at 30% and shown at 8%, (6) Grok `standard-bars` draws plain rows `week` and `Grok Bot`, no grouped row. Not observed: Usage page / hover card for the new window (so the known label literals in app.html / card.html / alerts.mjs, `labelOf` turns `week haiku` into `week · haiku`, are not judged live; A393's glance wording `a row labelled haiku` is met), chart span/class of the new window, (5) three Gemini models, history keys. What would settle: open the account page and hover card for the haiku and unknown windows.
 
 ### A394 — Skills' model list shares `id`, `name` and `icon` with the catalog, leaves Antigravity out and keeps its own search paths; the built app carries the catalog
 Covers:    T-PLAN-CATALOG · P7 · promise 4 (parsers, OAuth, keychain stay code) · `tray/package.json` `build.files`
@@ -6646,4 +6646,15 @@ Check:     (1) `node -e "import('./tray/skills/roots.mjs').then(m=>console.log(J
 Evidence:  (1) `MODELS` ids/names/icons equal the catalog's for every provider except `antigravity`, which the catalog has and `MODELS` omits; (2) the name follows, the roots do not; (3) the endpoints and client ids stay in code; (4) the built bundle lists `usage/providers.json`.
 Red-proof: Mutant: add Antigravity to `MODELS` -> (1) red. Mutant: put an OAuth client id in a card -> (3) red. Fail-today: (1) compares against a file that does not exist.
 Ran-on:    node on a `git archive` copy; (4) from the build output if run — as declared
-Verdict:   PENDING
+Verdict:   PASS — 2026-12-26 · `MODELS` = [claude Claude claude],[chatgpt ChatGPT codex],[gemini Gemini gemini],[grok Grok grok],[minimax MiniMax minimax] (catalog ids/names/icons, antigravity omitted); renaming the Claude card to `Claude QA` in a copy changes `MODELS[0].name` and leaves `ROOTS` equal to the original's; `rg client_id|oauth|keychain tray/usage/providers.json` prints nothing and `clientId|CLIENT_ID` still hits in `tray/usage/*.mjs`; `build.files` (`**/*` minus dist, tests, bin, fixtures, scripts, packaging) evaluated with minimatch includes `usage/providers.json` (filter evaluated, no bundle built).
+
+
+## /qa accept 2026-12-26 — rows with no A# (T-LIVE-1224-FIXES, T-SANDBOX-LEAKS, T-E80-TAILS)
+
+Run in the same isolated copy as the verdicts above (`git archive` of cc3f005, temp HOME / MINION_USER_DATA / IAHP_USAGE_ROOT, sample names atlas / webapp / api). Screenshots live in the evidence store, not in git.
+
+**T-LIVE-1224-FIXES.** Verdict: UNPROVEN (6 of 7 PASS) — 2026-12-26 · (1) Jobs Name column wide, names cut only past about 45 characters, Last run on two lines (jobs0.png sha256:6440c6d5500c); (2) full-prompt footer wraps at word breaks, no `schedule_p/rogress` (job-prompt.png sha256:64437f84cb9a); (3) History Run / Start values on one line (job-full.png sha256:73c32d007de6); (5) ruled not a bug, confirmed: Schedule view 25 Dec - 23 Jan reads `38 job invocations pending of 69 total` = daily 07:30 (29 pending of 30) + weekly mon/fri (9 of 9) pending, plus the one disabled daily 09:00 (30) counted only in the total; Week `2 pending of 16`, Day `1 pending of 3`; (6) opening an account leaves `‹ Accounts` focused with class `pf`, `:focus-visible` false, `outline: none`; after a keyboard Tab the same button focused matches `:focus-visible` and paints a 3 px blue outline (acc-open.png sha256:0bc4a9b2595d); (7) at 320 px `‹ ›` stay together after the segment. (4) New job / Add schedule default date: the today branch seen live (`date=2026-12-26`, `time=07:30` at 01:50, before 07:30); the tomorrow-after-07:30 branch could not be staged because the clock was before 07:30. Row stays open for (4)'s past-07:30 branch.
+
+**T-SANDBOX-LEAKS.** Verdict: PASS on the three listed checks — 2026-12-26 · the debug log was written to `$MINION_USER_DATA/Logs/debug.log` (seven launches, their pids in it); none of those pids appears in `~/Library/Logs/Minion/debug.log` (size 329121 -> 347810 over the pass, all from the operator's own app, pids 36512-era lines absent); Agents says `No agent is running on this Mac` and Activity shows 0 working with `No agent has been seen yet` while the operator's own agents were running (activity.png sha256:c06d4d7d9f68). Defect noted, not part of the three checks: the isolated launch still follows an inherited `CLAUDE_CONFIG_DIR`. With it set, the history scan read the operator's real session logs into the sandbox (`tokens-*.jsonl` with the real project name and this session's id; Usage page showed `Top projects minion`); with it cleared the Usage page is empty. So a live test is fully isolated only if the harness unsets it, or the app ignores `CLAUDE_CONFIG_DIR` when `MINION_USER_DATA` is set.
+
+**T-E80-TAILS.** Verdict: items 1 and 3 PASS, item 2 not run, item 4 UNPROVEN — 2026-12-26 · (1) `node tray/plugins/browser/live-s5.mjs` from the copy: `18 passed, 0 failed` (stub is a copy of node named `claude`; Hand off types one bracketed-paste message then Enter, Stop types the loss notice). (3) `checkEngine(undefined, "Firefox")` and `"Zen"` refuse with `about:addons → Minion → reload`; `"Google Chrome"` and no name say `chrome://extensions`. (2) pin 2416370 exists (A375 Allow scripts hidden on a Firefox-shaped api); I did not run it (not a named Check). (4) aa06d14 landed Firefox snapshot visibility, click focus and per-engine tools/list; there is no live Firefox here: UNPROVEN. Row stays open for items 2 (run) and 4.
