@@ -652,10 +652,12 @@ const projectList = () => {
   for (const p of projects) { projectIndex.set(p.id, p); for (const c of p.copies) { copyIndex.set(c.id, { path: c.path, group: p }); listedCopies.add(c.path); } }
   for (const i of ignored) ignoredIndex.set(i.id, i.paths ?? [i.path]);
   // T-LAST-ACCOUNT: per project, the newest time each account spent tokens on it (30 d), the copies folded; only plugins holding accounts: "read" get it.
+  // Keyed by real path on both sides (T-LASTBY-SYMLINK): the registry may spell a folder /tmp/x that is really /private/tmp/x.
   const ownerGroup = new Map();
-  for (const p of projects) for (const c of p.copies) ownerGroup.set(c.path, p);
+  const realCopies = new Set();
+  for (const p of projects) for (const c of p.copies) { const r = realCached(c.path); ownerGroup.set(r, p); realCopies.add(r); }
   for (const u of used) {
-    const g = ownerGroup.get(ownerOf(realCached(u.path), listedCopies));
+    const g = ownerGroup.get(ownerOf(realCached(u.path), realCopies));
     if (!g) continue;
     g.lastBy ??= {};
     for (const [a, ms] of Object.entries(u.lastBy ?? {})) if (ms > (g.lastBy[a] || 0)) g.lastBy[a] = ms;
