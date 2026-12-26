@@ -14,6 +14,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { historyDir } from "./store.mjs";
+import { sandboxedEnv } from "../plugins/agents/logs.mjs"; // the one isolation rule (T-SANDBOX-LEAKS); that file imports only node builtins
 import { identityFromFile, identityOf as realIdentityOf } from "../usage/sources.mjs";
 
 const BUDGET_MS = 1000;           // R9
@@ -47,9 +48,9 @@ function countedSet(file) {
 const recheckedCwds = new Set();
 
 // Where the logs are. IAHP_LOG_ROOTS names a JSON file of the same shape, so a live check can be pointed at a copy.
-export function defaultRoots(home = os.homedir()) {
+export function defaultRoots(home = os.homedir(), env = sandboxedEnv()) {
   const claude = [];
-  if (process.env.CLAUDE_CONFIG_DIR) claude.push(process.env.CLAUDE_CONFIG_DIR);
+  if (env.CLAUDE_CONFIG_DIR) claude.push(env.CLAUDE_CONFIG_DIR);
   claude.push(path.join(home, ".claude"));
   try {
     const domains = path.join(home, ".claude-domains");
@@ -63,7 +64,7 @@ export function defaultRoots(home = os.homedir()) {
     seen.add(key);
     return true;
   });
-  const base = { claude: dirs, codex: process.env.CODEX_HOME || path.join(home, ".codex"), grok: path.join(home, ".grok"), gemini: path.join(home, ".gemini"), home };
+  const base = { claude: dirs, codex: env.CODEX_HOME || path.join(home, ".codex"), grok: path.join(home, ".grok"), gemini: path.join(home, ".gemini"), home };
   const file = process.env.IAHP_LOG_ROOTS;
   return { ...base, ...(file ? readJson(file) ?? {} : {}) };
 }
