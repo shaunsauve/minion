@@ -15,7 +15,7 @@
   },
   "private": true,
   "type": "module",
-  "main": "main.mjs",
+  "main": "boot.mjs",
   "scripts": {
     "start": "node start.mjs",
     "postinstall": "node scripts/sign-dev.mjs",
