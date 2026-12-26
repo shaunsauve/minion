@@ -61,7 +61,10 @@
     .shortplot { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 6px; align-items: stretch; margin-top: 4px; }
     .shortplot .spark { margin-top: 0; }
     .shortplot .axis { grid-column: 2; }
-    .ylab { display: flex; flex-direction: column; justify-content: space-between; font-size: 10px; line-height: 10px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+    /* T-CARD-AXIS: every tick sits on its value (top = y(v) from yTicksAt), not space-between in a column, which put an ends-plus-middle
+       label like 60% of 40–100 at the plot's middle (70%). All spans share one grid cell so the column is as wide as the widest label. */
+    .ylab { display: grid; grid-template-rows: 100%; justify-items: end; font-size: 10px; line-height: 10px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+    .ylab span { grid-area: 1 / 1; align-self: start; position: relative; }
     .axis { position: relative; height: 12px; font-size: 10px; line-height: 12px; color: var(--text-2); margin-top: 2px; }
     .axis span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
     .axis span.l { transform: none; } .axis span.r { transform: translateX(-100%); }
@@ -200,6 +203,19 @@
       }
       return { lo, hi, ticks };
     }
+    // The y tick column of a zoomed plot. Each label is centred on the height its value plots at, the same fraction as y(v) / H with
+    // y(v) = H − ((v − lo) / (hi − lo)) × H, so a label can never claim a level the line is not at (T-CARD-AXIS: "100% / 60% / 40%" were
+    // spaced evenly, so 60% sat where 70% plots). The column is as tall as the svg (grid stretch), so % of it is % of the plot.
+    function ylabOf(ticks, lo, hi) {
+      const ylab = el("div", "ylab");
+      for (const t of ticks) {
+        const s = el("span", "", t);
+        const v = parseFloat(t);
+        if (Number.isFinite(v) && hi > lo) s.style.top = "calc(" + (((hi - v) / (hi - lo)) * 100) + "% - 5px)"; // 5px: half the 10px line
+        ylab.append(s);
+      }
+      return ylab;
+    }
     function spark(ws, data) {
       const sps = ws.map((w) => data.windows[w.key] || { from: 0, to: 3, now: 2, segs: [], cls: "short" });
       const sp = sps[0];
@@ -287,33 +303,44 @@
       ws.forEach((w) => svg.append(svgEl("ellipse", { cx: nx, cy: y(w.left), rx: 1.1 * 1.4, ry: 2.2, fill: "var(--lvl-" + w.level + ")" })));
       if (!zoom) return svg;
       const plot = el("div", "shortplot");
-      const ylab = el("div", "ylab");
-      for (const t of yTicks) ylab.append(el("span", "", t));
-      plot.append(ylab, svg);
+      plot.append(ylabOf(yTicks, lo, hi), svg);
       return plot;
     }
 
-    // Five ticks across from..to: start, mid-past, now (exactly two thirds), mid-future, end. A "reset" label sits under each reset line
-    // (and "expires" under the login's) when it clears every tick and the labels already placed.
+    // Five ticks across from..to: start, mid-past, now (exactly two thirds), mid-future, end, plus a "reset" label under each reset line
+    // (and "expires" under the login's). Each label carries a rank for declutterAxes, which runs once the card is laid out and drops the
+    // lower-ranked of any two labels that would touch: now (0), then a reset or expiry (1), then the end ticks (2), then the mid ticks (3).
+    // T-CARD-AXIS: the fixed 0.12-of-width rule could not see text width; on the narrower zoomed 5 h axis "18:25" and "19:40" ran together.
+    const AX_RANK = [2, 3, 0, 3, 2];
     function axisOf(sps) {
       const axis = el("div", "axis");
       const sp = sps[0];
       if (!sp) return axis;
       const f = (t) => (t - sp.from) / (sp.to - sp.from);
-      const put = (t, text, cls) => { const s = el("span", cls || "", text); s.style.left = (f(t) * 100) + "%"; axis.append(s); return s; };
+      const put = (t, text, cls, rank) => { const s = el("span", cls || "", text); s.style.left = (f(t) * 100) + "%"; s.dataset.rank = rank; axis.append(s); return s; };
       const ticks = [sp.from, (sp.from + sp.now) / 2, sp.now, (sp.now + sp.to) / 2, sp.to];
-      ticks.forEach((t, i) => put(t, i === 2 ? "now" : hm(t), i === 0 ? "l" : i === 4 ? "r" : ""));
-      const placed = ticks.slice();
+      ticks.forEach((t, i) => put(t, i === 2 ? "now" : hm(t), i === 0 ? "l" : i === 4 ? "r" : "", AX_RANK[i]));
       sps.forEach((q, k) => {
         for (const l of futureOf(q)) {
           if (l.kind === "expires" && k) continue;
           if (l.kind === "reset" && l.cls === q.cls && (q.resets || []).indexOf(l.t) > 0) continue; // a repeat: the first is labelled
-          if (!placed.every((t) => Math.abs(f(l.t) - f(t)) > 0.12)) continue;
-          placed.push(l.t);
-          put(l.t, l.kind === "expires" ? "expires" : "reset", l.kind === "expires" ? "ex" : "rs " + (l.cls === "week" ? "week" : "short"));
+          put(l.t, l.kind === "expires" ? "expires" : "reset", l.kind === "expires" ? "ex" : "rs " + (l.cls === "week" ? "week" : "short"), 1);
         }
       });
       return axis;
+    }
+    // Needs layout (text width), so it runs on the attached card, not inside axisOf. Equal ranks: the earlier label stays.
+    function declutterAxes(scope) {
+      const GAP = 4;
+      for (const axis of scope.querySelectorAll(".axis")) {
+        const spans = [...axis.children].map((s, i) => ({ s, i, r: Number(s.dataset.rank ?? 9) })).sort((a, b) => a.r - b.r || a.i - b.i);
+        const kept = [];
+        for (const { s } of spans) {
+          const b = s.getBoundingClientRect();
+          if (kept.some((k) => b.left < k.right + GAP && k.left < b.right + GAP)) s.remove();
+          else kept.push(b);
+        }
+      }
     }
 
     function pct(w) {
@@ -434,9 +461,7 @@
         const d = su.points.map(([t, u], i) => (i ? "L" : "M") + X(t).toFixed(1) + " " + y(100 - u).toFixed(1)).join("");
         svg.append(svgEl("path", { d, fill: "none", stroke: WIN("week"), "stroke-width": 1.5, "vector-effect": "non-scaling-stroke", "stroke-linejoin": "round" }));
         const plot = el("div", "shortplot");
-        const ylab = el("div", "ylab");
-        for (const t of ticks) ylab.append(el("span", "", t));
-        plot.append(ylab, svg);
+        plot.append(ylabOf(ticks, lo, hi), svg);
         const ax = el("div", "axis");
         const l = el("span", "l", "5 h ago"), r = el("span", "r", "now");
         l.style.left = "0%"; r.style.left = "100%";
@@ -512,6 +537,7 @@
         }
         root.append(sec);
       }
+      declutterAxes(root);
     }
 
     // The card stays open while the pointer is on it, so the Sign in link can be reached.
