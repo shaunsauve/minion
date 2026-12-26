@@ -13,7 +13,8 @@
       "`pkill -f` patterns name the agent's own launcher path only; never a pattern that can match an operator process (e.g. `claude`).",
       "Never run `security` (keychain) with a swapped `HOME`: it waits on a keychain prompt and hangs. Keychain checks use the real HOME and a throwaway account name, deleted after.",
       "A delegated agent commits something (a failing test or a short NOTES.md in its worktree) BEFORE it returns an ASK or STUCK: a worktree with no commits is removed when the agent stops, and the resumed agent then has nowhere to work (2026-12-13, twice).",
-      "Before returning, run `git branch --show-current` and confirm it prints `main` (2026-12-24: an agent ran `git checkout HEAD~0`, detaching the primary checkout; later commits landed off main until pm fast-forwarded it)."
+      "Before returning, run `git branch --show-current` and confirm it prints `main` (2026-12-24: an agent ran `git checkout HEAD~0`, detaching the primary checkout; later commits landed off main until pm fast-forwarded it).",
+      "Process stubs (a fake `claude`/`grok` on the process list) are copies of the node binary running a script, never copies of /bin binaries such as cat or sleep: a copied Apple binary is held in state UE, cannot be killed and stays until reboot (2026-12-25/26, five stuck)."
     ],
     "init": {
       "done": true,
