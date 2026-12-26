@@ -4,7 +4,7 @@
 
 ## Queued Work
 
-- [ ] **T-CARD-AXIS — The hover card's 5h sparkline has wrong axis labels (operator 2026-12-26).** *"this is wrong, the 5h couldn't possibly be 100% look at the axi labels"*. Seen on MiniMax default (5h 93%, resets 22:05):
+- [x] **T-CARD-AXIS — The hover card's 5h sparkline has wrong axis labels (operator 2026-12-26).** **Closed 2026-12-26:** 2571488. The data was right (MiniMax stores used %; 95% left at 12:12). Two drawing bugs fixed: y labels were spread evenly (`space-between`), so `60%` sat where 70% plots, and they now sit at y(v); colliding axis labels now drop by rank (now > reset > end > mid). The span across the 17:05 reset is per spec (E76, A331). Red/green by DOM rects and window captures. Owed: `minion-glance.md:210` still says `.ylab space-between` (architect), and `card-spark`/`card-short` pins may need updating (unit run needs the operator's OK). *"this is wrong, the 5h couldn't possibly be 100% look at the axi labels"*. Seen on MiniMax default (5h 93%, resets 22:05):
   - the y labels `100% 60% 40%` sit bunched in the top third;
   - the line starts at the `100%` label at 12:10;
   - the x labels `18:25` and `19:40` overlap;
