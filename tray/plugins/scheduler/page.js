@@ -195,10 +195,12 @@ function unitWord() {
 
 function setView(v) {
   view = v;
+  if (v === "schedule") cursor = startOfLocalDay(Date.now());
   $("viewDay").setAttribute("aria-pressed", v === "day" ? "true" : "false");
   $("viewWeek").setAttribute("aria-pressed", v === "week" ? "true" : "false");
   $("viewMonth").setAttribute("aria-pressed", v === "month" ? "true" : "false");
   $("viewSchedule").setAttribute("aria-pressed", v === "schedule" ? "true" : "false");
+  $("today").hidden = v === "schedule";
   $("prev").setAttribute("aria-label", `Previous ${unitWord()}`);
   $("next").setAttribute("aria-label", `Next ${unitWord()}`);
   paint();
