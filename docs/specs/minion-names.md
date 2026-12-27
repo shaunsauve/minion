@@ -1,6 +1,6 @@
-# Minion's own names and folders: retire `iahp`, one app-data home (T-IAHP-SCRUB)
+# Minion's own names and folders: retire `iahp`, two layouts (T-IAHP-SCRUB)
 
-**What this is.** Every name Minion still carries from the monorepo it was carved out of, and the one-time move that retires them: the data folder, the environment variables, the bundle id, the Windows host name, comments, tests and docs. The operator widened it the same day to the folders themselves. Minion keeps its files in one of two places, chosen by how it runs: inside the git checkout's `build/` folder in development, and in Application Support and Logs in an installed release. Nothing stays in `~/.config`, there are no dot-folders in HOME, and nothing goes in `~/Library/Caches`.
+**What this is.** Every name Minion still carries from the monorepo it was carved out of, and the one-time move that retires them: the data folder, the environment variables, the bundle id, the Windows host name, comments, tests and docs. The operator widened it the same day to the folders themselves. Minion keeps its files in one of two places, chosen by how it runs: inside the git checkout's `build/` folder in development, and in Application Support and Logs in an installed release. Nothing stays in `~/.config`, there are no dot-folders in HOME, and caches stay in the data folder of the layout in use.
 
 **Asked.**
 - Operator, 2026-12-20: *"we scrubbed iahp term from the project"*.
@@ -20,14 +20,14 @@
 
 **Decided by pm after the second quote, 2026-12-27.** These replace the single-home layout and are not reopened here.
 - Two layouts, chosen by how Minion runs. **Development:** Minion runs from a git checkout (Electron `app.isPackaged === false`; for `bin/minion` and the host, not inside an `.app` bundle), and everything it writes at run time lives under `<checkout>/build/`. **Release:** `~/Library/Application Support/Minion` for data and `~/Library/Logs/Minion` for logs.
-- No `~/Library/Caches` in either layout. The three caches live in the data folder of the layout in use.
+- No separate caches folder in either layout. The three caches live in the data folder of the layout in use.
 - `MINION_DATA_DIR` stays the explicit override and wins in both layouts.
 - This Mac's existing data belongs to the development install (the operator runs Minion from `/Users/user/src/minion`), so the one-time move takes it into `/Users/user/src/minion/build/`. A release that finds the old folders moves them into Application Support.
 - Native host manifests stay where the browsers require them. The wrapper they point to lives in the running layout's folder.
 
 **Root cause** (from `docs/TODO.md` T-IAHP-SCRUB). The 2026-12-20 decision was written as T-KEYCHAIN-NAME, the keychain only, and that task said "do not rename `~/.config/iahp-usage`, `IAHP_*`, or `appId`". `README.md:103`, `docs/release/DEVELOPER-NOTES.md` § Frozen names and minion-appstore S3 then called the names frozen, so new work kept adding to them. The same narrowing let `~/.minion` (a HOME dot-folder, the same class of mistake as `~/.config`) and the `minion-watch` folder name through.
 
-**Status.** Slices 1–3 built (places.mjs, names, the unwired engine: 04d6729, bd5cf71). The first slice-4 attempt, which switched to Application Support and Caches, was reverted (b79f116). The two-layout amendment is architect, 2026-12-27, later the same day. Earlier status: Proposed, not built. Architect, 2026-12-27. Measured on this Mac read-only: folder listings by name only, no file contents. The coordinator's audit of leftover names and misplaced folders (pattern 1 and pattern 2) is folded in.
+**Status.** Slices 1–3 built (places.mjs, names, the unwired engine: 04d6729, bd5cf71). The first slice-4 attempt, which switched to Application Support and Caches, was reverted (b79f116). The two-layout amendment is architect, 2026-12-27, later the same day: development is `<checkout>/build/{data,logs}`, release is Application Support/Minion and Logs/Minion, and the three settled questions (N8 socket length, which checkout owns the browser manifests, how `bin/minion` and agents find the development layout without Electron) are in this spec. Slice 4 is not rebuilt yet. Measured on this Mac read-only against `tray/places.mjs`, `tray/places/migrate.mjs`, `tray/hub/register.mjs` `skipReason`, `tray/bin/minion` and `tray/hub/socket.mjs` `checkPath`.
 
 ## The promises
 
@@ -37,7 +37,7 @@
    - **development** (run from a git checkout): `<checkout>/build/data` and `<checkout>/build/logs`, so each checkout and each worktree has its own;
    - **release** (an installed `.app`): `~/Library/Application Support/Minion` and `~/Library/Logs/Minion`.
 
-   Nothing lives in `~/.config`, in a HOME dot-folder, in `~/Library/Caches` or in `/tmp`. The one file outside both is each browser's host manifest, which the browser requires in its own folder.
+   Nothing lives in `~/.config`, in a HOME dot-folder, in a separate caches folder, or in `/tmp` by default. `MINION_DATA_DIR` may point at a scratch folder, including under `/tmp`. The one file outside both layouts is each browser's host manifest, which the browser requires in its own folder.
 4. Each location and each id is written down once, in `tray/places.mjs`.
 5. One environment variable isolates a test or agent launch completely, in either layout: `MINION_DATA_DIR`.
 
@@ -58,13 +58,13 @@
   | `/Users/user/src/minion/.claude/worktrees/agent-0123456789abcdef/build/data/hub.sock` (a typical worktree) | 83 |
   | `/Users/user/Library/Application Support/Minion/hub.sock` (release) | 55 |
 
-  In development the fixed tail `/build/data/hub.sock` is 20 bytes, so a checkout path of up to 84 bytes fits. Under this repo a worktree name may be up to 43 bytes (`agent-<16 hex>` is 22). A longer path is not moved elsewhere: the existing `checkPath` in `tray/hub/socket.mjs` stays, and the hub refuses to start with one line, `hub socket path is N bytes, over 104; set MINION_DATA_DIR to a shorter folder`. No `$TMPDIR` fallback: `TMPDIR` is absent from some launch environments (a browser-started host, `env -i`), where `os.tmpdir()` falls back to `/tmp`, so two processes of one checkout could compute two different sockets. Refusing is visible; a split socket is not.
+  In development the fixed tail `/build/data/hub.sock` is 20 bytes, so a checkout path of up to 84 bytes fits. Under this repo a worktree name may be up to 43 bytes (`agent-<16 hex>` is 22). A longer path is not moved elsewhere: the existing `checkPath` in `tray/hub/socket.mjs` stays, and the hub refuses to start with one line (`Minion hub socket path is over 104 bytes (…); use a shorter MINION_DATA_DIR.`). No `$TMPDIR` fallback: `TMPDIR` is absent from some launch environments (a browser-started host, `env -i`), where `os.tmpdir()` falls back to `/tmp`, so two processes of one checkout could compute two different sockets. Refusing is visible; a split socket is not.
 - **N9. A path with a space is quoted everywhere.** `Application Support` has a space. Paths under it go into shell text in several places:
   - account homes as `CLAUDE_CONFIG_DIR` (scheduler one-liners, resume commands, host wrappers, `GEMINI_CLI_HOME='…'`);
   - the skill-tally command in injected instruction lines.
 
   Every place that writes a path into shell text goes through `quote()` or `q()`. That is already true of `tray/plugins/tmux.mjs` `quote`, `tray/plugins/agents/ended.mjs:48`, `tray/hub/register.mjs` `q` and `sources.mjs:306`. A test pins it with a root that has a space.
-- **N10. One definition per location and id.** `tray/places.mjs` imports nothing but `node:os`, `node:path` and `node:url`, so the sandboxed plugins can import it. Today the data root is defined 5 times, userData twice, the log folder twice and `~/.minion` 3 times, and the agents plugin keeps a "twin". Shell scripts derive their folder from their own location (`$(dirname "$0")`), never from a path written into them.
+- **N10. One definition per location and id.** `tray/places.mjs` imports nothing but `node:os`, `node:path` and `node:url`, so the sandboxed plugins can import it. Slice 1 routed callers through it; the defaults still name today's folders until slice 4. Shell scripts derive their folder from their own location (`$(dirname "$0")`), never from a path written into them.
 - **N11. The layout is decided once, from `places.mjs`'s own path.** A process is in the release layout exactly when `tray/places.mjs` is loaded from inside an `app.asar` (electron-builder's default; `tray/package.json` sets no `asar: false`, and a test pins that). Otherwise it is in development, and the checkout is the folder above `tray/`. The app, `bin/minion`, the native host and the plugins all load the same file, so they always agree. `main.mjs` also checks `app.isPackaged` against it and refuses to start on a mismatch, with one line naming both.
 - **N12. A linked worktree never touches the operator's data or browsers.** In a linked worktree (`inLinkedWorktree`, `tray/hub/register.mjs`) Minion uses that worktree's own `build/`. It never migrates the old folders (they would be removed with the worktree) and never registers browser hosts (H17, unchanged).
 - **N13. `build/` holds real data in the primary checkout.** `build/` is gitignored (`/build/`), so `git clean -fdx`, or deleting `build/` to "rebuild", deletes the operator's accounts, history and settings. Nothing in Minion runs either. README § Folders says so in one line. Electron output stays in `tray/dist/`, never in `build/`.
@@ -81,7 +81,7 @@ Minion keeps what it writes in one of two places, depending on how it was starte
 |---|---|---|---|
 | App data: accounts, plans, levels, history, hub records, account homes, `skilluses/`. Today `~/.config/iahp-usage/` | `<checkout>/build/data/`, same names inside | `~/Library/Application Support/Minion/` | One folder per running copy. `~/.config` is for hand-edited config and holds none here. |
 | Electron userData: settings, plugin state, projects, the extension copy, Chromium session data. Today `~/Library/Application Support/minion-watch/` | the same `build/data/` | the same Application Support folder | userData equals the data dir. The two share no names except a stale `extension/` (§ Migration). |
-| Caches: `catalog-cache.json`, `catalog-readmes/`, `plugin-downloads/` | `build/data/`, where they already are (userData) | Application Support, likewise | No `~/Library/Caches` (pm). They stay beside the data and are refetched when missing. `cacheDir()` goes. |
+| Caches: `catalog-cache.json`, `catalog-readmes/`, `plugin-downloads/` | `build/data/`, where they already are (userData) | Application Support, likewise | No separate caches folder (pm). They stay beside the data and are refetched when missing. `cacheDir()` goes. |
 | Skill tally: scripts and log. Today `~/.minion/skill-tally/` | `build/data/skill-tally/` | `Application Support/Minion/skill-tally/` | No dot-folders in HOME (c). The scripts find their folder from `$0` / `$PSScriptRoot`. The injected line quotes the path (N9). |
 | MiniMax key command. Today `~/.minion/minimax-key` (a symlink) | `build/data/minimax-key` | `Application Support/Minion/minimax-key` | The move takes the symlink itself, so it still points where the operator aimed it. `MINION_MINIMAX_KEY_CMD` still names another. |
 | Hub socket. Today `~/.config/iahp-usage/hub.sock` | `build/data/hub.sock` (42 bytes here) | `Application Support/Minion/hub.sock` (55) | Beside the data it guards, so each checkout and `MINION_DATA_DIR` get their own (N8). |
@@ -157,7 +157,7 @@ It runs in `main.mjs` first, in both layouts: before `claimHub`, history, accoun
 - Release: `~/Library/Application Support/Minion`.
 - The caches need no step: they are already in `OLD_USERDATA`, and step 2 carries them into `NEW` with everything else.
 
-**Who migrates.** Only a copy whose layout is development in the primary checkout, or release. A linked worktree never migrates (N12), and `layoutState` reports it as `fresh` whatever old folders exist. Whichever eligible copy starts first after this build lands takes the old folders; on this Mac that is the primary checkout, because no release is installed (`~/Library/Application Support/Minion` does not exist). A release installed later starts empty (§ Forks).
+**Who migrates.** Only a copy whose layout is development in the primary checkout, or release. A linked worktree never migrates (N12), and `layoutState` reports it as `fresh` whatever old folders exist. Whichever eligible copy starts first after this build lands takes the old folders; on this Mac that is the primary checkout, because no release is installed (`~/Library/Application Support/Minion` does not exist). A release installed later starts empty: the old folders are already gone, and Minion does not copy a checkout's `build/data` into Application Support. The two layouts stay independent.
 
 ### States at start
 
@@ -258,7 +258,7 @@ Renamed, with no alias. N5 trips on any leftover.
 
 | Old | New | Set by |
 |---|---|---|
-| `IAHP_USAGE_ROOT` and `MINION_USER_DATA` | `MINION_DATA_DIR`: the whole app-data folder; logs and caches go under it too | 30 test files, `tray/hub/fixture.mjs`, `live-s3b/s4/s5.mjs`, `.agents.json` harness, `hub/ops.mjs:121`, `boot.mjs:18` |
+| `IAHP_USAGE_ROOT` and `MINION_USER_DATA` | `MINION_DATA_DIR`: the whole app-data folder; logs go in `<MINION_DATA_DIR>/Logs`; the three caches stay in the data folder | 30 test files, `tray/hub/fixture.mjs`, `live-s3b/s4/s5.mjs`, `.agents.json` harness, `hub/ops.mjs:121`, `boot.mjs:18` |
 | `IAHP_USAGE_TRASH` | `MINION_TRASH`. Not `MINION_TRASH_DIR`, which `platform.mjs` already passes to its PowerShell child. | `accounts.test`, `import.test`, `renewals.test` |
 | `IAHP_LOG_ROOTS` | `MINION_LOG_ROOTS` | `history/logs.mjs:68`, harness |
 | `IAHP_FAKE_USAGE` | `MINION_FAKE_USAGE` | `main.mjs:125`, harness |
@@ -351,10 +351,10 @@ These are not `iahp` but the same class: names from before the product or from t
   - The gate is clear, and steps 1–7 run in under a second: 5 homes, 5 keychain items, renames on one volume.
   - The log has one migration line.
   - The glance shows every Claude account live, and browsers reconnect after the manifest rewrite.
-  - Afterwards `~/.config` has no `iahp-usage`, `~/.minion` is gone, and Application Support has `Minion` and no `minion-watch`.
+  - Afterwards `~/.config` has no `iahp-usage`, `~/.minion` is gone, Application Support has no `minion-watch`, and on this Mac the data is in `/Users/user/src/minion/build/data` (a release install would put it in Application Support/`Minion`).
   - The Skills page offers **Update** on each target with the old tally line.
 - **Good: agents still running.** Three `claude` processes run in tmux with `CLAUDE_CONFIG_DIR=~/.config/iahp-usage/homes/0b256a69`. The start defers: Minion runs on the old layout, and the Accounts page says 3 running. The operator ends those sessions and restarts Minion, and the move runs.
-- **Good: a test launch.** `MINION_DATA_DIR=/tmp/mx`: no migration, no registration, no notifications, logs in `/tmp/mx/Logs`, caches in `/tmp/mx/Caches` and a 15-byte socket path.
+- **Good: a test launch.** `MINION_DATA_DIR=/tmp/mx`: no migration, no registration, no notifications, logs in `/tmp/mx/Logs`, the three caches in `/tmp/mx` beside the data, and a 16-byte socket path (`/tmp/mx/hub.sock`).
 - **Bad, refused: a stale override.** `IAHP_USAGE_ROOT=/tmp/x npm test`: every process exits 1 with `IAHP_USAGE_ROOT is retired; use MINION_DATA_DIR`. Nothing touches the real home.
 - **Bad, recovered: power lost after step 3.** The next start sees `NEW/.incoming/` and drains it. The keychain items exist under both hashes until step 7.
 - **Bad, recovered: `homes/` cannot be renamed** because it is on another volume (`EXDEV`). The copy path runs, the source goes to the Trash, and nothing is deleted.
@@ -366,12 +366,14 @@ These are not `iahp` but the same class: names from before the product or from t
 
 Each fails on 487e1a2.
 1. `tray/places.test.mjs`:
-   - `dataDir()` with no override is `~/Library/Application Support/Minion`;
+   - `dataDir()` with no override is this checkout's `build/data` (development; a packaged asar load would be Application Support/`Minion`);
+   - `logsDir()` with no override is this checkout's `build/logs`;
+   - `userDataDir()` equals `dataDir()`;
    - `APP_ID === HOST_NAME === "com.snowcreeksoftware.minion"`;
    - a source scan finds no second definition of any path `places.mjs` exports (`rg` for `"iahp-usage"`, `"minion-watch"`, `".minion"`, `"Logs", "Minion"` outside `places.mjs` and `migrate.mjs`).
 2. `IAHP_USAGE_ROOT=/tmp/x node tray/bin/minion mcp` exits non-zero naming `MINION_DATA_DIR`. Today it serves.
 3. `tray/places/migrate.test.mjs` on a fixture home (an injected `home`, never a swapped `HOME`):
-   - all three old folders → one `NEW` with the union of names, caches in the fixture's `Caches/Minion`, no `.incoming`, no old folders;
+   - all three old folders → one `NEW` with the union of names, the three caches still in `NEW`, no `.incoming`, no old folders;
    - kill after step 3, run again → finishes;
    - `NEW` with a file plus `OLD_DATA` → returns `conflict` and moves nothing;
    - an injected keychain holds `claudeService(new home)` equal to the old secret;
@@ -382,20 +384,16 @@ Each fails on 487e1a2.
 
 ## Where the code differs today
 
-- The data root is `~/.config/iahp-usage`, defined in 5 places: `sources.mjs:26`, `store.mjs:17`, `register.mjs:31`, `plugins/agents/logs.mjs:72` and `plugins/agents/package.json:43`.
-- userData is pinned to `minion-watch` in 2 places (`main.mjs:97–99`, `hub/ops.mjs:121`), with a second override, `MINION_USER_DATA`.
-- The log folder is defined twice (`main.mjs:61`, `boot.mjs:18`). The dev log is in `/tmp`.
-- `~/.minion` is a HOME dot-folder for the tally (`skills/inject.mjs:10` and both scripts) and the MiniMax key command (`sources.mjs:241`).
-- Caches sit in userData (`main.mjs:1546`, `:1570`).
-- Seven `IAHP_*` variables are read in `tray/`, and nothing refuses a retired one.
-- appId and AppUserModelID are `com.iahp.minion.app`, defined twice.
-- Windows registers `com.iahp.minion`, which the extension never asks for, and writes its stub into the app folder.
+Measured 2026-12-27 after slices 1–3. Callers already go through `tray/places.mjs`; the defaults have not moved.
+
+- `dataDir()` still defaults to `~/.config/iahp-usage`. `userDataDir()` still defaults to `~/Library/Application Support/minion-watch`. `logsDir()` still defaults to `~/Library/Logs/Minion` even when Minion runs from the checkout. `injectablesDir()` is still `~/.minion`. `cacheDir()` still exists: userData by default, `<MINION_DATA_DIR>/Caches` under the override. `layout()` is not built.
+- `tray/places/migrate.mjs` is unwired. Its destination is hardcoded `Library/Application Support/Minion`, and it still moves the three cache entries into a separate Caches/`Minion` folder. `layoutState` does not know about a linked worktree.
+- `skipReason` already compares the root with `dataDir()` and no override, and already returns `worktree` for a linked worktree. Once `dataDir()` switches, registration follows the layout in use.
+- `bin/minion` already imports `../places.mjs` from its own real path. The native host (`host.mjs`) already reads `dataDir()`. The agents plugin (`plugins/agents/logs.mjs`) already imports `dataDir()`. `plugins/agents/package.json:43` still declares `~/.config/iahp-usage/homes`.
+- `checkPath` in `tray/hub/socket.mjs` already refuses a socket path over 104 bytes. Measured: this checkout's `build/data/hub.sock` is 42 bytes; a typical `.claude/worktrees/agent-<16 hex>` path is 83; release Application Support is 55.
+- `.gitignore` does not yet ignore `/build/`. `justfile:4` still writes `/tmp/minion.log`; `platform.mjs:293` still writes `%TEMP%\minion.log`.
 - `iahp-plan` is still read as a fallback (`sources.mjs:210–215`).
-- The skill tally reads `~/src/iahp/_shared/skill-tally.log` by name and labels it `iahp`.
-- In the docs:
-  - README:103, DEVELOPER-NOTES § Frozen names, minion-appstore S3 and minion-platform P5/P6 call the old names frozen;
-  - minion-platform P5 says `usageRoot()` is `~/.minion`;
-  - minion-hub H16 names a gecko id the extension does not declare.
+- In the docs: README still names `~/.config/iahp-usage` as the data folder; living specs still describe the old homes.
 
 ## Build slices, in order
 
@@ -417,22 +415,25 @@ Each slice is one agent and lands green (`cd tray && npm test`). Each ends with 
    - `mw-` prefixes → `minion-`.
 
    *Check:* **G** restricted to `tray extension` prints only `places.mjs` (old defaults, tripwire) and `iahp-plan` in `sources.mjs`. `rg -n 'claudex|broootab|wikinaut|\bevo\b|"mwf?-' tray` prints nothing.
-3. **The migration engine.** `tray/places/migrate.mjs` and its test, with injected paths, keychain, gate probes and clock; not wired. Covers all of test 3, plus EXDEV, the conflict decision, the stale-manifest ownership test, the old-socket gate and the `~/.minion` moves.
+3. **The migration engine.** `tray/places/migrate.mjs` and its test, with injected paths, keychain, gate probes and clock; not wired. Built against the previous destination (Application Support, with the three caches split out). Slice 4 retargets `NEW` to `dataDir()` of the running layout and drops the cache split. The engine still covers EXDEV, the conflict decision, the stale-manifest ownership test, the old-socket gate and the `~/.minion` moves.
 
    *Check:* tests pass. **G** restricted to `tray` adds only `migrate.mjs` to the slice-2 remainder.
-4. **Wire it and switch the layout.**
-   - `main.mjs` runs migration first, and userData comes from `dataDir()`.
-   - `places.mjs` defaults switch to Application Support, Caches and Logs. The dev log moves (`justfile:4`, `platform.mjs:293`).
-   - `skipReason` compares with `dataDir()`.
-   - `bin/minion` and the relay use `layoutState()`.
+4. **Wire it and switch to the two layouts.**
+   - `places.mjs` grows `layout()`. Development defaults: `dataDir()` is `<checkout>/build/data`, `logsDir()` is `<checkout>/build/logs`. Release defaults: Application Support/`Minion` and Logs/`Minion`. `userDataDir()` equals `dataDir()`. `cacheDir()` goes; the three caches stay in the data folder. `injectablesDir()` is `dataDir()`. `MINION_DATA_DIR` still wins.
+   - `main.mjs` sets userData from `dataDir()`, checks `app.isPackaged` against `layout().kind` (N11), and runs migration first. A linked worktree never migrates (N12).
+   - `migrate.mjs` takes `NEW` from the caller (`dataDir()` of the running layout). On this Mac that is `/Users/user/src/minion/build/data`. The cache-split step goes: the three cache entries stay in `NEW`. `MOVED_LINE` names the real path. `layoutState` reports a linked worktree as `fresh`.
+   - `skipReason` keeps comparing with `dataDir()` and no override (now the checkout's `build/data` or Application Support). A worktree still skips.
+   - `bin/minion` and the relay use `layoutState()`. They resolve the layout from `places.mjs`'s path (N11) and never `mkdir` the home (N7).
    - The `iahp-plan` fallback in `sources.mjs` goes.
    - The tally scripts derive their folder from `$0` / `$PSScriptRoot`. The injectable text carries the quoted new path, and the Skills page marks old lines **Update**.
-   - Test 4.
-   - Live check, by the operator once. Before it, the agent re-checks that no `claude` holds an old home. Then: restart Minion; `ls ~/.config`; `ls -a ~ | rg '^\.minion'`; `ls ~/Library/Application\ Support | rg -i minion`; glance accounts live; a browser connected; Skills → Update on one target, then one tally line appears in `<data dir>/skill-tally/skill-tally.log`.
+   - The plugin manifest's homes path becomes the token `<minion data>/homes`.
+   - `.gitignore` gains `/build/`. The dev log moves to `build/logs/dev.log` (`justfile:4`, `platform.mjs:293`).
+   - Tests 1 (default paths), 3 (caches stay in `NEW`; destination is the injected `NEW`) and 4. The slice-1 override assertion that `cacheDir` is `<MINION_DATA_DIR>/Caches` goes.
+   - Live check, by the operator once, on this Mac. Before it, the agent re-checks that no `claude` holds an old home. Then: restart Minion from `/Users/user/src/minion`; `ls ~/.config`; `ls -a ~ | rg '^\.minion'`; `ls ~/Library/Application\ Support | rg -i minion` shows no `minion-watch` and no `Minion`; `ls /Users/user/src/minion/build/data` shows `accounts.json`; glance accounts live; a browser connected; Skills → Update on one target, then one tally line appears in `build/data/skill-tally/skill-tally.log`.
 
-   *Check:* **G** restricted to `tray extension` prints only `tray/places/migrate.mjs` and the tripwire line.
+   *Check:* **G** restricted to `tray extension` prints only `tray/places/migrate.mjs` and the tripwire line. Test 1's default-path assertion is this checkout's `build/data`.
 5. **README and living specs.**
-   - `README.md:100–107`: the folders table, `~/Library/Logs/Minion`, start-time host registration, no "historical and kept".
+   - `README.md:100–107`: the two-layout folders table (development `build/data` and `build/logs`; release Application Support/`Minion` and Logs/`Minion`), start-time host registration, no "historical and kept".
    - `docs/release/DEVELOPER-NOTES.md`: delete § Frozen names.
    - minion-hub: H1, H16, 84, 141, 158, 173, 174, 177, 221, 224, 243, 345.
    - minion-accounts: R1, R7, 77, 85, T5.
@@ -445,7 +446,7 @@ Each slice is one agent and lands green (`cd tray && npm test`). Each ends with 
 6. **Historical specs and the rest of the repo's docs.**
    - `minion.md` and `desktop-icebox.md`: "iahp" → "the source monorepo", and `iahp:` → `library:`.
    - `.gitignore:13`, `scripts/public-scrub.txt`, `public-omit.txt`.
-   - `docs/ARCHITECTURE.md`, `REQUIREMENTS.md`, `DESIGN.md`, `VISION.md`, `USER-JOURNEY.md`.
+   - `docs/ARCHITECTURE.md` (the Frozen names section and the `IAHP_USAGE_ROOT` socket line), `REQUIREMENTS.md`, `DESIGN.md`, `VISION.md`, `USER-JOURNEY.md`.
    - Hand pm and qa the exact lines for `TODO.md`, `EPICS.md`, `ACCEPTANCE.md`, `PROJECT.md` and `.agents.json`.
    - Trim this spec to the record.
 
