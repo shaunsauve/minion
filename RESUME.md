@@ -1,18 +1,18 @@
 # RESUME
 
 ## Next Up
-- T-REMOTE: operator's yes to push `main` to `origin` (github.com/shaunsauve/minion, PUBLIC, empty). Not pushed.
-- T-E41-BUILD: waits on the operator's look at the E41 mockup (gauge tiles per login).
-- Operator live check: `just run`, `tray/bin/minion install --browser <name>`, load `extension/apps/chromium` (or `apps/firefox`) unpacked.
-- T-ACCEPTANCE-TITLE (/qa).
+- T-NAMES-DEV-LAYOUT, then T-NAMES-SLICE4 (docs/TODO.md): finish the dev/release layout spec, then rebuild slice 4 of T-IAHP-SCRUB.
+- T-EXT-EASY: independent QA of A397–A402; A403 is the operator's live Chrome check.
+- T-STYLE-ONE (from the audit).
 
 ## WHY NOW
-Parked holding two operator decisions: the public push and the E41 design go-ahead.
+The operator rejected the Library/Caches layout: dev-mode artifacts belong in the checkout (`build/`), release data in ~/Library/Application Support/Minion, so the spec was being rewritten for two locations.
 
 ## Notes for Next Session
-- Project renamed Minion and moved to ~/src/minion 2026-12-09; launch sessions from there.
-- Frozen names (README): userData folder `minion-watch`, `~/.config/iahp-usage`, `IAHP_*`. Keychain service is `minion-plan`.
-- Library defect: `pm/track.py` resolves ROOT to the skill library, so goals here are untracked.
+- Operator's Minion (pid 93728) still runs on the OLD folders; nothing has moved. Back up all three old folders before the restart that triggers the move.
+- Unit suites: the operator hasn't answered whether they may run (asked for the migration and for the card-spark/card-short pins).
+- `icebox/` and `docs/captures/` leave the tree in slice 7 (pm ruling). The operator should trash `~/Library/Application Support/iahp-tray` by hand.
+- The spec amendment agent was stopped mid-edit; 65b3e96 holds its partial text, so read it before trusting it.
 
 ## Related
-docs/EPICS.md E41 · docs/specs/minion-glance.md · docs/TODO.md
+docs/specs/minion-names.md · docs/specs/minion-hub.md (H14–H18) · docs/ACCEPTANCE.md A397–A422
