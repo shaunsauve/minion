@@ -6758,17 +6758,18 @@ Red-proof: before the change, the same walk needs `tray/bin/minion install --bro
 Ran-on:    — (not yet run)
 Verdict:   PENDING operator
 
-## Scope addendum 2026-12-27 — T-IAHP-SCRUB, Minion's own names and one app-data home (A404–A422)
+## Scope addendum 2026-12-27 — T-IAHP-SCRUB, Minion's own names and two layouts (A404–A422)
 
-*(Heading deliberately not of the form `### A<number>`. Source: `docs/specs/minion-names.md` at d350073, rules N1–N10, § Scenarios, § The test that fails today. Nothing here is built yet; every verdict is PENDING.)*
+*(Heading deliberately not of the form `### A<number>`. Source: `docs/specs/minion-names.md` at 7a5a6e5, promises 1–5, rules N1–N13, § Two places, § The folders by kind, § Scenarios, § The test that fails today. Development writes under `<checkout>/build/{data,logs}`; release uses Application Support/Minion and Logs/Minion; caches stay in the data folder of the layout in use; `MINION_DATA_DIR` overrides. Nothing in slice 4 is built yet; every verdict is PENDING. Chromium HTTP disk cache under a separate caches folder is Proposed, not built, and is out of scope here.)*
 
 **Subject.** The build under test, exported with `git archive <sha>` and run from the export. **Before-state for every red-proof:** the same export of `487e1a2`, where `tray/places.mjs` and `tray/places/migrate.mjs` do not exist, so a driver that imports them fails at once. That is a real red on the real prior subject; the mutants named below are on a copy and show only that a check can fail.
 
 **Sandbox S, used by A404–A416 and A418.** Built once per criterion, never in the real HOME:
-- `D=$(mktemp -d /tmp/qa-names.XXXXXX)` (short, so every socket path stays under 104 bytes); `H=$D/home`; every test process gets `MINION_*` and path arguments pointing under `$D`, and the real `~/Library`, `~/.config` and `~/.minion` are only ever `stat`/`ls`-ed, before and after, to show they did not move.
+- `D=$(mktemp -d /tmp/qa-names.XXXXXX)` (short, so every socket path stays under 104 bytes); `H=$D/home`; `C=$D/ck` (the sandbox checkout). Every test process gets `MINION_*` and path arguments pointing under `$D`, and the real `~/Library`, `~/.config`, `~/.minion` and this repo's `build/` are only ever `stat`/`ls`-ed, before and after, to show they did not move.
+- Development `NEW` is `$C/build/data`; development logs are `$C/build/logs`. Release `NEW` is `$H/Library/Application Support/Minion`; release logs are `$H/Library/Logs/Minion`. The driver passes `NEW` in; the engine names no destination of its own. Default sandbox runs are development unless a criterion names the release leg.
 - A fake old layout under `$H`: `.config/iahp-usage/` holding `accounts.json` (two `claude` accounts and one `codex`), `levels.json`, a dead `hub.sock`, `history/`, `homes/0b256a69/` and `homes/9c1d4e22/` (a file each), `hub/bin/host-chrome`, `skilluses/`; `Library/Application Support/minion-watch/` holding `appearance.json`, `alert-state.json`, `plugins.json`, `projects.json`, `plugin-data/`, `Partitions/p1/`, `Local Storage/`, `Cache/`, `catalog-cache.json`, `catalog-readmes/`, `plugin-downloads/`; `.minion/skill-tally/{skill-tally.sh,skill-tally.log}` and `.minion/minimax-key` as a symlink to `$D/key-target`. No name is in two of the three folders.
-- **Inventory:** `find "$H" \( -type f -o -type l \) | sort` with `shasum -a 256` of each file and `readlink` of each link, written to `before.txt`; the same after, to `after.txt`.
-- **Driver:** a script kept outside the repo that imports `tray/places/migrate.mjs` and calls it with the module's injected parameters (home, keychain, gate probes, clock, crash point), the same seam its own test uses. It never swaps `HOME`, because `security` waits on a keychain prompt under a swapped HOME (`.agents.json` pm.brief_rules).
+- **Inventory:** `find "$H" "$C" \( -type f -o -type l \) | sort` with `shasum -a 256` of each file and `readlink` of each link, written to `before.txt`; the same after, to `after.txt`.
+- **Driver:** a script kept outside the repo that imports `tray/places/migrate.mjs` and calls it with the module's injected parameters (home, `NEW`, keychain, gate probes, clock, crash point), the same seam its own test uses. It never swaps `HOME`, because `security` waits on a keychain prompt under a swapped HOME (`.agents.json` pm.brief_rules).
 - **Keychain:** in every criterion but A409 the keychain is an in-memory stand-in. A409 alone uses the real keychain, below.
 
 ### A404 — After the move the folders are exactly the spec's table: one app-data folder, caches apart, tally and key inside it, nothing left in `~/.config` or a HOME dot-folder
