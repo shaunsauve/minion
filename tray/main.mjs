@@ -48,10 +48,9 @@ process.env.PATH = fullerPath(process.env.PATH, os.homedir());
 import { claimHub } from "./hub/socket.mjs";
 import { STORE_ID } from "./hub/host.mjs";
 import { connectCard, inLinkedWorktree, installed as installedBrowsers, refreshPacks, registerBrowserHosts } from "./hub/register.mjs";
-import { credentialAdd, credentialDel, credentialGet, credentialSet, doubleClickWaitMs, hideDock, hubAddress, placeNearTray, prepareNotifier, revealLabel, trayIcon, waitsForDoubleClick } from "./platform.mjs";
+import { doubleClickWaitMs, hideDock, hubAddress, placeNearTray, prepareNotifier, revealLabel, trayIcon, waitsForDoubleClick } from "./platform.mjs";
 import { PROVIDERS, accountStatus, cliLogins, signInSpec, identityOf, loginOf, addAccount, defaultName, importLogins, importOffer, importPending, paneRows, readAccounts, reauthAccount, removeAccount, renameAccount, saveKey, setRenewal, clearRenewal, skipImport } from "./usage/sources.mjs";
-import { cacheDir, dataDir, injectablesDir, logsDir, overridden, pinOldLayout, retiredEnv, tallyDir, userDataDir } from "./places.mjs";
-import { defaultPaths, keepNew, migrate, realProbes } from "./places/migrate.mjs";
+import { cacheDir, dataDir, injectablesDir, logsDir, overridden, retiredEnv, tallyDir, userDataDir } from "./places.mjs";
 
 // N5: a retired variable (tray/places.mjs retiredEnv) stops the launch before anything is read or written, so a stale isolation line never falls
 // through to the operator's real folders.
@@ -100,41 +99,9 @@ setInterval(() => { const m = process.memoryUsage(); const mb = (x) => Math.roun
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
-// The one-time move into Application Support/Minion (docs/specs/minion-names.md § Migration), before anything reads a folder and before
-// userData is set: Electron creates userData at ready, and a NEW made by Electron before the move would read as "both homes exist" next start.
-// Electron waits for this top-level await before it emits ready (checked against this Electron, 2026-12-27), so setPath below still lands first.
-// The keychain goes through platform.mjs; `security` under a HOME that is not this user's waits on a prompt forever, so that case is refused and
-// the move stops at step 1 with nothing moved (the next start retries).
-const ownHomeOnly = () => {
-  if (os.homedir() !== os.userInfo().homedir) throw Object.assign(new Error("HOME is not this user's home, so the keychain is not used"), { code: "EHOME" });
-};
-const migrationKeychain = {
-  get: async (service, account) => { ownHomeOnly(); return credentialGet(service, account); },
-  // A Claude login (no account) is JSON with quotes: written hex-encoded by credentialSet. A plan key goes through -w, which cannot carry a quote.
-  put: async (service, account, secret) => {
-    ownHomeOnly();
-    if (!account) return credentialSet(service, secret);
-    if (/["\r\n]/.test(secret)) throw new Error("unsupported character in key");
-    return credentialAdd(service, account, secret);
-  },
-  del: async (service, account) => { ownHomeOnly(); return credentialDel(service, account); },
-};
-const movePaths = defaultPaths(os.homedir());
-export const migration = process.platform !== "darwin" || overridden()
-  ? { state: overridden() ? "override" : "fresh" } // Windows has no installs to move (spec § The folders); N4: an override never migrates
-  : await migrate({ paths: movePaths, env: process.env, keychain: migrationKeychain, probes: realProbes, now: Date.now, log: (s) => dlog[/failed/.test(s) ? "warn" : "info"]("migration", "line", { msg: s }) })
-    .catch((e) => ({ state: "error", error: String(e?.message ?? e), folders: [movePaths.newData] }));
-dlog.info("migration", migration.state, { ...(migration.pids ? { agents: migration.pids.length } : {}), ...(migration.step ? { step: migration.step } : {}), ...(migration.error ? { error: migration.error } : {}) });
-// An older Minion answers its socket: it keeps the menu bar and this start goes away, so the operator is never left with nothing.
-if (migration.state === "quit") { dlog.flush(); process.exit(0); }
-// Agents still run on the old account homes: this session runs on the two folders in use today; the next start checks again.
-if (migration.state === "pending") pinOldLayout({ data: migration.use.data, userData: migration.use.userData, injectables: movePaths.oldDot });
-// Both homes, or a step that failed: one card, and nothing else starts (the hub, refresh and plugins wait for the operator or a retry).
-const held = migration.state === "conflict" || migration.state === "error" ? migration : null;
-
-// userData is the data dir (tray/places.mjs). MINION_DATA_DIR puts it inside the isolated folder, so a scratch launch never writes the operator's
-// real one. A held start whose NEW does not exist yet keeps Chromium's files in the old userData, which is still a source, so the retry moves it.
-app.setPath("userData", held && !fs.existsSync(userDataDir()) ? movePaths.oldUserData : userDataDir());
+// productName ("Minion") would move Electron's userData; tray/places.mjs pins it, still to the folder existing installs keep their app state in.
+// MINION_DATA_DIR puts it inside the isolated data folder, so a scratch launch never writes the operator's real userData.
+app.setPath("userData", userDataDir());
 prepareNotifier(app); // Windows: AppUserModel id and the toast shortcut, before any Notification
 if (process.env.MINION_SHOW_DATA_DIR) console.log("data:", dataDir(), "userData:", app.getPath("userData"));
 
@@ -603,8 +570,6 @@ const paneState = async (error = "") => ({
   providers: PROVIDERS.map(({ id, name }) => ({ id, name, next: defaultName(readAccounts(), id) })),
   catalog: PROVIDERS,
   error,
-  // spec § The gate: the one line while the move waits for agents on the old account homes.
-  moveNote: migration.state === "pending" ? `Minion will move its data the next time it starts with no agents using Minion accounts (${migration.pids.length} running).` : "",
 });
 const mutate = (fn, fallback) => async (_event, ...args) => {
   let error = "";
@@ -1813,35 +1778,7 @@ app.on("before-quit", () => { hubClaim?.close().catch(() => {}); });
 // A tray app outlives its popover, so closing the popover must not quit.
 app.on("window-all-closed", () => {});
 
-// The two-places card (spec § Both homes exist, § The move fails partway): one small window and nothing else. Its two buttons navigate to
-// minion-move: links, caught here, so the page needs no preload and can call nothing else. Folder names come from migrate(), never the page.
-function showMoveCard(m) {
-  const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-  const tilde = (p) => (p.startsWith(os.homedir() + "/") ? "~" + p.slice(os.homedir().length) : p);
-  const conflict = m.state === "conflict";
-  const say = conflict ? "Minion found data in two places and has not moved either." : `Minion could not finish moving its data (${m.error}).`;
-  const go = conflict ? "Use Application Support/Minion" : "Try again";
-  const html = `<!doctype html><meta charset="utf-8"><title>Minion</title><style>:root{color-scheme:light dark}body{font:13px -apple-system,system-ui,sans-serif;margin:20px;background:Canvas;color:CanvasText}
-ul{padding-left:18px;color:GrayText}a{display:inline-block;margin:12px 8px 0 0;padding:5px 12px;border-radius:6px;border:1px solid GrayText;color:inherit;text-decoration:none}a.go{background:#34c759;border-color:#34c759;color:#000}</style>
-<p>${esc(say)}</p><ul>${(m.folders ?? []).map((f) => `<li>${esc(tilde(f))}</li>`).join("")}</ul><a href="minion-move:show">Show ${conflict ? "both" : "them"} in Finder</a><a class="go" href="minion-move:go">${esc(go)}</a>`;
-  const w = new BrowserWindow({ width: 520, height: 240, resizable: false, minimizable: false, title: "Minion", show: true, webPreferences: { sandbox: true, contextIsolation: true, javascript: false } });
-  const act = (e, url) => {
-    e.preventDefault();
-    if (url === "minion-move:show") for (const f of m.folders ?? []) shell.showItemInFolder(f);
-    if (url !== "minion-move:go") return;
-    // "Use Application Support/Minion" sends each old source to the Trash (keepNew, never a delete); either button then starts again cleanly.
-    if (conflict) { const r = keepNew({ paths: movePaths, now: Date.now }); dlog.info("migration", "keep-new", { trashed: r.trashed?.length ?? 0 }); }
-    app.relaunch(); app.exit(0);
-  };
-  w.webContents.on("will-navigate", act);
-  w.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-  w.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(html));
-  w.on("closed", () => app.quit());
-  dlog.warn("migration", "held", { state: m.state, folders: (m.folders ?? []).length });
-}
-
 app.whenReady().then(() => {
-  if (held) { showMoveCard(held); return; }
   // Ask before the first round: a round may migrate plans.json and write accounts.json.
   const firstLaunch = importPending();
   refresher.refresh(true);

@@ -2,11 +2,11 @@
 // { env, home, platform } so a test asks "where would this go?" without swapping HOME or setting process.env.
 // It imports nothing but node:os and node:path on purpose: the sandboxed plugins and bin/minion import it, and neither may pull in Electron or the
 // usage module.
-// The defaults are the new layout: app data in Application Support/Minion, caches in Caches/Minion, logs in Logs/Minion. The one-time move
-// from the old folders is tray/places/migrate.mjs, which main.mjs runs before anything reads these; it reads its destinations from here.
+// Slice 1 of the names scrub (docs/specs/minion-names.md § Build slices): the names are final and every caller reads them here, but the defaults are still today's folders. Slice 4 switches
+// dataDir/userDataDir/cacheDir/injectablesDir to Application Support, Caches and the data dir together with the one-time move
+// (tray/places/migrate.mjs); changing a default here before that move would make a running install read an empty folder.
 // See also:
-//   tray/main.mjs - runs the move, then sets Electron's userData from userDataDir(); refuses a retired variable at start (retiredEnv).
-//   tray/places/migrate.mjs - the old folders, the move, and layoutState() (what bin/minion and the relay check before they serve).
+//   tray/main.mjs - sets Electron's userData from userDataDir() and refuses a retired variable at start (retiredEnv).
 //   tray/bin/minion - the CLI's tripwire, and its host wrappers under binDir().
 //   tray/hub/host-main.mjs - the native host's tripwire.
 //   tray/platform.mjs - APP_ID (Windows AppUserModelID), HOST_NAME and binDir() for the Windows host stub.
@@ -21,40 +21,23 @@ export const APP_ID = HOST_NAME;
 
 const at = ({ env = process.env, home = os.homedir(), platform = process.platform } = {}) => ({ env, home, platform });
 
-// MINION_DATA_DIR isolates a test or agent launch (promise 5, N4): data, userData, injectables, logs and caches all go under it.
+// MINION_DATA_DIR isolates a test or agent launch (promise 5, N4): data, userData, logs and caches go under it. The injectables follow it from
+// slice 4, when they move into the data dir; until then they stay under the (swappable) home, as today.
 export const overridden = (o) => Boolean(at(o).env.MINION_DATA_DIR);
-
-// The one session that runs on the old layout: the move was deferred because agents still use the old account homes (spec § The gate). main.mjs
-// pins the folders migrate() named, for this process and its own home only; a caller asking about another home, or under the override, is not
-// affected. Never set anywhere else, and never across a restart: the next start checks again.
-let pinned = null;
-export function pinOldLayout(use) { pinned = use ? { ...use, home: os.homedir() } : null; }
-const pinFor = ({ env, home }) => (pinned && !env.MINION_DATA_DIR && home === pinned.home ? pinned : null);
-
-function appDataRoot({ env, home, platform }) {
-  return platform === "win32" ? env.APPDATA || path.join(home, "AppData", "Roaming") : path.join(home, "Library", "Application Support");
-}
-
-// Where app data lives with no override and no pin: ~/Library/Application Support/Minion (%APPDATA%\Minion). The move's destination.
-export function defaultDataDir(o) {
-  return path.join(appDataRoot(at(o)), "Minion");
-}
-// Where the three refetchable caches live with no override: ~/Library/Caches/Minion (%LOCALAPPDATA%\Minion\Cache).
-export function defaultCacheDir(o) {
-  const a = at(o);
-  return a.platform === "win32" ? path.join(localAppData(a), "Minion", "Cache") : path.join(a.home, "Library", "Caches", "Minion");
-}
 
 // Accounts, plans, levels, history, hub records, account homes, host wrappers.
 export function dataDir(o) {
-  const a = at(o);
-  return a.env.MINION_DATA_DIR || pinFor(a)?.data || defaultDataDir(a);
+  const { env, home } = at(o);
+  return env.MINION_DATA_DIR || path.join(home, ".config", "iahp-usage");
 }
 
-// Electron's userData: settings, plugin state, projects, Chromium session data. The same folder as the data (spec § The folders, by kind).
+// Electron's userData: settings, plugin state, projects, Chromium session data. Today it is a second folder named minion-watch; under the
+// override it is the data dir itself (the two share no names, spec § The folders, by kind).
 export function userDataDir(o) {
-  const a = at(o);
-  return a.env.MINION_DATA_DIR || pinFor(a)?.userData || defaultDataDir(a);
+  const { env, home, platform } = at(o);
+  if (env.MINION_DATA_DIR) return env.MINION_DATA_DIR;
+  const appData = platform === "win32" ? env.APPDATA || path.join(home, "AppData", "Roaming") : path.join(home, "Library", "Application Support");
+  return path.join(appData, "minion-watch");
 }
 
 export function logsDir(o) {
@@ -64,10 +47,10 @@ export function logsDir(o) {
   return path.join(home, "Library", "Logs", "Minion");
 }
 
-// Refetched when missing (catalog cache, readmes, plugin downloads), so outside app data.
+// Refetched when missing (catalog cache, readmes, plugin downloads). Still userData by default until slice 4.
 export function cacheDir(o) {
-  const a = at(o);
-  return a.env.MINION_DATA_DIR ? path.join(a.env.MINION_DATA_DIR, "Caches") : defaultCacheDir(a);
+  const { env } = at(o);
+  return env.MINION_DATA_DIR ? path.join(env.MINION_DATA_DIR, "Caches") : userDataDir(o);
 }
 
 export const homesDir = (o) => path.join(dataDir(o), "homes");
@@ -80,10 +63,9 @@ export function binDir(o) {
   return path.join(dataDir(o), "hub", "bin");
 }
 
-// Where an injectable's assets and logs go (`<injectablesDir>/<id>/`): the data dir itself (spec decision c), so no dot-folder in HOME.
+// Where an injectable's assets and logs go (`<injectablesDir>/<id>/`). Today ~/.minion; the data dir after slice 4.
 export function injectablesDir(o) {
-  const a = at(o);
-  return a.env.MINION_DATA_DIR || pinFor(a)?.injectables || defaultDataDir(a);
+  return path.join(at(o).home, ".minion");
 }
 export const tallyDir = (o) => path.join(injectablesDir(o), "skill-tally");
 // The optional executable that prints a MiniMax key; MINION_MINIMAX_KEY_CMD names another.

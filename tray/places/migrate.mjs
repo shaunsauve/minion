@@ -16,12 +16,11 @@
 //   tray/usage/sources.mjs - claudeService(), the hash Claude Code finds its login by; the test pins this module's copy equal to it.
 //   tray/hub/register.mjs - HOST_DIR (where each browser keeps NativeMessagingHosts) and registerBrowserHosts, which main runs right after this.
 //   tray/hub/socket.mjs - askHub, the ping the default old-app probe sends.
-//   tray/main.mjs - runs migrate() first at start, before userData is set; tray/bin/minion and tray/hub/host-main.mjs read layoutState().
+//   tray/main.mjs - runs migrate() first at start (wired in slice 4, not here).
 import { execFileSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { defaultCacheDir, defaultDataDir } from "../places.mjs";
 
 // The old folders, relative to the home (spec § Migration, Sources). OLD_DOT holds other things the operator may have put there; only these two
 // entries are Minion's.
@@ -32,6 +31,9 @@ export const OLD_DOT_ENTRIES = ["skill-tally", "minimax-key"];
 export const OLD_PLAN_SERVICE = "iahp-plan";
 export const PLAN_SERVICE = "minion-plan";
 export const OLD_HOST_NAME = "com.iahp.minion";
+// TODO: slice 4 — these two equal places.mjs dataDir()/cacheDir() with no override once its defaults switch; read them from there then.
+export const NEW_DATA = ["Library", "Application Support", "Minion"];
+export const NEW_CACHES = ["Library", "Caches", "Minion"];
 // Refetched when missing, so they leave app data. Chromium's Cache/, Partitions/ and the extension copy look like caches and are not (§ The folders).
 export const CACHE_ENTRIES = ["catalog-cache.json", "catalog-readmes", "plugin-downloads"];
 export const JOURNAL = ".migration.json";
@@ -54,9 +56,8 @@ export function defaultPaths(home) {
     oldData: j(OLD_DATA),
     oldUserData: j(OLD_USERDATA),
     oldDot: j(OLD_DOT),
-    // The destinations are tray/places.mjs's own defaults (darwin: the only platform with installs to move), never a second definition.
-    newData: defaultDataDir({ env: {}, home, platform: "darwin" }),
-    newCaches: defaultCacheDir({ env: {}, home, platform: "darwin" }),
+    newData: j(NEW_DATA),
+    newCaches: j(NEW_CACHES),
     trash: path.join(home, ".Trash"),
     support: path.join(home, "Library", "Application Support"),
     hostDirs: null, // null: read from tray/hub/register.mjs HOST_DIR under `support`
