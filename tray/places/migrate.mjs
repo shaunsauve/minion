@@ -185,7 +185,7 @@ function move(src, dst, ctx) {
   const want = inventory(src), got = inventory(copy);
   if (!sameInventory(want, got)) {
     const w = summary(want), g = summary(got);
-    throw Object.assign(new Error(`copy check failed for ${path.basename(src)}: ${g.files} files / ${g.bytes} bytes, expected ${w.files} / ${w.bytes}`), { code: "ECOPYCHECK" });
+    throw Object.assign(new Error(`copy check failed for ${path.basename(src)}: ${g.files} files / ${g.bytes} bytes against ${w.files} / ${w.bytes}, or a file's contents differ`), { code: "ECOPYCHECK" });
   }
   ctx.log(`migration: ${path.basename(src)} is on another volume; copied ${summary(want).files} files and checked them`);
   fs.renameSync(copy, dst);
