@@ -566,6 +566,10 @@
   .pj-row.go:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: -3px; }
   .pj-sw { width: 10px; height: 10px; border-radius: 3px; display: inline-block; flex: none; }
   .pj-main { min-width: 0; }
+  /* Projects list: name + path + tag on one line; Skills .pj-row.sk-row keeps the stacked .pj-main. */
+  #pjList .pj-main, #pjIgn .pj-main { display: flex; flex-direction: row; align-items: baseline; gap: 8px; min-width: 0; }
+  #pjList .pj-name, #pjIgn .pj-name { flex: none; max-width: 40%; }
+  #pjList .pj-path, #pjIgn .pj-path { flex: 1; min-width: 0; }
   .pj-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pj-path { font: 11px/15px var(--mono); color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pj-path .ut { color: var(--text); opacity: .85; }
