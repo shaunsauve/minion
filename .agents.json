@@ -14,8 +14,10 @@
       "Never run `security` (keychain) with a swapped `HOME`: it waits on a keychain prompt and hangs. Keychain checks use the real HOME and a throwaway account name, deleted after.",
       "A delegated agent commits something (a failing test or a short NOTES.md in its worktree) BEFORE it returns an ASK or STUCK: a worktree with no commits is removed when the agent stops, and the resumed agent then has nowhere to work (2026-12-13, twice).",
       "Before returning, run `git branch --show-current` and confirm it prints `main` (2026-12-24: an agent ran `git checkout HEAD~0`, detaching the primary checkout; later commits landed off main until pm fast-forwarded it).",
-      "Process stubs (a fake `claude`/`grok` on the process list) are copies of the node binary running a script, never copies of /bin binaries such as cat or sleep: a copied Apple binary is held in state UE, cannot be killed and stays until reboot (2026-12-25/26, five stuck)."
+      "Process stubs (a fake `claude`/`grok` on the process list) are copies of the node binary running a script, never copies of /bin binaries such as cat or sleep: a copied Apple binary is held in state UE, cannot be killed and stays until reboot (2026-12-25/26, five stuck).",
+      "Restart this checkout's Minion after a major landed change (`just run`; pkill only `tray/node_modules/electron/dist/Electron.app`). Operator 2026-12-27. Not /Applications/Minion.app."
     ],
+    "restart_after_major_changes": true,
     "init": {
       "done": true,
       "version": 2,
@@ -45,6 +47,8 @@
     "isolatedLaunch": "mkdir -p /tmp/<short> && MINION_DATA_DIR=/tmp/<short>/root \"tray/dist/mac/Minion.app/Contents/MacOS/Minion\" > /tmp/<short>/app.log 2>&1 &",
     "isolatedLaunchNote": "MINION_DATA_DIR must stay under 104 bytes in total (<root>/hub.sock is a unix socket path), so use a short /tmp dir, never a scratchpad path. Remove /tmp/<short> afterwards.",
     "stop": "pkill -f \"$HOME/src/minion/tray/dist\"",
+    "restartAfterMajorChanges": true,
+    "restart": "just run",
     "isolatedLaunchIsolation": "Proven 2026-12-24 (live sandbox test): also set MINION_CLI_HOME=<empty dir> (no CLI logins), MINION_LOG_ROOTS=<empty dirs> (no real session logs for usage), MINION_FAKE_USAGE=1-style fake rounds (no credential reads, no vendor calls), MINION_TRASH under the sandbox, MINION_MINIMAX_KEY_CMD=/usr/bin/false. Seed jobs with approved:null so nothing spawns. Drive via --remote-debugging-port bound to 127.0.0.1. Known leaks: the Activity probe still reads real ~/.claude logs and runs ps. Scripts that worked: seed.mjs / cdp.mjs (scratchpad of session 0df0ae2a, not durable)."
   },
   "icebox_harness": {
