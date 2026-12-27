@@ -6757,3 +6757,187 @@ Evidence:  the Chrome row reads Connected within a few seconds of the extension 
 Red-proof: before the change, the same walk needs `tray/bin/minion install --browser chrome` in a terminal and a reload; the row does not exist. Not demonstrable in the sandbox, which is why the sandbox criteria above carry the red-proofs.
 Ran-on:    — (not yet run)
 Verdict:   PENDING operator
+
+## Scope addendum 2026-12-27 — T-IAHP-SCRUB, Minion's own names and one app-data home (A404–A422)
+
+*(Heading deliberately not of the form `### A<number>`. Source: `docs/specs/minion-names.md` at d350073, rules N1–N10, § Scenarios, § The test that fails today. Nothing here is built yet; every verdict is PENDING.)*
+
+**Subject.** The build under test, exported with `git archive <sha>` and run from the export. **Before-state for every red-proof:** the same export of `487e1a2`, where `tray/places.mjs` and `tray/places/migrate.mjs` do not exist, so a driver that imports them fails at once. That is a real red on the real prior subject; the mutants named below are on a copy and show only that a check can fail.
+
+**Sandbox S, used by A404–A416 and A418.** Built once per criterion, never in the real HOME:
+- `D=$(mktemp -d /tmp/qa-names.XXXXXX)` (short, so every socket path stays under 104 bytes); `H=$D/home`; every test process gets `MINION_*` and path arguments pointing under `$D`, and the real `~/Library`, `~/.config` and `~/.minion` are only ever `stat`/`ls`-ed, before and after, to show they did not move.
+- A fake old layout under `$H`: `.config/iahp-usage/` holding `accounts.json` (two `claude` accounts and one `codex`), `levels.json`, a dead `hub.sock`, `history/`, `homes/0b256a69/` and `homes/9c1d4e22/` (a file each), `hub/bin/host-chrome`, `skilluses/`; `Library/Application Support/minion-watch/` holding `appearance.json`, `alert-state.json`, `plugins.json`, `projects.json`, `plugin-data/`, `Partitions/p1/`, `Local Storage/`, `Cache/`, `catalog-cache.json`, `catalog-readmes/`, `plugin-downloads/`; `.minion/skill-tally/{skill-tally.sh,skill-tally.log}` and `.minion/minimax-key` as a symlink to `$D/key-target`. No name is in two of the three folders.
+- **Inventory:** `find "$H" \( -type f -o -type l \) | sort` with `shasum -a 256` of each file and `readlink` of each link, written to `before.txt`; the same after, to `after.txt`.
+- **Driver:** a script kept outside the repo that imports `tray/places/migrate.mjs` and calls it with the module's injected parameters (home, keychain, gate probes, clock, crash point), the same seam its own test uses. It never swaps `HOME`, because `security` waits on a keychain prompt under a swapped HOME (`.agents.json` pm.brief_rules).
+- **Keychain:** in every criterion but A409 the keychain is an in-memory stand-in. A409 alone uses the real keychain, below.
+
+### A404 — After the move the folders are exactly the spec's table: one app-data folder, caches apart, tally and key inside it, nothing left in `~/.config` or a HOME dot-folder
+Covers:    T-IAHP-SCRUB · `minion-names.md` promise 3, § The folders by kind, § Scenarios "Good: the operator's next restart", test 3 (first and last bullets)
+Method:    read-back — sandbox S, driver run once with the gate clear
+Check:     Run the migration to completion; list `$H` recursively (`ls -aR`), `$H/Library/Application Support`, `$H/Library/Caches/Minion` and `$H/.config`; diff `before.txt` against `after.txt` with each old path mapped to its new one.
+Evidence:  `$H/Library/Application Support/Minion` exists (mode 0700) and holds the union of names from both old folders (`accounts.json`, `levels.json`, `history/`, `homes/`, `hub/bin/host-chrome`, `skilluses/`, `appearance.json`, `alert-state.json`, `plugins.json`, `projects.json`, `plugin-data/`, `Partitions/`, `Local Storage/`, `Cache/`, `skill-tally/`, `minimax-key`); `minimax-key` is still a symlink and `readlink` returns `$D/key-target`; only `catalog-cache.json`, `catalog-readmes/` and `plugin-downloads/` are in `$H/Library/Caches/Minion`, and `Partitions/`, `Local Storage/`, `Cache/`, `extension/` and `skilluses/` are NOT; `$H/Library/Application Support/minion-watch`, `$H/.config/iahp-usage`, `$H/.minion` and `.incoming` do not exist; `$H/.config` holds nothing from Minion; `ls -a $H` shows no dot-folder Minion made; `hub.sock` is not in `Minion`; the journal reads `step: 7`; every old file's sha256 appears in `after.txt` at its mapped path; the log holds exactly one `migration: moved the old data folders into Application Support/Minion` line.
+Red-proof: Fail-today at 487e1a2 (driver cannot import the module). Mutant: leave `catalog-readmes/` in app data -> the Caches check is red; move `Partitions/` with the caches -> red; remove `.minion` unconditionally -> red when a stray file is added there (the add-a-stray leg is part of this run and `.minion` must survive with it).
+Ran-on:    — (not yet run)
+Verdict:   PENDING
+
+### A405 — With no override every location resolves from `places.mjs` to the new default; with `MINION_DATA_DIR` set, everything nests under it and the socket path fits
+Covers:    T-IAHP-SCRUB · promises 4 and 5, N4 (paths half), N8, § `tray/places.mjs`, § The folders (Logs, Caches rows), test 1 first bullet and § Scenarios "Good: a test launch"
+Method:    read-back — a one-line node import of `tray/places.mjs` run with `HOME=$H` (import only, no keychain call), then with `MINION_DATA_DIR=$D/mx`, then a Windows read with `APPDATA`/`LOCALAPPDATA` set to `$D/win` and the platform stubbed
+Check:     Print `dataDir() logsDir() cacheDir() binDir() tallyDir() hubSocket() homesDir() HOST_NAME APP_ID` in each of the three modes. Measure `hubSocket()` in bytes for the default under the REAL home (`printf %s "$HOME/Library/Application Support/Minion/hub.sock" | wc -c`, read-only).
+Evidence:  default: `$H/Library/Application Support/Minion`, `$H/Library/Logs/Minion`, `$H/Library/Caches/Minion`, `<data>/hub/bin`, `<data>/skill-tally`, `<data>/hub.sock`, `<data>/homes`; override: `$D/mx`, `$D/mx/Logs`, `$D/mx/Caches`, `$D/mx/hub.sock` (15 bytes beyond `$D/mx` is not asserted, the whole path is under 104); Windows: `$D/win/Minion` for data and `secrets\`, `$D/win/../Minion\hub\bin` form `%LOCALAPPDATA%\Minion\hub\bin`, `...\Cache`, `...\Logs`, pipe name `\\.\pipe\minion-<16 hex>`; the real-home byte count is at most 104 and the report prints it (55 on this Mac).
+Red-proof: Fail-today: at 487e1a2 there is no module and `~/.config/iahp-usage` is the default. Mutant: make `cacheDir()` return `dataDir()/Cache` -> red; drop the `Logs` suffix under the override -> red.
+Ran-on:    — (not yet run)
+Verdict:   PENDING
+
+### A406 — Each location and id is written once: no second definition in `tray/`, and `places.mjs` imports only `node:os` and `node:path`
+Covers:    T-IAHP-SCRUB · N10, promise 4, § The test that fails today test 1 third bullet, § Callers (agents plugin, plugin manifest)
+Method:    inspection by source scan, plus one read-back of the plugin declaration
+Check:     (1) `rg -n 'iahp-usage|minion-watch|\.minion\b|"Logs", *"Minion"|Application Support' tray bin 2>/dev/null` outside `tray/places.mjs` and `tray/places/migrate.mjs`. (2) `rg -n "^import|require\(" tray/places.mjs`. (3) `rg -n "/tmp/minion.log|minion\.log" justfile tray`. (4) Read `tray/plugins/agents/package.json` read path and compare with `homesDir()` with the home folded to `~`. (5) `rg -n 'dirname|\$0|PSScriptRoot' tray/skills/skill-tally.sh tray/skills/skill-tally.ps1` and `rg -n '\.minion' tray/skills`.
+Evidence:  (1) prints nothing; (2) prints only `node:os` and `node:path`; (3) prints only a path ending `Library/Logs/Minion/dev.log` (macOS) and its Windows twin under `Logs`; (4) the declared path equals `~/Library/Application Support/Minion/homes`; (5) both scripts derive their folder from `$0` or `$PSScriptRoot` and name no `.minion`.
+Red-proof: Fail-today at 487e1a2: (1) prints at least the five old data-root definitions the spec lists. Mutant: add a second `path.join(os.homedir(), "Library", "Logs", "Minion")` -> (1) red.
+Ran-on:    — (not yet run)
+Verdict:   PENDING
+
+### A407 — A path with a space survives every place Minion writes it into shell text, and the tally scripts find their folder from their own location
+Covers:    T-IAHP-SCRUB · N9, § The test that fails today test 4
+Method:    read-back — build each command text with a data dir `$D/Application Support/Minion`, then run it with `sh -c`
+Check:     For (1) a scheduler one-liner, (2) a resume command, (3) the written `host-chrome` wrapper, (4) a `GEMINI_CLI_HOME=` assignment and (5) the injected skill-tally line, take the text Minion generates for an account whose home is under that path and run it with `sh -c 'printf %s "$CLAUDE_CONFIG_DIR"'` (for 5, run the line itself). Then copy `skill-tally.sh` to a new folder and run it from there.
+Evidence:  (1)–(2) print the exact account-home path including the space; (3) the wrapper runs and its manifest `path` is the path with the space; (4) `GEMINI_CLI_HOME` reads back the same path; (5) the line reaches the script and one line lands in the log beside the script, not in `~/.minion`; the copied script writes its log in its own new folder.
+Red-proof: Fail-today at 487e1a2: the tally line names `~/.minion/skill-tally/skill-tally.sh` and the scripts write there. Mutant: drop the `quote()` around the home in the scheduler one-liner -> (1) prints a truncated path, red.
+Ran-on:    — (not yet run)
+Verdict:   PENDING
+
+### A408 — The gate: a running older Minion, or an agent still using an old account home, stops the move and leaves the old layout intact and in use
+Covers:    T-IAHP-SCRUB · N6, § The gate, § Scenarios "Good: agents still running" and "Bad, held: an old Minion is running"
+Method:    read-back — sandbox S with a real listener on `$H/.config/iahp-usage/hub.sock`, then a stub process: a copy of the node binary running a sleep script, never a copy of a `/bin` binary (pm.brief_rules), started with `CLAUDE_CONFIG_DIR=$H/.config/iahp-usage/homes/0b256a69`
+Check:     (1) With the listener answering `ping`, run the driver. (2) Stop the listener, start the stub, run the driver, read the resolver status. (3) Run it twice more with the stub alive and compare timestamps and the process list for a timer. (4) End the stub and run again.
+Evidence:  (1) the log line `migration: an older Minion is running; quit it and open Minion again`, the driver reports quit, and `before.txt` equals `after.txt` byte for byte. (2) the resolver reports `pending` with the stub's pid, the layout in use is the OLD one, and `before.txt` equals `after.txt`. (3) the same, no timer or watcher was created. (4) the move completes and A404's evidence holds. The Accounts page line (`Minion will move its data the next time it starts with no agents using Minion accounts (N running)`) is read from the page text in one launch under `MINION_DATA_DIR` with the resolver faked to `pending`, and is not claimed from the sandbox move.
+Red-proof: Fail-today at 487e1a2 (no module). Mutant: skip the `ps -E` look -> (2) red because the home is renamed under the stub; skip the ping -> (1) red.
+Ran-on:    — (not yet run)
+Verdict:   PENDING
+
+### A409 — Logins are copied to the new keychain hash before anything moves, verified, and the old items go only at the last step
+Covers:    T-IAHP-SCRUB · step 1 and step 7, § Scenarios "Bad, would have broken, now pinned", "Bad, recovered: power lost after step 3", test 3 fourth bullet
+Method:    live keychain — the REAL `security` and real HOME, with throwaway items only: the sandbox's old home path under `$D` hashes to services (`Claude Code-credentials-<sha256(path)[0:8]>`) that cannot be the operator's, and a throwaway account name `minion-qa-<random>` is used for every item; an exit trap deletes every item this run created and a final `security find-generic-password` for each proves it gone. HOME is never swapped.
+Check:     (1) Seed a secret `S1` under the old-home service. Run the driver to step 1 and stop (crash point). (2) Read the new-home service. (3) Run on to completion with a crash after step 3 and resume. (4) Seed an `iahp-plan` item with a value and run again on a copy where `minion-plan` is already non-empty. (5) Make the keychain write fail (read-only keychain stand-in on this one leg) and run.
+Evidence:  (2) the new service holds exactly `S1` and no folder has moved (`before.txt` equals the file list at that point); (3) both services exist between steps 3 and 7 and only the old one is gone after step 7; (4) `minion-plan` is not overwritten; with an empty `minion-plan` it receives the copy; (5) the run aborts, nothing moved, and the old item is intact. After the trap, `find-generic-password` returns not-found for every throwaway service.
+Red-proof: Fail-today at 487e1a2 (no module; `iahp-plan` is read in place). Mutant: rename `homes/` before the copy -> (2) reads empty, red; delete the old item at step 1 -> (3) red.
+Ran-on:    — (not yet run)
+Verdict:   PENDING
+
+### A410 — A crash at any step is finished by the next start, and the result equals an uninterrupted run
+Covers:    T-IAHP-SCRUB · N2, § States at start, § The journal, § Scenarios "Bad, recovered: power lost after step 3"
+Method:    read-back — sandbox S rebuilt per run, crash injected after each of steps 1 to 6 and mid-drain, then the driver run again
+Check:     For crash points 1, 2, 3, mid-drain (after two entries), 4, 5, 6: stop, record the journal and `ls NEW .incoming`, run the driver again, then diff the final tree against the tree from an uninterrupted run of the same fixture.
+Evidence:  at each stop the journal's `step` is the last completed step and `NEW/.incoming` exists exactly between 3 and the end of drain; after the second run every tree hash equals the uninterrupted run's, `step: 7`, one migration log line in total across both runs, no `.incoming`; the state-table row with no journal and `NEW` holding only empty folders migrates, while `NEW` with one regular file does not (that is A411).
+Red-proof: Fail-today at 487e1a2 (no module). Mutant: write the journal after the step instead of before -> the step-3 crash re-runs step 3 and fails on the missing `OLD_DATA`, red.
+Ran-on:    — (not yet run)
+Verdict:   PENDING
+
+### A411 — Both homes existing, or one name in both, stops the move with nothing changed; the one allowed collision is the stale `extension/`
+Covers:    T-IAHP-SCRUB · N3, § Both homes exist, § Drain, § Scenarios "Bad, held: NEW already has files", test 3 third bullet
+Method:    read-back — sandbox S in three variants; the card text and the button's behaviour are read from the driver's returned state and the card component's own render of it, not from a launched app (a launch needs the real HOME, which this criterion never uses)
+Check:     (1) `NEW` holding one regular file and `OLD_DATA` present, no journal. (2) A drain collision: `NEW/history/x` and `OLD_DATA/history/y`. (3) `extension/` in both. (4) Choose **Use Application Support/Minion** on (1) with the Trash at `$H/.Trash`.
+Evidence:  (1) returns `conflict`, `before.txt` equals `after.txt`, the hub, refresh and plugins are not started, and the card reads exactly `Minion found data in two places and has not moved either.` with `Show both in Finder` and `Use Application Support/Minion`. (2) the move stops, `NEW/history/x` is byte-identical, `y` still exists and no merge folder was made. (3) completes; the incoming `extension/` is in `$H/.Trash`, `NEW/extension` is untouched. (4) the source is in `$H/.Trash/minion-<name>-<time>` with every sha256 intact and Minion proceeds on `NEW`. Nothing in `$D` is deleted in any variant.
+Red-proof: Fail-today at 487e1a2 (no module). Mutant: overwrite on collision -> (2) shows `x` changed, red; treat any existing `NEW` as migrate -> (1) red.
+Ran-on:    — (not yet run)
+Verdict:   PENDING
+
+### A412 — Across a real volume boundary (EXDEV) the move copies, checks, renames, and sends the source to the Trash, never deleting it
+Covers:    T-IAHP-SCRUB · § The move fails partway (EXDEV), N2, § Scenarios "Bad, recovered: `homes/` cannot be renamed"
+Method:    read-back on a real second volume — `hdiutil create -size 40m -fs HFS+ -volname qa` attached under `$D/vol`, `$H/.config` made a symlink to a folder on that volume so `rename` from it into `$H/Library` fails with EXDEV for real; detached and removed in a trap. No mock errno.
+Check:     (1) Run the driver. (2) Corrupt the copy by one byte after it is made (a crash point between copy and check) and run. (3) Run to completion on a fresh fixture and list `$H/.Trash`.
+Evidence:  (1) the file count and byte total of `NEW/.incoming.copy` equal the source's before the rename into place; (2) the check fails, nothing is renamed into place, the source is untouched and the journal names the step; (3) `NEW` holds every file with matching sha256, the source folder is under `$H/.Trash` complete, and `find $D/vol` still lists every original file (nothing deleted). If `hdiutil` cannot attach, the criterion reports UNPROVEN, not PASS.
+Red-proof: Fail-today at 487e1a2 (no module). Mutant: `rm -rf` the source after the copy -> (3) shows the volume empty, red; skip the count check -> (2) red.
+Ran-on:    — (not yet run)
+Verdict:   PENDING
+
+### A413 — Minion reads one home only and nothing is ever deleted or merged: every old file is found again, byte for byte, and a leftover old folder is ignored at run time
+Covers:    T-IAHP-SCRUB · N1, N2, N3, promise 2, § Decided "No data is deleted"
+Method:    read-back — the inventory over every run of A404, A408, A410, A411 and A412, then one extra run: after a completed migration, recreate `$H/.config/iahp-usage/accounts.json` holding a decoy account `decoy-x`, and call the layout resolver and the account loader
+Check:     (1) For each earlier run, check that every sha256 in `before.txt` is present in `after.txt` or under `$H/.Trash` or `$D/vol`. (2) Resolve the data dir and load accounts with the decoy present. (3) `rg -n 'readdir|readFile|stat' tray/places/migrate.mjs` reviewed against `rg -n 'places/migrate' tray`.
+Evidence:  (1) no file hash is missing in any run, and no file in `after.txt` has a hash that is neither an old file's nor Minion-written; (2) the data dir is `NEW`, the accounts list omits `decoy-x`, nothing under `NEW` changed, and `$H/.config/iahp-usage` is not read (no `atime`-independent read: its file is replaced by a directory holding a FIFO, and the loader does not hang); (3) the only importers of `migrate.mjs` are `main.mjs`, `bin/minion` and the relay's `layoutState` use, and no other file names an old folder.
+Red-proof: Mutant: make the resolver fall back to `OLD_DATA` when an account is missing -> (2) lists `decoy-x`, red.
+Ran-on:    — (not yet run)
+Verdict:   PENDING
+
+### A414 — The tools never create the home: before the first new start, `mcp`, `browser`, `install` and `host` report and leave nothing behind
+Covers:    T-IAHP-SCRUB · N7, § What the tools do before the move, N1 (the "both exist" trap)
+Method:    read-back — sandbox S, `HOME=$H node tray/bin/minion <verb>` for each verb, with a 20 s timeout (a stray keychain call would fail the timeout, not hang the run)
+Check:     Run `mcp`, `browser`, `install --browser chrome` and `host`; run the hub relay once; list `$H` before and after.
+Evidence:  `mcp`, `browser` and `install` print `Open Minion once so it can finish moving its data` and exit non-zero; `host` exits non-zero silently (the browser retries); `Library/Application Support/Minion` does not exist after any of them; `before.txt` equals `after.txt`; the `hub.sock` there is not created. With `MINION_DATA_DIR=$D/mx` the same verbs run normally and still create nothing outside `$D/mx`.
+Red-proof: Fail-today at 487e1a2: `node tray/bin/minion mcp` serves from `~/.config/iahp-usage`. Mutant: `mkdir -p` the data dir in `bin/minion` -> the Minion folder exists after `mcp`, red.
+Ran-on:    — (not yet run)
+Verdict:   PENDING
+
+### A415 — After the move browser pairing is rewritten once to the new host name, and only stale manifests Minion wrote are removed
+Covers:    T-IAHP-SCRUB · step 5, § Ids "Stale `com.iahp.minion.json`", hub H14, § The test that fails today test 5 (macOS half)
+Method:    read-back — sandbox S plus `$H/Library/Application Support/Google/Chrome/NativeMessagingHosts/` and Brave's, holding four old-name manifests: (a) valid, `name` right, `path` under `OLD_DATA/hub/bin/`; (b) valid, `path` a `host-<browser>` wrapper Minion wrote elsewhere; (c) valid, `name` right, `path` pointing at an unrelated binary; (d) unparseable JSON. Run the migration, then `registerBrowserHosts`
+Check:     List both `NativeMessagingHosts/` folders, `cat` each file, and read the wrapper `hub/bin/host-chrome`.
+Evidence:  `com.snowcreeksoftware.minion.json` exists in each browser, its `name` is `com.snowcreeksoftware.minion` and its `path` is `<NEW>/hub/bin/host-<browser>`; (a) and (b) are gone; (c) and (d) are still there byte for byte; no `com.iahp.minion.json` was written; the wrapper text names the executable and the entry and no data folder; a second run changes no byte (no rewrite when nothing differs).
+Red-proof: Fail-today at 487e1a2: registration writes `com.iahp.minion.json`. Mutant: remove every old-name manifest regardless of owner -> (c) gone, red.
+Ran-on:    — (not yet run)
+Verdict:   PENDING
+
+### A416 — Nothing is written to the operator's agent instruction files by the move; the Skills page offers Update on an old tally line, and confirming it points the line at the new quoted script
+Covers:    T-IAHP-SCRUB · step 6, promise 2, minion-skills "Nothing is written until you confirm", (d) the foreign tally source removed
+Method:    read-back — sandbox S with a `CLAUDE.md`, `AGENTS.md` and `GEMINI.md` under `$H/proj/` carrying the old marked tally line; the tally module's own functions with the targets injected, or if it exposes none, the Skills page read over CDP in a `MINION_DATA_DIR=$D/mx` launch whose project root is `$D/proj`
+Check:     (1) Run the migration; `stat` the three files. (2) Read the target rows. (3) Confirm Update on one. (4) Run the written line with `sh -c`. (5) `rg -n 'src/iahp|foreignName|IAHP_SKILL_TALLY|MINION_SKILL_TALLY' tray`.
+Evidence:  (1) mtime and sha256 of all three unchanged; (2) each is marked **Update**; (3) only that file changes, only the marked line, and it now names the quoted `<data dir>/skill-tally/skill-tally.sh`; (4) exactly one new line in `<data dir>/skill-tally/skill-tally.log`, with the earlier lines still present; (5) prints nothing for the first three and, for the last, only a reader a test needs.
+Red-proof: Fail-today at 487e1a2: the line names `~/.minion` and the tally reads `~/src/iahp/_shared/skill-tally.log`. Mutant: rewrite the files during migration -> (1) red.
+Ran-on:    — (not yet run)
+Verdict:   PENDING
+
+### A417 — A retired `IAHP_*` variable stops every entry point with one line naming the replacement, and touches nothing
+Covers:    T-IAHP-SCRUB · N5, § Scenarios "Bad, refused: a stale override", § The test that fails today test 2
+Method:    live — for each entry point, a launch with the variable set, in a scratch cwd, the real `~/Library` and `~/.config` only stat-ed before and after
+Check:     (1) `IAHP_USAGE_ROOT=$D/x node tray/bin/minion mcp`. (2) The same for `browser`, `install`, `host`. (3) The hub relay. (4) `main.mjs` under Electron, with the window list read before and after. (5) A name that was never in the old list, `IAHP_ZZZ=1`. (6) `MINION_DATA_DIR=$D/mx IAHP_USAGE_ROOT=$D/x` together. (7) Variables absent: each entry point starts as before.
+Evidence:  each of (1)–(6) exits non-zero within 5 s with exactly one stderr line `IAHP_USAGE_ROOT is retired; use MINION_DATA_DIR` (for (5), `IAHP_ZZZ is retired` and the nearest replacement or none); no window opens in (4); `$D/x` is not created and `stat` of the real `~/Library/Application Support/Minion`, `~/.config/iahp-usage` and `~/Library/Logs/Minion` is unchanged; (7) starts and answers.
+Red-proof: Fail-today at 487e1a2: (1) serves from `$D/x` without complaint. Mutant: test only the variable names in the old table -> (5) red.
+Ran-on:    — (not yet run)
+Verdict:   PENDING
+
+### A418 — `MINION_DATA_DIR` isolates a launch completely, and every renamed variable works under its new name while its old name does nothing
+Covers:    T-IAHP-SCRUB · promise 5, N4, § Environment variables, § Scenarios "Good: a test launch"
+Method:    live — the app and CLI launched with `MINION_DATA_DIR=$D/mx` and HOME the real one, the real `~/Library` stat-ed before and after; one launch per renamed variable
+Check:     (1) Launch the app with `MINION_DATA_DIR=$D/mx` and list `$D/mx`, the real `~/Library/Application Support`, `~/Library/Caches`, `~/Library/Logs`, `NativeMessagingHosts` of every browser, and the notification log. (2) Set `MINION_TRASH`, `MINION_LOG_ROOTS`, `MINION_FAKE_USAGE`, `MINION_SHOW_DATA_DIR`, `MINION_CLI_HOME`, each to a sandbox value that has a visible effect (a deleted account lands in the named trash folder; the log roots change what history reads; and so on). (3) `rg -n 'MINION_USER_DATA|MINION_TRASH_DIR' tray` and `MINION_USER_DATA=$D/u` alone.
+Evidence:  (1) no migration (no journal, no old folders touched), no browser manifest written, no notification, `Logs/` and `Caches/` and `hub.sock` under `$D/mx`, and the real folders unchanged. (2) each new name produces its effect; each old `IAHP_` name now stops the launch (A417). (3) `MINION_USER_DATA` is read nowhere; `MINION_TRASH_DIR` stays only where `platform.mjs` hands it to its PowerShell child.
+Red-proof: Fail-today at 487e1a2: `IAHP_USAGE_ROOT` is the override and logs and caches live outside it. Mutant: leave the log folder at `~/Library/Logs/Minion` under the override -> (1) red.
+Ran-on:    — (not yet run)
+Verdict:   PENDING
+
+### A419 — The appId is `com.snowcreeksoftware.minion` in the one literal and in the built app, and the Windows AppUserModelID reads the same constant
+Covers:    T-IAHP-SCRUB · (b), § Ids "appId", § The test that fails today test 1 second bullet
+Method:    read-back of a real build — `cd tray && npm run dist -- --dir` (unsigned, ad-hoc, to a scratch output folder), then the built bundle's plist
+Check:     `plutil -extract CFBundleIdentifier raw <built>/Minion.app/Contents/Info.plist`; `rg -n 'com\.snowcreeksoftware\.minion|com\.iahp' tray/package.json tray/places.mjs tray/platform.mjs`; read `APP_USER_MODEL_ID`.
+Evidence:  the plist prints `com.snowcreeksoftware.minion`; `package.json` `build.appId` is the only literal in `tray/`, `places.mjs` reads it, and `platform.mjs` sets `APP_USER_MODEL_ID` from `APP_ID`; `com.iahp` appears nowhere. If the build cannot run, the plist half is UNPROVEN and the source half alone is reported as inspection.
+Red-proof: Fail-today at 487e1a2: the plist prints `com.iahp.minion.app`. Mutant: set `APP_USER_MODEL_ID` to a literal -> the constant check is red.
+Ran-on:    — (not yet run)
+Verdict:   PENDING
+
+### A420 — One host name, `com.snowcreeksoftware.minion`, on macOS and Windows, and it is the name the extension asks for; the Firefox id is `minion@snowcreeksoftware.com`
+Covers:    T-IAHP-SCRUB · § Ids "Windows `HOST_NAME`" and "Firefox gecko id", § The test that fails today test 5, hub H16
+Method:    read-back — the stubbed `reg` and `csc` in `platform.test.mjs`'s own harness (no Windows machine exists), plus source reads
+Check:     (1) Call `installBrowserHost` with the stubs and read every recorded registry key and every file written. (2) `rg -n "connectNative|sendNativeMessage" extension/lib`. (3) `rg -n "HOST_NAME|com\.snowcreeksoftware" tray/hub/register.mjs tray/bin/minion tray/platform.mjs`. (4) Read `extension/apps/firefox/manifest.json` and the id `tray/hub/host.mjs` expects. (5) `rg -n 'com\.iahp\.minion|minion@iahp' docs`.
+Evidence:  (1) four registry keys, all ending `NativeMessagingHosts\com.snowcreeksoftware.minion`, and the stub and its `.json` under `%LOCALAPPDATA%\Minion\hub\bin`, not under `tray/bin`; (2) the extension asks for the same string; (3) every user reads `HOST_NAME` from `places.mjs`; (4) both read `minion@snowcreeksoftware.com`; (5) prints nothing outside `docs/specs/minion-names.md`. Real Windows is not claimed: no hive exists, so the registry half is stubbed and disclosed.
+Red-proof: Fail-today at 487e1a2: (1) registers `com.iahp.minion` beside `scriptPath`. Mutant: leave one `platform.mjs` call on a literal -> (3) red.
+Ran-on:    — (not yet run)
+Verdict:   PENDING
+
+### A421 — The final greps, per slice: each slice leaves only the names its own check allows, and the whole repo ends with only the migration, the tripwire and the spec
+Covers:    T-IAHP-SCRUB · § Build slices (every *Check*), promise 1, decision (f); `G` is `git grep -n -i iahp -- tray extension README.md docs/specs website`
+Method:    read-back — the commands below, run on the landing commit of each slice and the result recorded against that slice, never the working tree of another agent's checkout
+Check:     Slice 1: `git grep -n -i iahp -- tray extension`; `rg -n 'MINION_USER_DATA' tray`; A405 (minus the default path), A417 and A420 pass. Slice 2: the same grep; `rg -n 'claudex|broootab|wikinaut|\bevo\b|"mwf?-' tray`. Slice 3: `git grep -n -i iahp -- tray`. Slice 4: `git grep -n -i iahp -- tray extension`; A404–A416 pass. Slice 5: `G`. Slice 6: `G`, and `git grep -n -i iahp -- . ':!icebox' ':!docs/captures'`. Slice 7: `git grep -n -i iahp`, whole repo.
+Evidence:  Slice 1: only the old default paths in `places.mjs`, `iahp-plan` in `sources.mjs`, the tripwire, the foreign tally and sample names; the second grep and the `MINION_USER_DATA` one print nothing. Slice 2: only `places.mjs` (old defaults, tripwire) and `iahp-plan` in `sources.mjs`; the second prints nothing. Slice 3: that plus `tray/places/migrate.mjs`. Slice 4: only `tray/places/migrate.mjs` and the tripwire line. Slice 5: those, this spec, `docs/specs/minion.md` and `docs/specs/desktop-icebox.md`. Slice 6: only `migrate.mjs`, the tripwire and this spec's record sections; the wider grep adds nothing. Slice 7: only `migrate.mjs`, the tripwire and the spec. Every line printed beyond a slice's list is a DIVERGE for that slice. This file's A404–A422 and the older A# name the old folders on purpose, so slices 6 and 7 are read with `docs/ACCEPTANCE.md` listed as a known extra until pm ratifies how it is treated; that is a recorded exception, not a pass.
+Red-proof: Fail-today at 487e1a2: `G` prints 382 lines (spec § Inventory). Mutant: re-add one `iahp` comment in `tray/` -> the slice grep prints it, red.
+Ran-on:    — (not yet run)
+Verdict:   PENDING
+
+### A422 — On the operator's live Mac: restart Minion once and the folders, accounts, browser and tally are all right with no terminal work (PENDING operator)
+Covers:    T-IAHP-SCRUB · slice 4 live check, § Scenarios "Good: the operator's next restart", operator 2026-12-27
+Method:    live on the real Mac, real HOME, real keychain, real browser — the one criterion no sandbox can discharge. Before it, an agent re-checks that no `claude` holds an old home (`ps -E -ww -o pid=,command= -U $(id -u) | rg 'iahp-usage/homes'` prints nothing) and restarts per the operator-restart recipe (boot-check, kill the stale main process, clean-env relaunch). The operator restarts Minion; an agent does not drive their browser.
+Check:     After the restart: `ls ~/.config`; `ls -a ~ | rg '^\.minion'`; `ls ~/Library/Application\ Support | rg -i minion`; read the glance accounts; look at the Browsers row; Skills page, Update on one target; wait for one skill use.
+Evidence:  `ls ~/.config` has no `iahp-usage`; the `.minion` listing prints nothing; the Application Support listing shows `Minion` and no `minion-watch` (the operator's `iahp-tray` may remain, it is not Minion's); every Claude account in the glance is live, none `expired`, with five homes before and after; the Browsers row is Connected; after Update one tally line appears in `~/Library/Application Support/Minion/skill-tally/skill-tally.log`; the debug log has one `migration: moved the old data folders into Application Support/Minion` line. The operator's word that nothing needed re-signing in is the verdict.
+Red-proof: before the change, the same listing shows `~/.config/iahp-usage`, `~/.minion` and `minion-watch`. A demonstrable red of the login half is not possible without signing the operator out, which is why A409 carries it on throwaway items.
+Ran-on:    — (not yet run)
+Verdict:   PENDING operator
