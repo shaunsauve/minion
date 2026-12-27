@@ -101,7 +101,7 @@ function draw() {
         b.appendChild(line(g));
       } catch { /* one bad row must not leave an empty thead */ }
     }
-    const live = d.agents.length > 0;
+    const live = b.childElementCount > 0;
     const ended = (d.ended ?? []).length > 0;
     $("liveBox").hidden = !live;
     $("t").hidden = !live;
