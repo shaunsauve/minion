@@ -13,7 +13,7 @@ const put = (file, value) => {
 const claudeJson = (uuid, org) => ({ oauthAccount: { accountUuid: uuid, organizationUuid: org, emailAddress: "x@example.test" } });
 
 test("label: a CLI dir and a sibling account with the same identity are named; others are not", async () => {
-  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "mw-id-"));
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "minion-id-"));
   const roots = {
     claudeDefault: path.join(scratch, "default.claude.json"),
     claudeDomains: path.join(scratch, "domains"),
@@ -23,7 +23,7 @@ test("label: a CLI dir and a sibling account with the same identity are named; o
     minimaxKey: async () => "",
   };
   put(roots.claudeDefault, claudeJson("u-other", "o-1"));
-  put(path.join(roots.claudeDomains, "iahp-ce57e1ed", ".claude.json"), claudeJson("u-max", "o-max"));
+  put(path.join(roots.claudeDomains, "acme-ce57e1ed", ".claude.json"), claudeJson("u-max", "o-max"));
   put(path.join(roots.claudeDomains, "aside-88275187", ".claude.json"), claudeJson("u-max", "o-max"));
 
   process.env.MINION_DATA_DIR = path.join(scratch, "usage");
@@ -48,11 +48,11 @@ test("label: a CLI dir and a sibling account with the same identity are named; o
 });
 
 test("label: global first, the folder matching the account's last word second, then alphabetical; 3 shown, popover lists all", async () => {
-  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "mw-id-"));
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "minion-id-"));
   process.env.MINION_DATA_DIR = path.join(scratch, "usage");
   const roots = { claudeDefault: path.join(scratch, "default.claude.json"), claudeDomains: path.join(scratch, "domains"), codex: "/nonexistent", grok: "/nonexistent", gemini: "/nonexistent", minimaxKey: async () => "" };
   put(roots.claudeDefault, claudeJson("u-many", "o-many"));
-  for (const d of ["aside", "work", "iahp", "minion", "user", "zed"]) put(path.join(roots.claudeDomains, `${d}-0000000a`, ".claude.json"), claudeJson("u-many", "o-many"));
+  for (const d of ["aside", "work", "acme", "minion", "user", "zed"]) put(path.join(roots.claudeDomains, `${d}-0000000a`, ".claude.json"), claudeJson("u-many", "o-many"));
   const acct = sources.addAccount("claude", "Claude work");
   put(path.join(sources.homeOf(acct), ".claude.json"), claudeJson("u-many", "o-many"));
   const row = (await sources.paneRows(roots, { keychain: { get: async () => "" } })).find((r) => r.id === acct.id);
@@ -62,7 +62,7 @@ test("label: global first, the folder matching the account's last word second, t
 });
 
 test("label: a non-Claude CLI is just `global`, popover names its folder", async () => {
-  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "mw-id-"));
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "minion-id-"));
   process.env.MINION_DATA_DIR = path.join(scratch, "usage");
   const roots = { claudeDefault: "/nonexistent", claudeDomains: "/nonexistent", codex: "/nonexistent", grok: path.join(scratch, "grok"), gemini: "/nonexistent", minimaxKey: async () => "" };
   put(path.join(roots.grok, "auth.json"), { k: { key: "x", user_id: "g-1", team_id: "t" } });
@@ -74,7 +74,7 @@ test("label: a non-Claude CLI is just `global`, popover names its folder", async
 });
 
 test("label: MiniMax keys match by hash; minimax-key is a script, never a Used-by session; an unsigned account has no label", async () => {
-  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "mw-id-"));
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "minion-id-"));
   process.env.MINION_DATA_DIR = path.join(scratch, "usage");
   const mm = sources.addAccount("minimax");
   const none = sources.addAccount("claude");
@@ -101,7 +101,7 @@ function writeUse(rows) {
 }
 
 test("label: a repo used through MiniMax is named, and one repo can sit under two accounts", async () => {
-  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "mw-id-"));
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "minion-id-"));
   process.env.MINION_DATA_DIR = path.join(scratch, "usage");
   const mm = sources.addAccount("minimax");
   const cl = sources.addAccount("claude", "Claude work");
@@ -122,7 +122,7 @@ test("label: a repo used through MiniMax is named, and one repo can sit under tw
 });
 
 test("label: global first, then the account's last word, then most recent, then alphabetical; failed history read falls back to identity", async () => {
-  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "mw-id-"));
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "minion-id-"));
   process.env.MINION_DATA_DIR = path.join(scratch, "usage");
   const roots = { claudeDefault: path.join(scratch, "default.claude.json"), claudeDomains: path.join(scratch, "domains"), codex: "/nonexistent", grok: "/nonexistent", gemini: "/nonexistent", minimaxKey: async () => "" };
   put(roots.claudeDefault, claudeJson("u-g", "o-g"));
@@ -139,7 +139,7 @@ test("label: global first, then the account's last word, then most recent, then 
 });
 
 test("label: sessions run in the home folder count as global, never as a repo named after it", async () => {
-  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "mw-id-"));
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "minion-id-"));
   process.env.MINION_DATA_DIR = path.join(scratch, "usage");
   const roots = { claudeDefault: "/nonexistent", claudeDomains: path.join(scratch, "domains"), codex: "/nonexistent", grok: "/nonexistent", gemini: "/nonexistent", minimaxKey: async () => "" };
   const acct = sources.addAccount("claude", "Claude home");

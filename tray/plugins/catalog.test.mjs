@@ -42,7 +42,7 @@ test("compat and badges: Needs Minion for a too-new minAppVersion, Built-in from
 });
 
 test("the cache is served offline with its age, refresh is rate limited, a schema-2 reply keeps the cache, daily tick (CT4)", async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mw-cat-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "minion-cat-"));
   const cacheFile = path.join(dir, "catalog-cache.json");
   let t = 1_000_000, reply = Buffer.from(doc([entry("one")])), calls = 0;
   const fetcher = async (url) => { calls++; assert.equal(url, CATALOG_URL); if (reply instanceof Error) throw reply; return reply; };
@@ -86,7 +86,7 @@ test("the cache is served offline with its age, refresh is rate limited, a schem
 });
 
 test("README and icon are fetched only for listed ids; a non-PNG icon is refused (CT11)", async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mw-cat-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "minion-cat-"));
   const urls = [];
   const fetcher = async (url) => {
     urls.push(url);

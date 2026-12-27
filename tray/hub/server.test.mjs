@@ -275,11 +275,11 @@ test("SC18: plugin op ctx includes cwd from the MCP args", async () => {
   const hub = createHub({ records: createRecords({ dir: path.join(fx.root, "hub") }), live: { windows: () => ({}), checkedAt: () => null, notBefore: () => null }, ops });
   const sock = path.join(fx.root, "hub.sock");
   const claim = await claimHub(sock, hub.handle);
-  const got = await askHub(sock, { op: "schedule_progress", args: { scheduleId: "s1", summary: "working", cwd: "/Users/u/src/iahp" }, src: "mcp:claude" });
+  const got = await askHub(sock, { op: "schedule_progress", args: { scheduleId: "s1", summary: "working", cwd: "/Users/u/src/acme" }, src: "mcp:claude" });
   assert.equal(got.untrusted, true);
   assert.equal(got.kind, "schedule_progress");
   assert.equal(seen[0].ctx.src, "mcp:claude");
-  assert.equal(seen[0].ctx.cwd, "/Users/u/src/iahp");
+  assert.equal(seen[0].ctx.cwd, "/Users/u/src/acme");
   await claim.close();
 });
 

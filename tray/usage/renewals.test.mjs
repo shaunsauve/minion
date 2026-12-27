@@ -86,7 +86,7 @@ test("R7: only a valid entry passes", () => {
 });
 
 test("R6 R7: setRenewal and clearRenewal write the account; rename keeps, remove deletes, bad input writes nothing", async () => {
-  process.env.MINION_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "mw-rn-"));
+  process.env.MINION_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "minion-rn-"));
   const sources = await import("./sources.mjs");
   const file = path.join(process.env.MINION_DATA_DIR, "accounts.json");
   fs.writeFileSync(file, JSON.stringify({ version: 2, accounts: [{ id: "k1", provider: "claude", name: "Claude Max", added: "x" }, { id: "k2", provider: "grok", name: "Grok" }] }));
@@ -106,7 +106,7 @@ test("R6 R7: setRenewal and clearRenewal write the account; rename keeps, remove
   // The keychain edge is swapped so remove never reaches the real `security`.
   const real = sources.keychain.del;
   sources.keychain.del = async () => {};
-  process.env.MINION_TRASH = fs.mkdtempSync(path.join(os.tmpdir(), "mw-rn-trash-"));
+  process.env.MINION_TRASH = fs.mkdtempSync(path.join(os.tmpdir(), "minion-rn-trash-"));
   try { await sources.removeAccount("k2"); } finally { sources.keychain.del = real; }
   assert.deepEqual(read().accounts.map((a) => a.id), ["k1"]);
 });
@@ -136,7 +136,7 @@ for (const [label, bad] of BAD) {
 }
 
 test("E42-fix1: Set... over a malformed stored entry succeeds and the next renewals() draws it", async () => {
-  process.env.MINION_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "mw-rn-fix-"));
+  process.env.MINION_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "minion-rn-fix-"));
   const sources = await import("./sources.mjs");
   const file = path.join(process.env.MINION_DATA_DIR, "accounts.json");
   fs.writeFileSync(file, JSON.stringify({ version: 2, accounts: [{ id: "k1", provider: "claude", name: "C", renewal: { date: "garbage", cycle: "weekly" } }] }));

@@ -22,7 +22,7 @@ export const modelName = (id) => MODELS.find((m) => m.id === id)?.name ?? id;
 // basis: "disk" = seen on this machine and the tool documents it; "documented" = the tool's documented folder, may be absent here;
 // "configured" = the operator's own config sends that model there. Grok scans ~/.claude/skills and every `.agents/skills` by default
 // (its own docs, ~/.grok/docs/user-guide/08-skills.md, and [compat.claude] in 05-configuration.md); the same file is read here, not a CLI run.
-// MiniMax runs through claudex (a Claude Code launch in ~/.claude-domains/<domain>), so every Claude config folder is also MiniMax's.
+// MiniMax runs through a Claude Code launch with CLAUDE_CONFIG_DIR (e.g. ~/.claude-domains/<domain>), so every Claude config folder is also MiniMax's.
 // plugin: names the plugin source from the folder above `skills`. Marketplace checkouts (~/.claude/plugins/marketplaces) are a catalogue
 // of what could be installed, not what is, so they are not a root; the operator can Add folder... one.
 export const ROOTS = [
@@ -107,7 +107,7 @@ export async function foundRoots({ home, projectPaths = [], table = ROOTS }) {
 
 // E49 S22 (amended S55): the instructions file each model reads. Global files come from AGENTS, one row per agent CLI, so adding an agent is
 // adding a row; `project` is the file a project folder holds. Each row's doc source, checked on this Mac:
-//   Claude Code (claude, minimax): ~/.claude/CLAUDE.md and each config folder's CLAUDE.md (`~/.claude-domains/<x>`, `claudex`); MiniMax runs as the
+//   Claude Code (claude, minimax): ~/.claude/CLAUDE.md and each config folder's CLAUDE.md (`~/.claude-domains/<x>`); MiniMax runs as the
 //     model behind Claude Code (skills/accounts.mjs), so it reads exactly these files.
 //   Codex (chatgpt): ~/.codex/AGENTS.md, Codex's documented global instructions file (missing here).
 //   Gemini CLI (gemini): ~/.gemini/GEMINI.md (present here).

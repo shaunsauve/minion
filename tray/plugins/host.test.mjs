@@ -984,7 +984,7 @@ test("T-SCHED-WHERE: projects.add / ui.pickFolder; write includes list (v)", asy
   assert.match(editorJs, /No projects yet\. New or Folder, or add one in Projects\./);
   assert.match(editorJs, /No live agents in tmux\./);
   assert.match(editorJs, /pointerdown/);
-  const listed = [{ id: "p1", name: "iahp", path: "/src/iahp" }];
+  const listed = [{ id: "p1", name: "acme", path: "/src/acme" }];
   const added = [];
   const picked = [];
   const write = await running({
@@ -1014,8 +1014,8 @@ test("T-SCHED-WHERE: projects.add / ui.pickFolder; write includes list (v)", asy
 
 test("T-SCHED-WHERE: R28 addProject lists an unmarked dir and refuses home", async () => {
   const { addProject } = await import("../projects/registry.mjs");
-  const home = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "mw-r28-home-"));
-  const dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "mw-r28-"));
+  const home = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "minion-r28-home-"));
+  const dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "minion-r28-"));
   const unmarked = path.join(dir, "plain");
   fs.mkdirSync(unmarked);
   const r = addProject({ version: 2, folders: [], ignored: [], ignoredSuggestions: [], primary: {}, splits: [], found: {} }, unmarked, { home });

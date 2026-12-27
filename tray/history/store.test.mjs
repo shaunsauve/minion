@@ -6,7 +6,7 @@ import test from "node:test";
 import { createRefresher } from "../refresh.mjs";
 import { knownRepoNames, query, record, recordNames, repos, trim, usageOverview, usedRepos } from "./store.mjs";
 
-const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "mw-history-"));
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "minion-history-"));
 let n = 0;
 function fresh() {
   process.env.MINION_DATA_DIR = path.join(scratch, `r${n++}`);
@@ -187,7 +187,7 @@ test("trim compacts every closed tokens month and keeps past 13 months (R10)", (
   fs.writeFileSync(file, [ln("2026-11-10T01Z", 1), ln("2026-11-10T01Z", 2), ln("2026-11-10T02Z", 2)].join("\n") + "\n");
   const missed = path.join(dir, "tokens-2026-09.jsonl");
   fs.writeFileSync(missed, [ln("2026-09-10T01Z", 1), ln("2026-09-10T01Z", 2)].join("\n") + "\n");
-  fs.writeFileSync(path.join(dir, "repos.json"), JSON.stringify({ repos: { root: { name: "iahp", path: "/x/iahp" } } }));
+  fs.writeFileSync(path.join(dir, "repos.json"), JSON.stringify({ repos: { root: { name: "acme", path: "/x/acme" } } }));
   fs.writeFileSync(path.join(dir, "tokens-2025-10.jsonl"), ln("2025-10-10T01Z", 2) + "\n");
   const now = T("2026-12-01T00:10:00Z");
   const before = repos("30d", ["acc"], { now });
@@ -277,7 +277,7 @@ test("usedRepos: one read, every account's repos by name, last 30 days, a repo u
 test("DEDUP-1: Used by lists one real folder once, though two repo records name it under a link and its target", () => {
   const dir = fresh();
   fs.mkdirSync(dir, { recursive: true });
-  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mw-used-")));
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "minion-used-")));
   fs.mkdirSync(path.join(home, "src", "webapp"), { recursive: true });
   fs.symlinkSync(path.join(home, "src", "webapp"), path.join(home, "webapp-link"));
   const ln = (h, r, l) => JSON.stringify({ h, a: "cl", r, s: "s1", b: "l", l, in: 10, out: 1, cw: 0, cr: 0, n: 1 });

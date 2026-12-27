@@ -8,7 +8,7 @@ import { createRecords, queryRecords } from "./records.mjs";
 
 const T0 = Date.parse("2026-12-07T12:00:00Z");
 function setup() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mw-rec-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "minion-rec-"));
   const clock = { t: T0 };
   return { dir, clock, rec: createRecords({ dir, now: () => clock.t }) };
 }
@@ -155,7 +155,7 @@ test("tabs is retired: not writable, no tabs.json, and a read is answered only b
 
 test("usage only from the native host, only for a sites.json usage host, only web keys (spec (i), H4, H10, H13)", () => {
   const seen = [];
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mw-rec-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "minion-rec-"));
   const rec = createRecords({ dir, now: () => T0, onUsage: (r) => seen.push(r) });
   const usage = (subj, windows, extra = {}) => ({ kind: "usage", subj, p: { windows, ...extra } });
   const ok = usage("web:grok.com", { "web chat": [64, "2026-12-07T14:00:00Z"] }, { acct: "0123456789ab" });
@@ -184,7 +184,7 @@ test("E39c fix: an address hidden by percent-encoding or full-width @ is refused
 // PLUG-1 (docs/specs/minion-plugins.md P12, BR7, spec (d)): a plugin's kind is refused with no owner, handed to its owner under the
 // same rules (the @-address check included) without touching the hub's files, and its reads are the plugin's answer within the budget.
 test("plugin kinds: no owner is refused; an owner gets the record and no hub file is written; an @ is refused; a read waits 2 s at most", async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mw-rec-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "minion-rec-"));
   const got = [];
   let slow = false;
   const rec = createRecords({

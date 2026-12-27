@@ -9,7 +9,7 @@ const put = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: true
 
 // short: a /tmp root, so a unix socket path inside it stays under macOS's 104-byte cap.
 export function makeFixture({ short = false } = {}) {
-  const base = fs.realpathSync(fs.mkdtempSync(short ? "/tmp/mwf-" : path.join(os.tmpdir(), "mw-hub-")));
+  const base = fs.realpathSync(fs.mkdtempSync(short ? "/tmp/minion-" : path.join(os.tmpdir(), "minion-hub-")));
   const root = path.join(base, "usage");
   const h = path.join(root, "history");
   put(path.join(root, "accounts.json"), JSON.stringify({ version: 2, accounts: [

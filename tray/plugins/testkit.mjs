@@ -49,7 +49,7 @@ export function makeWorld() {
 
 // A temp tree: bundled/, user/, data/, state file. `plugins` is {folder: package.json object}; each gets an index.mjs that throws on import.
 export function makeTree(bundled = {}, user = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "mw-plug-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "minion-plug-"));
   const put = (base, files) => {
     for (const [folder, pkg] of Object.entries(files)) {
       const d = path.join(root, base, folder);

@@ -31,7 +31,7 @@ test("glanceRows adds windows (as % left, with level) and state, and no secret",
 });
 
 test("loginOf returns only a state word and a time, never a secret (R9)", async () => {
-  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "mw-login-"));
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "minion-login-"));
   process.env.MINION_DATA_DIR = scratch;
   const soon = Date.now() + 3_600_000;
   const claude = sources.addAccount("claude");

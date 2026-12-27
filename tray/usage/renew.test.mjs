@@ -8,7 +8,7 @@ import test from "node:test";
 import { snapshot } from "./fetch-usage.mjs";
 import * as sources from "./sources.mjs";
 
-const SCRATCH = fs.mkdtempSync(path.join(os.tmpdir(), "mw-renew-"));
+const SCRATCH = fs.mkdtempSync(path.join(os.tmpdir(), "minion-renew-"));
 const CLAUDE = { id: "c1c1c1c1", provider: "claude", name: "Claude 1" };
 const GROK = { id: "9r9r9r9r", provider: "grok", name: "Grok 1" };
 const GPT = { id: "g9g9g9g9", provider: "chatgpt", name: "ChatGPT 1" };

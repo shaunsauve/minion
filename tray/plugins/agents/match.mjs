@@ -96,7 +96,7 @@ export function bestLog(proc, cwd, roots) {
   const since = proc.started - SLACK;
   const cwds = [...new Set([cwd, realOr(cwd)])];
   // A resumed AI session (--resume / --continue) appends to a log that began before this process did (operator, 2026-12-14: the pm
-  // session on Claude evo showed as unknown). Such a log is taken only when no log began with the process; every candidate was written
+  // session on Claude work showed as unknown). Such a log is taken only when no log began with the process; every candidate was written
   // since the process started.
   let best = null, resumed = null;
   for (const root of roots) {

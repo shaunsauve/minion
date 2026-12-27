@@ -19,7 +19,7 @@ const until = async (fn, what) => { for (let i = 0; i < 300; i++) { if (await fn
 
 test("browser plugin end to end: two profiles, hub reads of tabs answered by the plugin, empty and refused when it is disabled (BR1, BR7, P12)", async () => {
   const tree = makeTree();
-  const hubDir = fs.mkdtempSync(path.join(os.tmpdir(), "mw-hub-"));
+  const hubDir = fs.mkdtempSync(path.join(os.tmpdir(), "minion-hub-"));
   let host;
   // Only this plugin: a bundled dir holding a copy of it, so agents/scheduler do not start here.
   const onlyBrowser = fs.mkdtempSync(path.join(os.tmpdir(), "minion-bundled-"));

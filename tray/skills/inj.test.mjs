@@ -15,7 +15,7 @@ const assets = path.join(here, "injectables");
 const TALLY = CATALOG[0].id;
 
 test("targets: the table drives them; symlinked config folders are one row; a missing file of an installed agent is 'No file yet' and inject creates, remove deletes; an uninstalled agent has no row; project files hide until injected", async () => {
-  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mw-inj-")));
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "minion-inj-")));
   const w = (f, t) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, t); };
   w(path.join(home, ".claude/CLAUDE.md"), "# mine\n");
   fs.mkdirSync(path.join(home, ".claude-domains/a"), { recursive: true });

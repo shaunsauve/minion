@@ -59,9 +59,9 @@ test("cleanAppearance levels: an invalid line takes its own default; a pair that
 test("cleanAppearance repos: trimmed names, valid colours, no blanks, no case-insensitive duplicates, capped", () => {
   const r = cleanAppearance({ repos: [
     { name: "  minion ", color: "#FF0000" }, { name: "MINION", color: "#00ff00" }, { name: "", color: "#00ff00" }, { name: "x", color: "nope" },
-    null, 7, { name: "iahp", color: "#0000ff", extra: "no" }, { name: 5, color: "#0000ff" },
+    null, 7, { name: "acme", color: "#0000ff", extra: "no" }, { name: 5, color: "#0000ff" },
   ] });
-  assert.deepEqual(r.repos, [{ name: "minion", color: "#ff0000" }, { name: "iahp", color: "#0000ff" }]);
+  assert.deepEqual(r.repos, [{ name: "minion", color: "#ff0000" }, { name: "acme", color: "#0000ff" }]);
   const many = cleanAppearance({ repos: Array.from({ length: MAX_PINS + 20 }, (_, i) => ({ name: `r${i}`, color: "#112233" })) });
   assert.equal(many.repos.length, MAX_PINS);
   assert.equal(cleanAppearance({ repos: "minion" }).repos.length, 0);

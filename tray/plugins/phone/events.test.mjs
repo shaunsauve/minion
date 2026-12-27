@@ -13,7 +13,7 @@ const LEVELS = { warn: 20, bad: 10 };
 const lvl = (l) => (l < 10 ? "bad" : l < 20 ? "warn" : "ok");
 const acct = (id, windows, state = "fresh") => ({ id, name: `Acct ${id}`, state, windows: windows.map(([window, left, resetsAt]) => ({ window, label: window, left, resetsAt })) });
 const asRows = (accounts) => accounts.map((a) => ({ id: a.id, name: a.name, ok: a.state !== "error", state: a.state === "fresh" || a.state === "held" ? "ok" : a.state, held: a.state === "held", windows: a.windows.map((w) => ({ key: w.window, left: w.left, resetsAt: w.resetsAt, level: lvl(w.left) })) }));
-const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "mw-phone-"));
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "minion-phone-"));
 
 test("the same crossings as the Mac's alerts, reading for reading, through a period and into the next", () => {
   const R1 = T0 + 80 * 60_000, R2 = R1 + 5 * 3_600_000;

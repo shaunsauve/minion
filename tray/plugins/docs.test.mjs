@@ -30,7 +30,7 @@ const fieldsRead = (src, v) => [...new Set([...src.matchAll(new RegExp(`\\b${v}\
 const walk = (o, prefix = "") => Object.entries(o).flatMap(([k, v]) => (v && typeof v === "object" ? walk(v, `${prefix}${k}.`) : [`${prefix}${k}`]));
 
 async function shimMembers() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mw-docs-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "minion-docs-"));
   const out = path.join(dir, "members.json");
   const main = path.join(dir, "index.mjs");
   fs.writeFileSync(main, `import fs from "node:fs";
@@ -106,7 +106,7 @@ test("every glance row field, card field and slot is in ui.md", () => {
 test("the manifest in manifest.md is one the validator accepts", () => {
   const block = /```json\n([\s\S]*?)```/.exec(doc("manifest.md"))[1];
   const pkg = JSON.parse(block);
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mw-docs-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "minion-docs-"));
   for (const f of ["index.mjs", "page.html", "day.html", "icon.svg"]) fs.writeFileSync(path.join(dir, f), "");
   const r = validateManifest(pkg, pkg.minion.id, dir);
   assert.ok(r.ok, `the example in docs/plugins/manifest.md no longer validates: ${r.reason}. Fix the example.`);

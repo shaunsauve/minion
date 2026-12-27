@@ -905,10 +905,10 @@ function skillsScanNow() {
 }
 const skillsEnsure = async () => { if (!skillsCache) await skillsScanNow(); return skillsCache?.res ?? { skills: [], roots: [], ignoredRoots: [] }; };
 
-// S15: tally sources: Minion's own log, iahp's (by path), and each found project's _shared copy; deduped by realpath.
+// S15: tally sources: Minion's own log, the skills library's and each found project's _shared copy; deduped by realpath.
 // They are only inputs to the ingest below (S47); every number the page shows is read from the durable cache (S48).
 const tallyFileList = () => {
-  const files = [path.join(tallyDir(), "skill-tally.log"), path.join(injectablesDir(), "skill-tally.log") /* S36: the path before the move into its own folder */, path.join(home, "src", "iahp", "_shared", "skill-tally.log"), path.join(home, ".claude", "skills", "_shared", "skill-tally.log"), ...allProjectPaths().map((p) => path.join(p, "_shared", "skill-tally.log"))];
+  const files = [path.join(tallyDir(), "skill-tally.log"), path.join(injectablesDir(), "skill-tally.log") /* S36: the path before the move into its own folder */, path.join(home, ".claude", "skills", "_shared", "skill-tally.log"), ...allProjectPaths().map((p) => path.join(p, "_shared", "skill-tally.log"))];
   return files;
 };
 const skillCounts = (skills) => { const counts = new Map(); for (const s of skills) counts.set(s.name, (counts.get(s.name) ?? 0) + 1); return counts; };

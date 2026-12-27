@@ -9,7 +9,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 const bin = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "bin", "minion");
-const scratch = () => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mw-inst-")));
+const scratch = () => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "minion-inst-")));
 
 test("install --browser replaces a symlink at the manifest and at the wrapper instead of writing through it", () => {
   const home = scratch(), root = path.join(scratch(), "usage"), victim = path.join(scratch(), "victim.txt");

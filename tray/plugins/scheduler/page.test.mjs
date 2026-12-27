@@ -291,7 +291,7 @@ function loadPage(handlers = {}, opts = {}) {
       if (m === "list") {
         return {
           schedules: [],
-          projects: [{ id: "p1", name: "wikinaut", path: "~/src/wikinaut" }],
+          projects: [{ id: "p1", name: "widgets", path: "~/src/widgets" }],
           accounts: [],
           clis: [{ cli: "claude", supported: true, modes: ["default", "bypassPermissions"] }],
           sources: [{ id: "webhook", label: "Webhook", events: [{ id: "post", label: "POST" }] }],
@@ -572,7 +572,7 @@ test("T-SCHED-WHERE: four Project sources; Agents sets attach; New/Folder regist
   const picked = [];
   let pickResult = "/Users/me/src/newone";
   const { byId, doc } = loadPage({
-    tmuxAgents: () => [{ sessionId: "$3", sessionName: "iahp", cwd: "/Users/me/src/iahp" }],
+    tmuxAgents: () => [{ sessionId: "$3", sessionName: "acme", cwd: "/Users/me/src/acme" }],
     pickFolder: (a) => { picked.push(a ?? {}); return pickResult; },
     projectsAdd: (a) => {
       added.push(a);
@@ -592,11 +592,11 @@ test("T-SCHED-WHERE: four Project sources; Agents sets attach; New/Folder regist
   await flush();
   const agentOpt = byId.projectList.querySelector('[role="option"]');
   assert.ok(agentOpt, "Agents list is tmux rows, not only data.projects");
-  assert.match(byId.projectList.textContent, /iahp/);
+  assert.match(byId.projectList.textContent, /acme/);
   agentOpt.onmousedown({ preventDefault() {} });
   await flush();
   assert.equal(byId.runHow.value, "attach", "Agents pick sets Run in Existing");
-  assert.ok(added.some((a) => a.path === "/Users/me/src/iahp"), "Agents cwd is registered if needed");
+  assert.ok(added.some((a) => a.path === "/Users/me/src/acme"), "Agents cwd is registered if needed");
 
   for (const fn of byId.srcProjects._listeners.click || []) fn({ type: "click", preventDefault() {} });
   await flush();
@@ -605,12 +605,12 @@ test("T-SCHED-WHERE: four Project sources; Agents sets attach; New/Folder regist
   await flush();
   for (const fn of byId.project._listeners.focus || []) fn({ type: "focus" });
   await flush();
-  const projOpt = [...byId.projectList.querySelectorAll('[role="option"]')].find((o) => /wikinaut/.test(o.textContent));
+  const projOpt = [...byId.projectList.querySelectorAll('[role="option"]')].find((o) => /widgets/.test(o.textContent));
   assert.ok(projOpt, "Projects list still includes registered names");
   const runHowBeforeProject = byId.runHow.value;
   projOpt.onmousedown({ preventDefault() {} });
   assert.equal(byId.runHow.value, runHowBeforeProject, "Projects pick does not write runHow");
-  assert.equal(byId.project.value, "wikinaut");
+  assert.equal(byId.project.value, "widgets");
 
   const runHowBeforeNew = byId.runHow.value;
   const pickBeforeNew = byId.project.value;
@@ -853,7 +853,7 @@ test("T-SCHED-JOBENT: New job / Schedule… / chip is jobId (ab)", async () => {
     list: () => ({
       jobs: [{ id: "j1", name: "nightly", project: "p1", prompt: "p", agent: { cli: "claude" } }],
       schedules: [],
-      projects: [{ id: "p1", name: "wikinaut", path: "~/src/wikinaut" }],
+      projects: [{ id: "p1", name: "widgets", path: "~/src/widgets" }],
       accounts: [],
       clis: [{ cli: "claude", supported: true, modes: ["default", "bypassPermissions"] }],
       sources: [],
@@ -894,7 +894,7 @@ test("T-SCHED-SCHEDJOBNEW: Schedule… Job field New job jumps to New job (an)",
   const list = () => ({
     jobs: [{ id: "j1", name: "nightly", project: "p1", prompt: "p", agent: { cli: "claude" } }],
     schedules: [{ id: "s1", jobId: "j1", when: { kind: "once", at: "2026-12-22T07:30:00" }, enabled: false }],
-    projects: [{ id: "p1", name: "wikinaut", path: "~/src/wikinaut" }],
+    projects: [{ id: "p1", name: "widgets", path: "~/src/widgets" }],
     accounts: [],
     clis: [{ cli: "claude", supported: true, modes: ["default", "bypassPermissions"] }],
     sources: [],

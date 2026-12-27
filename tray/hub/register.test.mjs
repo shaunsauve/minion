@@ -9,7 +9,7 @@ import { registerBrowserHosts, connectCard, refreshPacks, HOST_NAME } from "./re
 
 const EXEC = "/Applications/Minion.app/Contents/MacOS/Minion";
 function sandbox() {
-  const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mw-reg-")));
+  const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "minion-reg-")));
   const support = path.join(d, "support"), root = path.join(d, "root");
   for (const p of [["Google", "Chrome"], ["BraveSoftware", "Brave-Browser"]]) fs.mkdirSync(path.join(support, ...p), { recursive: true });
   return { d, support, root, entry: path.join(d, "host-main.mjs") };
@@ -73,7 +73,7 @@ test("H18: the card shows Connected only for a live link, and collapses when eve
 });
 
 test("refreshPacks: a checkout points at the bundled pack with no copy; a packaged app copies under userData and not under the usage root", () => {
-  const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mw-packs-")));
+  const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "minion-packs-")));
   const from = path.join(d, "ext");
   for (const p of ["chromium", "firefox"]) { fs.mkdirSync(path.join(from, "apps", p), { recursive: true }); fs.writeFileSync(path.join(from, "apps", p, "manifest.json"), JSON.stringify({ version: "1.2.3" })); }
   const userData = path.join(d, "ud");

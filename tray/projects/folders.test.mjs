@@ -10,7 +10,7 @@ import { assignUsage, buildProjects, groupCopies, ownerOf } from "./group.mjs";
 import { addFolders, addSplit, cleanRegistry, idOf, ignorePaths, ignoreSuggestion, removeFolder, restoreSuggestion, storeFound, suggestFolders } from "./registry.mjs";
 import { projectUsage } from "../history/store.mjs";
 
-const scratch = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mw-folders-")));
+const scratch = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "minion-folders-")));
 const mk = (rel, text = "x") => { const f = path.join(scratch, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); return f; };
 const git = (cwd, ...a) => execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...a], { cwd, stdio: "ignore" });
 const same = (x) => x;

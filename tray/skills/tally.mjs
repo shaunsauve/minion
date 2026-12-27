@@ -1,4 +1,4 @@
-// E49 (docs/specs/minion-skills.md S15-S19): skill-use counts from the library's tally log (iahp _shared/skill-tally.sh). Read only; this
+// E49 (docs/specs/minion-skills.md S15-S19): skill-use counts from the library's tally log (_shared/skill-tally.sh). Read only; this
 // code never writes a tally file. One line per key: `<skill> <project> <machine> <count> <YYYY-MM-DD>`; project `*` is an aged summary.
 //
 // See also:

@@ -606,7 +606,7 @@ export function defaultCliRoots() {
   };
 }
 
-// "iahp-ce57e1ed" is shown as "iahp" (spec: the folder name without its 8-hex suffix).
+// "acme-ce57e1ed" is shown as "acme" (spec: the folder name without its 8-hex suffix).
 const dirLabel = (dir) => dir.replace(/-[0-9a-f]{8}$/, "");
 
 // Each CLI login on this Mac with its identity: [{ provider, label, identity }]. Identity only, no liveness.
@@ -652,7 +652,7 @@ export async function sameAs(accounts, roots = defaultCliRoots(), deps = {}) {
   return new Map([...detail].map(([id, d]) => [id, d.text]));
 }
 
-// Same as sameAs, but each value is { text, users }. text: "Used by `global`, `evo`, `x` +N more" (the repos and
+// Same as sameAs, but each value is { text, users }. text: "Used by `global`, `widgets`, `x` +N more" (the repos and
 // the global login that use the account), then "Same login as Claude X" (another minion account: a real duplicate), then the
 // E35.6 clause. users: every user as { name, paths: [~-shortened] }, in the same order, for the name hovers and the "+N more" popover.
 // minimax-key is a script that hands out a key, not a user of the account, so it never feeds the label.

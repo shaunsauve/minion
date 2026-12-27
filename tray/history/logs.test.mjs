@@ -9,7 +9,7 @@ import test from "node:test";
 import { scan } from "./logs.mjs";
 import { repos } from "./store.mjs";
 
-const scratch = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mw-logs-")));
+const scratch = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "minion-logs-")));
 let n = 0;
 function fresh() {
   process.env.MINION_DATA_DIR = path.join(scratch, `usage${n++}`);
@@ -30,12 +30,12 @@ async function scanAll(accounts, logins, opts) {
 
 test("one repo, three seats, an owner record, MiniMax: rows by identity (E1-E5, R6, R7)", async () => {
   const dir = fresh();
-  const main = path.join(scratch, "work", "iahp");
+  const main = path.join(scratch, "work", "acme");
   fs.mkdirSync(main, { recursive: true });
   git(main, "init", "-q");
   git(main, "commit", "-q", "--allow-empty", "-m", "root");
-  const wt1 = path.join(scratch, "work", "iahp-wt1");
-  const wt2 = path.join(scratch, "work", "iahp-wt2");
+  const wt1 = path.join(scratch, "work", "acme-wt1");
+  const wt2 = path.join(scratch, "work", "acme-wt2");
   git(main, "worktree", "add", "-q", wt1, "-b", "w1");
   git(main, "worktree", "add", "-q", wt2, "-b", "w2");
   const cdir = path.join(scratch, "claude-a");
@@ -62,7 +62,7 @@ test("one repo, three seats, an owner record, MiniMax: rows by identity (E1-E5, 
   const a = repos("30d", ["accA"], { now: NOW });
   assert.equal(a.repos.length, 1, "worktrees fold into one row");
   const row = a.repos[0];
-  assert.equal(row.name, "iahp", "named by the main checkout, not the worktree");
+  assert.equal(row.name, "acme", "named by the main checkout, not the worktree");
   assert.equal(row.sessions, 3);
   assert.deepEqual(row.tokens, { in: 50, out: 25, cw: 10, cr: 500 });
   assert.equal(row.basis, "l");

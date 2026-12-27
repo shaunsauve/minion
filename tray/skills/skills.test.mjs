@@ -16,7 +16,7 @@ import { linkAccounts } from "./accounts.mjs";
 import { sinceUsage } from "./tally.mjs";
 
 const here = path.dirname(new URL(import.meta.url).pathname);
-const scratch = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mw-skills-")));
+const scratch = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "minion-skills-")));
 let n = 0;
 const fresh = () => { const d = path.join(scratch, `t${n++}`); fs.mkdirSync(d, { recursive: true }); return d; };
 const skill = (root, name, body = `---\nname: ${name}\ndescription: does ${name}\n---\nbody`, extra = {}) => {
@@ -255,7 +255,7 @@ test("inject: a missing file is created and removing it deletes it; a foreign ta
   assert.equal((await injectFile(created, TALLY, ctx)).created, true);
   assert.equal(fs.readFileSync(created, "utf8"), LINE + "\n");
   await removeFile(created, TALLY); assert.equal(fs.existsSync(created), false);
-  const mention = path.join(d, "GEMINI.md"), text = "run ~/src/iahp/_shared/skill-tally.sh x\n"; fs.writeFileSync(mention, text);
+  const mention = path.join(d, "GEMINI.md"), text = "run ~/src/acme/_shared/skill-tally.sh x\n"; fs.writeFileSync(mention, text);
   assert.deepEqual((await fileState(mention)).marks[TALLY], { injected: false, foreign: true, stale: false });
   assert.equal((await injectFile(mention, TALLY, ctx)).result, "present");
   assert.equal((await removeFile(mention, TALLY)).result, "absent", "not Minion's line: nothing to remove");
@@ -331,7 +331,7 @@ test("injections: one file two accounts is one target counted once; accounts wit
   const claude = path.join(home, ".claude"), dom = path.join(home, ".claude-domains", "x"), gem = path.join(home, ".gemini");
   for (const p of [path.join(claude, "skills"), path.join(dom, "skills"), gem]) fs.mkdirSync(p, { recursive: true });
   fs.writeFileSync(path.join(claude, "CLAUDE.md"), "# mine\n"); fs.symlinkSync(path.join(claude, "CLAUDE.md"), path.join(dom, "CLAUDE.md"));
-  fs.writeFileSync(path.join(gem, "GEMINI.md"), "see ~/src/iahp/_shared/skill-tally.sh\n");
+  fs.writeFileSync(path.join(gem, "GEMINI.md"), "see ~/src/acme/_shared/skill-tally.sh\n");
   const logs = [{ provider: "claude", identity: "u1", dir: claude }, { provider: "claude", identity: "u1", dir: dom }, { provider: "gemini", identity: "g1" }];
   const accounts = [{ id: "a1", provider: "claude", name: "Work" }, { id: "a2", provider: "claude", name: "Home" }, { id: "a3", provider: "minimax", name: "Key" }, { id: "a4", provider: "gemini", name: "G" }, { id: "a5", provider: "grok", name: "Lost" }];
   const ids = ["u1", "u1", "", "g1", "nobody"];
@@ -353,7 +353,7 @@ test("injections: one file two accounts is one target counted once; accounts wit
   assert.deepEqual(payload.targets.map((t) => t.path), ["~/.claude/CLAUDE.md", "~/.gemini/GEMINI.md"], "a library and account files, deduped");
   assert.deepEqual(payload.accounts.map((a) => a.targets.length), [1, 1, 0, 1, 0]);
   assert.equal(payload.catalog[0].counts.total, 2); assert.equal(payload.catalog[0].counts.injected, 0);
-  assert.equal(payload.targets[1].marks[TALLY].state, "foreign", "the iahp mention: tallying via another, never removable");
+  assert.equal(payload.targets[1].marks[TALLY].state, "foreign", "the acme mention: tallying via another, never removable");
   assert.equal(payload.targets[0].marks[TALLY].state, "not-injected");
   // inject for real into the temp tree, record it, and the since-injection numbers follow
   const t0 = index.get(cl[0].id);

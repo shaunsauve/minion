@@ -13,7 +13,7 @@ import path from "node:path";
 const USAGE = {
   asOf: 1_700_000_000_000, minion: "0.2.0", levels: { warn: 20, bad: 10 },
   accounts: [
-    { id: "k3f9a2c1", provider: "claude", name: "Claude evo", state: "fresh", windows: [{ window: "5h", label: "5h", left: 18, resetsAt: 1_700_000_000_000 + 9e6, level: "warn", class: "short", paceLeft: 60, pace: "usingFast" }, { window: "week", label: "week", left: 61.5, resetsAt: null, level: "ok", class: "week", paceLeft: null, pace: null }] },
+    { id: "k3f9a2c1", provider: "claude", name: "Claude work", state: "fresh", windows: [{ window: "5h", label: "5h", left: 18, resetsAt: 1_700_000_000_000 + 9e6, level: "warn", class: "short", paceLeft: 60, pace: "usingFast" }, { window: "week", label: "week", left: 61.5, resetsAt: null, level: "ok", class: "week", paceLeft: null, pace: null }] },
     { id: "z9", provider: "grok", name: "Grok", state: "signedOut", windows: [] },
   ],
 };

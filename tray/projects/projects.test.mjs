@@ -8,7 +8,7 @@ import test from "node:test";
 import { cacheKey, countLines, detectFrameworks, languageBar, languageOf, statsFor, isLock } from "./codestats.mjs";
 import { projectUsage, projectsUsed } from "../history/store.mjs";
 
-const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "mw-projects-"));
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "minion-projects-"));
 const mk = (rel, text = "") => { const f = path.join(scratch, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); return f; };
 const git = (cwd, ...a) => execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...a], { cwd, stdio: "ignore" });
 

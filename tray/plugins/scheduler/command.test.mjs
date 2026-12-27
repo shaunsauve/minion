@@ -8,7 +8,7 @@ import { attachSendKeys } from "../tmux.mjs";
 import { attachPreviewText, buildCommand, cliTable, defaultMinionBin } from "./command.mjs";
 import { resultFooter } from "./result.mjs";
 
-const project = { path: "/Users/u/src/iahp" };
+const project = { path: "/Users/u/src/acme" };
 const claudeAcct = { launchEnv: { CLAUDE_CONFIG_DIR: "/Users/u/homes/k3f9a2c1" } };
 const grokAcct = { launchEnv: { GROK_HOME: "/Users/u/homes/g1" } };
 
@@ -17,8 +17,8 @@ test("claude: -p prompt, text output, prompts denied, login home in env (SC2)", 
   assert.equal(c.cmd, "claude");
   assert.deepEqual(c.args, ["-p", "Review yesterday's commits", "--output-format", "text", "--permission-prompts", "none"]);
   assert.deepEqual(c.env, { CLAUDE_CONFIG_DIR: "/Users/u/homes/k3f9a2c1" });
-  assert.equal(c.cwd, "/Users/u/src/iahp");
-  assert.equal(c.text, "CLAUDE_CONFIG_DIR=/Users/u/homes/k3f9a2c1 claude -p 'Review yesterday'\\''s commits' --output-format text --permission-prompts none in /Users/u/src/iahp");
+  assert.equal(c.cwd, "/Users/u/src/acme");
+  assert.equal(c.text, "CLAUDE_CONFIG_DIR=/Users/u/homes/k3f9a2c1 claude -p 'Review yesterday'\\''s commits' --output-format text --permission-prompts none in /Users/u/src/acme");
 });
 
 test("claude: mode and model are appended only when chosen; bypass carries the warning (SC3)", () => {
@@ -33,7 +33,7 @@ test("claude: mode and model are appended only when chosen; bypass carries the w
 
 test("grok: -p prompt --cwd dir --output-format plain, GROK_HOME, no manual mode (SC2)", () => {
   const g = buildCommand({ agent: { cli: "grok", permissionMode: "acceptEdits", model: "grok-4" }, prompt: "do it", project, account: grokAcct });
-  assert.deepEqual(g.args, ["-p", "do it", "--cwd", "/Users/u/src/iahp", "--output-format", "plain", "--permission-mode", "acceptEdits", "-m", "grok-4"]);
+  assert.deepEqual(g.args, ["-p", "do it", "--cwd", "/Users/u/src/acme", "--output-format", "plain", "--permission-mode", "acceptEdits", "-m", "grok-4"]);
   assert.deepEqual(g.env, { GROK_HOME: "/Users/u/homes/g1" });
   assert.throws(() => buildCommand({ agent: { cli: "grok", permissionMode: "manual" }, prompt: "p", project }), /no permission mode/);
 });
@@ -70,7 +70,7 @@ test("SC18: result footer names MCP tools and the file fallback", () => {
 });
 
 test("SC18: claude New session gets --mcp-config; grok does not", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mw-mcp-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "minion-mcp-"));
   const bin = defaultMinionBin();
   assert.equal(path.basename(bin), "minion");
   assert.ok(fs.existsSync(bin), "tray/bin/minion is present in this checkout");
@@ -90,11 +90,11 @@ test("SC18: claude New session gets --mcp-config; grok does not", () => {
 });
 
 test("attach preview is an inject line naming the session, not -p (SC17)", () => {
-  const t = attachPreviewText({ sessionName: "iahp", sessionId: "$3", cwd: "/Users/u/src/iahp" });
+  const t = attachPreviewText({ sessionName: "acme", sessionId: "$3", cwd: "/Users/u/src/acme" });
   assert.match(t, /send-keys/);
   assert.match(t, /inject/);
   assert.match(t, /\$3/);
-  assert.match(t, /iahp/);
+  assert.match(t, /acme/);
   assert.doesNotMatch(t, /(^|\s)-p(\s|$)/);
   const keys = attachSendKeys("%1", "do the thing");
   assert.deepEqual(keys[0], ["send-keys", "-t", "%1", "-l", "--", "do the thing"]);

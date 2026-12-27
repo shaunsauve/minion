@@ -25,7 +25,7 @@ export function modelOf(name, fallback = "claude") {
 const textOf = (c) => (typeof c === "string" ? c : Array.isArray(c) ? c.filter((x) => x?.type === "text").map((x) => x.text).join("") : "");
 const SLASH = /<command-name>\/?([^<\s]+)<\/command-name>/;
 
-// ---- Claude (and MiniMax through claudex): Skill tool calls and slash commands ----
+// ---- Claude (and MiniMax through a Claude Code launch with CLAUDE_CONFIG_DIR): Skill tool calls and slash commands ----
 // -> {events: [...complete], pending: [...need the next assistant model]}
 export function parseClaudeLine(d, known) {
   const events = [], pending = [];

@@ -33,12 +33,12 @@ test("harness: every known harness by program or by launcher; look-alikes and he
 test("tmux: an agent whose ps tty is a pane's tty gets that pane; without tmux info the rows are intact", () => {
   const ps = parsePs("  10     1 ttys008 Sat 12 Dec 09:00:00 2026 0.0 grok --yolo\n  11     1 ?? Sat 12 Dec 09:00:00 2026 0.0 claude\n  12     1 ttys099 Mon Dec  7 20:09:35 2026 0.0 pi\n");
   assert.deepEqual(ps.map((p) => p.tty), ["ttys008", null, "ttys099"], "a tty, no tty, and the month-first lstart order");
-  const panes = parseTmux("/dev/ttys008|~|2|~|1|~|85061|~|iahp|~|api server\n/dev/ttys004|~|0|~|0|~|52364|~|mw|~|mw\ngarbage line\n");
-  assert.deepEqual(panes.get("ttys008"), { session: "iahp", window: 2, pane: 1, windowName: "api server" });
+  const panes = parseTmux("/dev/ttys008|~|2|~|1|~|85061|~|acme|~|api server\n/dev/ttys004|~|0|~|0|~|52364|~|mw|~|mw\ngarbage line\n");
+  assert.deepEqual(panes.get("ttys008"), { session: "acme", window: 2, pane: 1, windowName: "api server" });
   const base = { now: at("12 Dec 2026 12:00:00"), home: "/h", roots: [] };
   const rows = buildRows(ps, new Map(), { ...base, tmux: panes });
   const row = (pid) => rows.find((r) => r.pid === pid);
-  assert.deepEqual(row(10).tmux, { session: "iahp", window: 2, pane: 1, windowName: "api server" });
+  assert.deepEqual(row(10).tmux, { session: "acme", window: 2, pane: 1, windowName: "api server" });
   assert.equal("tmux" in row(11), false);
   assert.equal(buildRows(ps, new Map(), base).length, 3, "no tmux map: every row, none with a pane");
   assert.equal(parseTmux("no server running on /private/tmp/tmux-501/default").size, 0);
@@ -48,7 +48,7 @@ test("tmux: an agent whose ps tty is a pane's tty gets that pane; without tmux i
 test("pi and opencode: model and provider from their logs, matched by cwd and start time; a harness with no log reader stays unknown", () => {
   const { home, put } = tree();
   const start = at("12 Dec 2026 10:00:00"), now = at("12 Dec 2026 12:00:00");
-  const cwd = path.join(home, "src", "iahp"), cwd2 = path.join(home, "src", "other");
+  const cwd = path.join(home, "src", "acme"), cwd2 = path.join(home, "src", "other");
   assert.equal(piDirName("/Users/sam/src/proj"), "--Users-sam-src-proj--");
   put(path.join(home, ".pi", "agent", "sessions", piDirName(cwd), "2026-12-12T10-00-05Z_abc.jsonl"),
     [{ type: "session", timestamp: new Date(start + 5000).toISOString(), cwd }, { type: "message", message: { role: "user", content: "SECRET PROMPT" } },

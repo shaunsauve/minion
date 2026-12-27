@@ -45,12 +45,12 @@ function fakeExec(state) {
 }
 
 function world({ dir, clock, prefs = {}, projectsList, accountsList, which = (c) => `/usr/local/bin/${c}` } = {}) {
-  const dataDir = dir ?? fs.mkdtempSync(path.join(os.tmpdir(), "mw-sched-"));
-  const projDir = fs.mkdtempSync(path.join(os.tmpdir(), "mw-proj-"));
+  const dataDir = dir ?? fs.mkdtempSync(path.join(os.tmpdir(), "minion-sched-"));
+  const projDir = fs.mkdtempSync(path.join(os.tmpdir(), "minion-proj-"));
   clock ??= makeClock(T0);
   const w = {
     dataDir, clock, projDir, notes: [], prefs, tmuxText: "", workingPids: [],
-    projects: projectsList ?? [{ id: "p1", name: "iahp", path: projDir }],
+    projects: projectsList ?? [{ id: "p1", name: "acme", path: projDir }],
     accounts: accountsList ?? [{ id: "a1", provider: "claude", name: "Max", launchEnv: { CLAUDE_CONFIG_DIR: "/h/a1" } }],
   };
   const fx = fakeExec(w);
@@ -289,10 +289,10 @@ test("SC8: a missing project, a removed login, a CLI off PATH each record failed
   w.projects = [];
   await w.eng.runNow(s.id); await settle();
   assert.equal(w.eng.runsOf(s.id)[0].detail, "project not found");
-  w.projects = [{ id: "p1", name: "iahp", path: "/definitely/not/here" }];
+  w.projects = [{ id: "p1", name: "acme", path: "/definitely/not/here" }];
   await w.clock.advance(MIN); await w.eng.runNow(s.id); await settle();
   assert.equal(w.eng.runsOf(s.id)[0].detail, "project folder missing");
-  w.projects = [{ id: "p1", name: "iahp", path: w.projDir }]; w.accounts = [];
+  w.projects = [{ id: "p1", name: "acme", path: w.projDir }]; w.accounts = [];
   await w.clock.advance(MIN); await w.eng.runNow(s.id); await settle();
   assert.equal(w.eng.runsOf(s.id)[0].detail, "login not found");
   assert.equal(w.execs.length, 0);
@@ -380,7 +380,7 @@ test("result JSON, once, and trigger: footer in the prompt, pickup after exit, o
   w.execs[1].exit(0); await settle();
 });
 
-const paneLine = ({ sessionId = "$3", sessionName = "iahp", paneId = "%1", cwd, command = "claude", pid = 4242 } = {}) =>
+const paneLine = ({ sessionId = "$3", sessionName = "acme", paneId = "%1", cwd, command = "claude", pid = 4242 } = {}) =>
   [sessionId, sessionName, paneId, cwd, command, pid].join("|~|");
 const spawnCalls = (w) => w.execs.filter((c) => c.cmd === "claude" || (c.args ?? []).includes("-p"));
 const sendKeys = (w) => w.execs.filter((c) => c.cmd === "tmux" && c.args[0] === "send-keys");
@@ -398,12 +398,12 @@ test("T-SCHED-RUNHOW: stored default + missing runHow stay default and New (SC3)
 
 test("T-SCHED-RUNHOW: attach preview is inject, not -p; hash includes runHow (SC1, SC17)", async () => {
   const w = world(); await w.eng.start();
-  w.tmuxText = paneLine({ cwd: w.projDir, sessionName: "iahp" });
+  w.tmuxText = paneLine({ cwd: w.projDir, sessionName: "acme" });
   const d = attachOf(w);
   const p = await w.eng.preview(d);
   assert.match(p.text, /inject|send-keys/);
   assert.match(p.text, /\$3/);
-  assert.match(p.text, /iahp/);
+  assert.match(p.text, /acme/);
   assert.doesNotMatch(p.text, /(^|\s)-p(\s|$)/);
   const s = await w.eng.save({ ...d, id: p.id, enabled: true });
   assert.equal(s.enabled, true);
@@ -424,7 +424,7 @@ test("T-SCHED-RUNHOW: session gone records failed and never spawns -p (SC17)", a
 
 test("T-SCHED-RUNHOW: pane cwd mismatch does not inject (SC17)", async () => {
   const w = world(); await w.eng.start();
-  w.tmuxText = paneLine({ cwd: path.join(os.tmpdir(), "mw-other-cwd"), sessionId: "$3" });
+  w.tmuxText = paneLine({ cwd: path.join(os.tmpdir(), "minion-other-cwd"), sessionId: "$3" });
   const s = await enable(w.eng, attachOf(w));
   await w.eng.runNow(s.id); await settle(); await settle();
   const run = w.eng.runsOf(s.id)[0];
@@ -482,7 +482,7 @@ test("SC18: progress for an idle id is refused; live matching cwd stores summary
   await w.eng.runNow(s.id); await settle();
   assert.equal(w.eng._running.size, 1);
   assert.throws(() => w.eng.scheduleProgress({ scheduleId: s.id, summary: "nope" }, { cwd: "" }), /missing cwd/);
-  const other = fs.mkdtempSync(path.join(os.tmpdir(), "mw-other-"));
+  const other = fs.mkdtempSync(path.join(os.tmpdir(), "minion-other-"));
   assert.throws(() => w.eng.scheduleProgress({ scheduleId: s.id, summary: "nope" }, { cwd: other }), /cwd mismatch/);
   assert.equal((await w.eng.list()).jobs[0].progress, null);
   assert.deepEqual(w.eng.scheduleProgress({ scheduleId: s.id, summary: "reviewed 3 files" }, { cwd: w.projDir }), { ok: true });
@@ -608,7 +608,7 @@ test("T-SCHED-JOBENT: job entity vs 1:1 clock (ab)", async () => {
   skipW.execs.forEach((c) => c.exit(0)); await settle();
 
   const oldId = "01OLDJOBID0001";
-  const migDir = fs.mkdtempSync(path.join(os.tmpdir(), "mw-mig-"));
+  const migDir = fs.mkdtempSync(path.join(os.tmpdir(), "minion-mig-"));
   const v1 = {
     version: 1,
     schedules: [{
@@ -717,7 +717,7 @@ test("T-SCHED-JOBSLUG: slug job id, {jobId}### run, run.jobId (ai)", async () =>
   const isoRun = "2026-12-22T18-30-00.000Z";
   assert.equal(oldJobId.length, 26);
   assert.match(oldJobId, ULID);
-  const migDir = fs.mkdtempSync(path.join(os.tmpdir(), "mw-slug-"));
+  const migDir = fs.mkdtempSync(path.join(os.tmpdir(), "minion-slug-"));
   const v2 = {
     version: 2,
     jobs: [{
@@ -820,7 +820,7 @@ test("T-SCHED-SHORTID: sequential jN job id, {jobId}-### run (ap)", async () => 
   assert.equal(pruneW.eng.runsOf(pruneJob.id)[0].id, "j1-003");
 
   const oldSchedId = "01B2C3D4E5F6G7H8J9K0MNPQRS";
-  const migDir = fs.mkdtempSync(path.join(os.tmpdir(), "mw-shortid-"));
+  const migDir = fs.mkdtempSync(path.join(os.tmpdir(), "minion-shortid-"));
   const v2 = {
     version: 2,
     jobs: [{
@@ -1067,7 +1067,7 @@ test("E79 fix: a result file whose data looks like a secret is not stored (same 
 
 test("E79 fix: an attach approval binds the prompt; editing it refuses the run and the enable", async () => {
   const w = world(); await w.eng.start();
-  w.tmuxText = paneLine({ cwd: w.projDir, sessionId: "$3", sessionName: "iahp" });
+  w.tmuxText = paneLine({ cwd: w.projDir, sessionId: "$3", sessionName: "acme" });
   const d = attachOf(w);
   const s = await enable(w.eng, d);
   await w.eng.runNow(s.id); await settle();

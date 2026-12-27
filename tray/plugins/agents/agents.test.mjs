@@ -47,12 +47,12 @@ test("tmux: a round matches the pane by tty; tmux missing or erroring leaves the
   const { f, minion } = fake({ ps });
   let tmuxMode = "ok";
   const run = async (cmd) => {
-    if (cmd === "tmux") { if (tmuxMode === "missing") throw new Error("spawn tmux ENOENT"); return { code: tmuxMode === "ok" ? 0 : 1, out: tmuxMode === "ok" ? "/dev/ttys008|~|0|~|1|~|99|~|iahp|~|api\n" : "" }; }
+    if (cmd === "tmux") { if (tmuxMode === "missing") throw new Error("spawn tmux ENOENT"); return { code: tmuxMode === "ok" ? 0 : 1, out: tmuxMode === "ok" ? "/dev/ttys008|~|0|~|1|~|99|~|acme|~|api\n" : "" }; }
     return { code: 0, out: cmd === "ps" ? ps : f.lsof };
   };
   const a = fed(minion, { run, rootsOf: () => [], uid: 1, home: "/h" });
   await a.round();
-  assert.deepEqual(a.state().rows[0].tmux, { session: "iahp", window: 0, pane: 1, windowName: "api" });
+  assert.deepEqual(a.state().rows[0].tmux, { session: "acme", window: 0, pane: 1, windowName: "api" });
   for (tmuxMode of ["missing", "no server"]) {
     await a.round();
     assert.equal(a.state().stale, false, tmuxMode);
@@ -118,8 +118,8 @@ test("glance rows: one compact row per agent, an open id for its details, and a 
   assert.deepEqual(card.spark, [0, 20, 40], "the timeline moved into the hover card");
   assert.equal(card.sparkLabel, "Activity");
   assert.deepEqual(card.lines.map((l) => l.label), ["Harness", "Account", "Model", "Running", "Folder", "Sub-agents"]);
-  const withTmux = glanceRows({ rows: [r(4, "idle", { tmux: { session: "iahp", window: 2, pane: 1, windowName: "api" }, provider: null })], counts: {}, stale: false })[0];
-  assert.deepEqual(withTmux.card.lines.find((l) => l.label === "tmux"), { label: "tmux", value: "iahp:2.1 · api" });
+  const withTmux = glanceRows({ rows: [r(4, "idle", { tmux: { session: "acme", window: 2, pane: 1, windowName: "api" }, provider: null })], counts: {}, stale: false })[0];
+  assert.deepEqual(withTmux.card.lines.find((l) => l.label === "tmux"), { label: "tmux", value: "acme:2.1 · api" });
   assert.equal("icon" in withTmux, false, "an unknown provider has no icon (the page draws a dot)");
   assert.equal(rows[1].spark, undefined, "no timeline on the row itself");
   assert.equal(rows[1].value, "2 min");

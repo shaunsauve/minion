@@ -17,7 +17,7 @@ export function linkAccounts(accounts, ids, logins, home) {
     if (!ids[i]) return { ...base, why: "Not signed in, so Minion cannot tell which login folder it is." };
     const mine = logins.filter((l) => l.provider === a.provider && l.identity === ids[i]);
     if (!mine.length) return { ...base, why: "No login folder on this Mac matches this account." };
-    // Claude: one CLAUDE.md per config folder it is signed in at; a claudex launch in that folder also runs MiniMax, so the file is MiniMax's too.
+    // Claude: one CLAUDE.md per config folder it is signed in at; a Claude Code launch with CLAUDE_CONFIG_DIR in that folder also runs MiniMax, so the file is MiniMax's too.
     if (a.provider === "claude") {
       const dirs = [...new Set(mine.map((l) => l.dir).filter(Boolean))];
       if (!dirs.length) return { ...base, why: "No config folder found for this login." };

@@ -61,10 +61,10 @@ import { endedAgents } from "./index.mjs";
 test("ENDED-AGAIN: an ended agent whose folder is running again is not listed", () => {
   const at = Date.now();
   const hist = { agents: new Map([
-    ["a-grok-iahp", { id: { provider: "grok", project: "iahp", place: "/src/iahp", ended: at - 3600e3 }, runs: [] }],
+    ["a-grok-acme", { id: { provider: "grok", project: "acme", place: "/src/acme", ended: at - 3600e3 }, runs: [] }],
     ["a-grok-other", { id: { provider: "grok", project: "other", place: "/src/other", ended: at - 3600e3 }, runs: [] }],
   ]) };
-  const rows = [{ aid: "a-claude-iahp", provider: "claude", place: "/src/iahp", started: at - 600e3, children: [] },
+  const rows = [{ aid: "a-claude-acme", provider: "claude", place: "/src/acme", started: at - 600e3, children: [] },
     { aid: "a-claude-other", provider: "claude", place: "/src/other", started: at - 7200e3, children: [] }]; // already running when the Grok one ended: kept
   assert.deepEqual(endedAgents(rows, hist, [], at).map((e) => e.aid), ["a-grok-other"]);
 });

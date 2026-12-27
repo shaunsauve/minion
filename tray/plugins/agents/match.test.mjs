@@ -74,7 +74,7 @@ test("AG7: flags survive, their values do not", () => {
 
 // ---- fixture log roots ----
 function world() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "mw-agents-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "minion-agents-"));
   const home = path.join(root, "home");
   const w = (f, text) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); return f; };
   const lines = (...o) => o.map((x) => JSON.stringify(x)).join("\n") + "\n";
@@ -264,8 +264,8 @@ test("logRoots: a login folder Minion matched to an account by identity (account
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "lr2-"));
   const dom = path.join(home, ".claude-domains", "minion-c4cf6a18");
   fs.mkdirSync(dom, { recursive: true });
-  const roots = logRoots({ home, env: {}, usageRoot: path.join(home, "u"), accounts: [{ id: "6ab32e65", provider: "claude", name: "Claude evo", dirs: [dom] }, { id: "e6d01c43", provider: "claude", name: "Claude default", dirs: [] }] });
-  assert.deepEqual(roots.find((r) => r.dir === dom), { family: "claude", dir: dom, login: "Claude evo", accountId: "6ab32e65" });
+  const roots = logRoots({ home, env: {}, usageRoot: path.join(home, "u"), accounts: [{ id: "6ab32e65", provider: "claude", name: "Claude work", dirs: [dom] }, { id: "e6d01c43", provider: "claude", name: "Claude default", dirs: [] }] });
+  assert.deepEqual(roots.find((r) => r.dir === dom), { family: "claude", dir: dom, login: "Claude work", accountId: "6ab32e65" });
 });
 
 test("logRoots: ~/.grok is the Grok account whose login folder it is, even when that account has a home; the home itself is that account's root", () => {
@@ -314,14 +314,14 @@ test("names: the folder's name, not its path; a tmux name chosen by the operator
 
 test("T-LAST-ACCOUNT (AG-USE): a shared log folder's row names the account with the newest lastBy on that project; no data is the first candidate", () => {
   const x = world();
-  const cwd = path.join(x.home, "src", "iahp");
+  const cwd = path.join(x.home, "src", "acme");
   x.mkdir(cwd);
   const now = at("12 Dec 2026 12:00:00");
   x.claudeLog(path.join(x.home, ".claude"), cwd, "live", { start: at("12 Dec 2026 10:00:05"), last: now - 60_000 });
   const accounts = [{ id: "A", provider: "claude", name: "Claude A" }, { id: "B", provider: "claude", name: "Claude B" }];
   const roots = logRoots({ home: x.home, usageRoot: path.join(x.root, "usage"), accounts, env: {} });
   const procs = parsePs("100 99 Sat 12 Dec 10:00:00 2026 0.0 claude");
-  const row = (lastBy) => buildRows(procs, new Map([[100, cwd]]), opts(x, now, { roots, projects: [{ id: "p1", name: "iahp", path: cwd, ...(lastBy ? { lastBy } : {}) }] }))[0];
+  const row = (lastBy) => buildRows(procs, new Map([[100, cwd]]), opts(x, now, { roots, projects: [{ id: "p1", name: "acme", path: cwd, ...(lastBy ? { lastBy } : {}) }] }))[0];
   assert.deepEqual([row({ A: 2, B: 9 }).accountId, row({ A: 2, B: 9 }).account], ["B", "Claude B"]);
   assert.equal(row({ A: 9, B: 2 }).accountId, "A");
   assert.equal(row({}).accountId, "A", "no data: first candidate, account still sent");

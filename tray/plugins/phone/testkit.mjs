@@ -5,7 +5,7 @@ import https from "node:https";
 import os from "node:os";
 import path from "node:path";
 
-export const tmpDir = () => fs.mkdtempSync(path.join(os.tmpdir(), "mw-phone-"));
+export const tmpDir = () => fs.mkdtempSync(path.join(os.tmpdir(), "minion-phone-"));
 
 export function fakeMinion({ usage = null, activity = undefined, running = activity !== undefined, dataDir = tmpDir() } = {}) {
   const handlers = new Map(), listeners = new Map(), store = new Map(), posts = [], notes = [], logs = [];

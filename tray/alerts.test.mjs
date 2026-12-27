@@ -111,7 +111,7 @@ test("re-arm after reset: the next period alerts again", () => {
 });
 
 test("restart persistence: state through JSON on disk does not re-alert; a never-alerted low window alerts once", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mw-alerts-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "minion-alerts-"));
   const file = path.join(dir, "alert-state.json");
   const rows = [row("a", "A", [win("5h", 8, R5)]), row("b", "B", [win("5h", 90, R5)])];
   const first = run(null, rows, T0);
@@ -301,7 +301,7 @@ test("reset: a new period that is already low alerts low again, and announces th
   assert.deepEqual(r.notes.map((n) => n.kind), ["reset"]);
   assert.ok(r.state.windows["a|5h"].sent.includes("warn") && r.state.windows["a|5h"].sent.includes("bad"));
   assert.equal(r.state.windows["a|5h"].low, false);
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mw-alerts-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "minion-alerts-"));
   const file = path.join(dir, "alert-state.json");
   writeJson(file, r.state);
   assert.deepEqual(readJson(file, null).windows["a|5h"].sent, r.state.windows["a|5h"].sent);

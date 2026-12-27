@@ -11,7 +11,7 @@ import { createRecords } from "./records.mjs";
 
 const T0 = Date.parse("2026-12-07T12:00:00Z");
 function setup(accounts) {
-  process.env.MINION_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "mw-links-"));
+  process.env.MINION_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "minion-links-"));
   const links = createLinks({ accounts: () => accounts });
   const rec = createRecords({ dir: hubDir(), now: () => T0, onUsage: links.report });
   return { links, rec };
