@@ -1,10 +1,10 @@
 /* Activity and Agents pages: laid out like Usage on body.mp-page (tokens.css: .mp-head, .mp-box, .mp-tiles, .mp-seg). */
 #list, #page { display: flex; flex-direction: column; gap: 16px; }
-#list { flex: 1; min-height: 0; overflow: hidden; }
+#list { flex: 1; min-height: 0; overflow: auto; }
 #list[hidden], #page[hidden], #liveBox[hidden] { display: none; }
 .lsub { margin-top: 0; }
-/* Plugin pages do not inherit app.html .tbl { overflow-y: auto }; the card must scroll inside #plpSlot. */
-#list .mp-box.tbl { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; }
+/* Live + ended scroll together on #list so the live card is not flex-clipped to thead. */
+#list .mp-box.tbl { flex: none; overflow-y: visible; }
 .mp-box > table:first-child th { padding-top: 0; }
 .mp-box dl { margin: 0; }
 .mp-head #state { opacity: .7; white-space: nowrap; } .mp-head #state.working { color: #34c759; opacity: 1; font-weight: 600; }

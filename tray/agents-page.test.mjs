@@ -62,8 +62,6 @@ test("A248 body.mp-page fills the plugin view and the Agents list card scrolls",
   assert.match(mp, /overflow\s*:\s*(?:auto|hidden)/);
   assert.match(pageHtml, /id="sub"/);
   assert.match(pageHtml, /class="mp-box tbl"/);
-  const card = [...pageCss.matchAll(/([^{}]*)\{([^{}]*)\}/g)]
-    .map((m) => ({ sel: m[1].replace(/\s+/g, " ").trim(), body: m[2].replace(/\s+/g, " ").trim() }))
-    .find((r) => /tbl/.test(r.sel) && /overflow-y\s*:\s*auto/.test(r.body));
-  assert.ok(card, "Agents list card must overflow-y:auto (plugin pages do not inherit app.html .tbl)");
+  const list = rule(pageCss, "#list");
+  assert.match(list, /overflow\s*:\s*auto/, "Agents list (#list) must overflow:auto so live rows and Recently ended scroll together");
 });
