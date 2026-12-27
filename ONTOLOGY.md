@@ -18,21 +18,27 @@ Status lives in `RESUME.md` and `docs/TODO.md`. How to run it lives in the READM
 
 ## Agent
 
-**Is.** An AI coding program running on this Mac: a harness (Claude Code, Codex, Grok, Gemini, pi, opencode, …) driving a provider's model. The Activity plugin lists them. Each agent is running one AI session.
+**Is.** An AI coding program running on this Mac: a harness (Claude Code, Codex, Grok, Gemini, pi, opencode, …) driving a provider's model. Each agent is running one AI session. The Activity plugin's list of them is labelled **Sessions** (T-SESSIONS-NAME); the plugin id stays `agents`.
 
 **Is not.** The provider (Claude is a provider; `claude` running in `~/src/minion` is an agent), or the account it signs in with.
 
 ## AI session
 
-**Is.** One run of an agent: its conversation, recorded in that harness's AI session log (`~/.claude*/projects/…/<id>.jsonl`, `~/.codex/sessions/…`, …). Usage, Projects and Activity count tokens and time per AI session. Always written "AI session" in the app and the docs, never bare "session".
+**Is.** One run of an agent: its conversation, recorded in that harness's AI session log (`~/.claude*/projects/…/<id>.jsonl`, `~/.codex/sessions/…`, …). Usage, Projects and Activity count tokens and time per AI session. Write **AI session** when distinguishing a tmux session or a browser login. The Sessions list and Session page are the UI labels for that list (T-SESSIONS-NAME); the old "never bare session" line is superseded for those labels.
 
-**Is not.** A browser login, a terminal (tmux) session, or a plan's 5-hour window.
+**Is not.** A browser login, a terminal (tmux) session, or a plan's 5-hour window. A Grok session-folder grouping is not this noun and not Minion Project (`docs/specs/minion-harness-session.md`).
+
+## Harness extras
+
+**Is.** An optional bag of facts one harness recorded about one AI session, keyed by harness id. First slice: Grok (`generated_title`, `last_turn_summary` when present, Grok project grouping, `git_root_dir`, nested subagents). Shown on that Session page when the bag exists. Spec: `docs/specs/minion-harness-session.md`.
+
+**Is not.** Required fields on every AI session. A Claude session has no Grok bag and no empty Grok rows. Not Minion Project. Not a second Minion agent (subagents stay nested, AG3).
 
 ## Browser login
 
 **Is.** A website a browser profile is signed in to, as the extension last saw it (signed in or not, and at most a display name). The browser plugin uses it to send an agent's work to the profile that has the login.
 
-**Is not.** An AI session, and never a cookie or token: those never leave the browser. Not written "browser session" in the app, so "session" keeps one meaning.
+**Is not.** An AI session, and never a cookie or token: those never leave the browser. Not written "browser session" in the app. The Sessions list is the Activity plugin's label for agents (T-SESSIONS-NAME).
 
 ## Account
 

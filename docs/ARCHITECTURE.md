@@ -38,11 +38,14 @@ One Electron main process, `tray/main.mjs`. It starts the refresher, claims the 
 
 Working-now is **one list** (account, harness, project/place, since). The menu-bar icon, a Usage row, an Activity row, and hover working/idle all read that list — not a second boolean. One event set (tick, Mac sleep/wake, display on/off, glance/page open/close, log-write, process-change) drives probes; cadence is derived, not four timers. Usage API refresh stays 5 minutes (`minion-refresh.md`). Spec: `docs/specs/minion-live.md` (T-LIVE-EVENTS). Today the icon still greens from log mtime alone while Activity needs a CLI process plus that log.
 
+The Activity plugin (`tray/plugins/agents/`, id `agents`) lists agents. User-visible topic **Sessions**, hidden page **Session** (`docs/specs/minion-harness-session.md`, T-SESSIONS-NAME). Glance title stays Activity. When a harness keeps its own session record, that Session page shows **harness extras** (optional bag, keyed by harness). First slice Grok: title, last turn, Grok project grouping, git root, nested subagents. A Claude session has none. History still reads Grok logs for tokens only (`docs/specs/minion-history.md`).
+
 ## History
 
 `tray/history/store.mjs` appends a line per real fetch (a held answer is never recorded) and reads them back as per-window series for ranges 24h to all; full detail is kept 13 months, then one line per UTC day. `tray/history/logs.mjs` scans Claude, MiniMax, Codex, Grok and Gemini session logs read-only after each round and keeps token counts per repo and account, never prompts or replies. Both are plain node.
 
 - `docs/specs/minion-history.md` — what is kept, where, for how long, and the scan's rules (E36, E40).
+- `docs/specs/minion-harness-session.md` — optional harness extras on an AI session; Grok first slice; Sessions list labels (E81).
 
 ## The hub
 
