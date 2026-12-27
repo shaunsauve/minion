@@ -1,12 +1,14 @@
 // PLUG-2 (docs/specs/minion-plugins.md AG4): find the AI session logs a running agent could be writing, and read only their metadata: the cwd, when the
 // first entry was written, the AI session id and the model. A log's text (prompts, replies, tool output) is parsed past and dropped, never kept (AG7).
-// Roots follow tray/history/logs.mjs defaultRoots, plus every <usageRoot>/homes/<id>; that file is not imported because it pulls in the usage module.
+// Roots follow tray/history/logs.mjs defaultRoots, plus every <data dir>/homes/<id>; that file is not imported because it pulls in the usage module.
+// The data dir comes from tray/places.mjs, which imports only node:os and node:path.
 // See also:
 //   tray/history/logs.mjs - where each family keeps its logs and what a record looks like (read, not shared).
 //   tray/plugins/agents/match.mjs - picks one candidate per process.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { dataDir } from "../../places.mjs";
 
 const HEAD = 256 * 1024;
 const TAIL = 256 * 1024;
@@ -57,19 +59,19 @@ export function claudeLastAt(tail, fallback) {
   return last ? Math.min(last, fallback) : fallback;
 }
 
-// An isolated launch (MINION_USER_DATA set) must not read the operator's logs through folder variables its shell exported: the swapped HOME
+// An isolated launch (MINION_DATA_DIR set) must not read the operator's logs through folder variables its shell exported: the swapped HOME
 // moves every default, but CLAUDE_CONFIG_DIR / CODEX_HOME / XDG_DATA_HOME would still name real folders (T-SANDBOX-LEAKS).
 export const sandboxedEnv = (env = process.env) => {
-  if (!env.MINION_USER_DATA) return env;
+  if (!env.MINION_DATA_DIR) return env;
   const { CLAUDE_CONFIG_DIR, CODEX_HOME, XDG_DATA_HOME, ...rest } = env;
   return rest;
 };
 
 // Every place a family's logs can be: [{family, dir, login}]. `accounts` is minion.accounts.list() ({id, name, provider, launchEnv}); a root belonging to
 // one of them is shown under its name, the way the Usage page names it. A home that is not an account's is shown by its folder name.
-// usageRoot defaults the way tray/usage/sources.mjs usageRoot() does (its twin; not imported, see the top comment): IAHP_USAGE_ROOT, else ~/.config/iahp-usage.
-// sandboxedEnv() keeps IAHP_USAGE_ROOT, so an isolated launch reads its own homes (T-AGENTS-USAGEROOT).
-export function logRoots({ home = os.homedir(), env = sandboxedEnv(), usageRoot = env.IAHP_USAGE_ROOT || path.join(home, ".config", "iahp-usage"), accounts = [] } = {}) {
+// usageRoot is tray/places.mjs dataDir() for this env and home. sandboxedEnv() keeps MINION_DATA_DIR, so an isolated launch reads its own homes
+// (T-AGENTS-USAGEROOT).
+export function logRoots({ home = os.homedir(), env = sandboxedEnv(), usageRoot = dataDir({ env, home }), accounts = [] } = {}) {
   const out = [];
   const seen = new Set();
   // Minion tells us which login folders are each account's (accounts[].dirs, matched by identity in core); a CLAUDE_CONFIG_DIR an account

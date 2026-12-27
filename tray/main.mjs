@@ -49,7 +49,12 @@ import { claimHub } from "./hub/socket.mjs";
 import { STORE_ID } from "./hub/host.mjs";
 import { connectCard, inLinkedWorktree, installed as installedBrowsers, refreshPacks, registerBrowserHosts } from "./hub/register.mjs";
 import { doubleClickWaitMs, hideDock, hubAddress, placeNearTray, prepareNotifier, revealLabel, trayIcon, waitsForDoubleClick } from "./platform.mjs";
-import { PROVIDERS, accountStatus, cliLogins, signInSpec, identityOf, loginOf, addAccount, defaultName, importLogins, importOffer, importPending, paneRows, readAccounts, reauthAccount, removeAccount, renameAccount, saveKey, setRenewal, clearRenewal, skipImport, usageRoot } from "./usage/sources.mjs";
+import { PROVIDERS, accountStatus, cliLogins, signInSpec, identityOf, loginOf, addAccount, defaultName, importLogins, importOffer, importPending, paneRows, readAccounts, reauthAccount, removeAccount, renameAccount, saveKey, setRenewal, clearRenewal, skipImport } from "./usage/sources.mjs";
+import { cacheDir, dataDir, injectablesDir, logsDir, overridden, retiredEnv, tallyDir, userDataDir } from "./places.mjs";
+
+// N5: a retired variable (IAHP_*, MINION_USER_DATA) stops the launch before anything is read or written, so a stale isolation line never falls
+// through to the operator's real folders.
+{ const retired = retiredEnv(process.env); if (retired) { process.stderr.write(retired + "\n"); process.exit(1); } }
 
 const require = createRequire(import.meta.url);
 const { app, BrowserWindow, Tray, nativeImage, ipcMain, screen, shell, Menu, Notification, dialog, utilityProcess, WebContentsView, protocol, powerMonitor, net } = require("electron");
@@ -58,7 +63,7 @@ const { app, BrowserWindow, Tray, nativeImage, ipcMain, screen, shell, Menu, Not
 // registers so every IPC call, window, plugin, refresh and crash leaves a breadcrumb.
 // Detailed breadcrumbs only when asked for at launch (--debug or MINION_DEBUG=1); otherwise start, quit, crashes, warnings and errors.
 const DEBUG_LOG = process.argv.includes("--debug") || process.env.MINION_DEBUG === "1";
-export const dlog = createDebugLog({ dir: process.env.MINION_USER_DATA ? path.join(process.env.MINION_USER_DATA, "Logs") : path.join(os.homedir(), "Library", "Logs", "Minion"), level: DEBUG_LOG ? "debug" : "info" });
+export const dlog = createDebugLog({ dir: logsDir(), level: DEBUG_LOG ? "debug" : "info" });
 dlog.info("app", "start", { debug: DEBUG_LOG, pid: process.pid, version: app.getVersion?.(), electron: process.versions.electron, node: process.versions.node, platform: `${process.platform}-${process.arch}` });
 process.on("uncaughtExceptionMonitor", (e) => { dlog.error("process", "uncaughtException", { err: e, stack: e?.stack?.split("\n").slice(0, 6).join(" | ") }); });
 process.on("unhandledRejection", (e) => { dlog.error("process", "unhandledRejection", { err: e, stack: e?.stack?.split("\n").slice(0, 6).join(" | ") }); });
@@ -94,11 +99,11 @@ setInterval(() => { const m = process.memoryUsage(); const mb = (x) => Math.roun
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
-// productName ("Minion") would move Electron's userData; keep the folder named minion-watch, where existing installs keep the operator's app state.
-// MINION_USER_DATA is a test/isolation override so a scratch launch never writes the operator's real userData.
-app.setPath("userData", process.env.MINION_USER_DATA || path.join(app.getPath("appData"), "minion-watch"));
+// productName ("Minion") would move Electron's userData; tray/places.mjs pins it, still to the folder existing installs keep their app state in.
+// MINION_DATA_DIR puts it inside the isolated data folder, so a scratch launch never writes the operator's real userData.
+app.setPath("userData", userDataDir());
 prepareNotifier(app); // Windows: AppUserModel id and the toast shortcut, before any Notification
-if (process.env.IAHP_SHOW_USERDATA) console.log("userData:", app.getPath("userData"));
+if (process.env.MINION_SHOW_DATA_DIR) console.log("data:", dataDir(), "userData:", app.getPath("userData"));
 
 // Icons are our own monochrome SVG files; markup crosses so the page can colour it with its text colour.
 const iconCache = new Map();
@@ -119,11 +124,11 @@ let activeIds = new Set(); // tray/live.mjs: the accounts on the one working-now
 const cardOf = (provider) => { const c = PROVIDERS.find((p) => p.id === provider); return c ? { glanceTemplate: c.glanceTemplate, glanceDefault: c.glanceDefault, name: c.name, windows: c.windows.map(({ key, label, class: cls }) => ({ key, label, class: cls })) } : null; };
 const glanceRows = (rows) => buildRows(rows, refresher.windows(), iconSvg, newestWeb(), levelsOf(appearanceNow()), activeIds).map((r) => ({ ...r, card: cardOf(r.provider) }));
 
-// Test-only: IAHP_FAKE_USAGE=<json file of {accountId: {ok, line, windows}}> answers for the listed accounts
+// Test-only: MINION_FAKE_USAGE=<json file of {accountId: {ok, line, windows}}> answers for the listed accounts
 // without credentials or a network call. Inert unless the variable is set.
 const fakeUsage = (() => {
-  if (!process.env.IAHP_FAKE_USAGE) return null;
-  try { return JSON.parse(fs.readFileSync(process.env.IAHP_FAKE_USAGE, "utf8")); } catch { return null; }
+  if (!process.env.MINION_FAKE_USAGE) return null;
+  try { return JSON.parse(fs.readFileSync(process.env.MINION_FAKE_USAGE, "utf8")); } catch { return null; }
 })();
 const fakeFetchers = fakeUsage && Object.fromEntries(Object.keys(FETCHERS).map((p) => [p, async (_cred, account) => fakeUsage[account.id]]));
 const fakeSnapshot = fakeUsage && (async ({ fetchers }) => {
@@ -165,7 +170,7 @@ let alertState = null;
 const liveNotes = new Set(); // a Notification collected before the click would lose its handler
 const settingsNow = () => (alertSettings ??= cleanSettings(readJson(alertFile("alert-settings.json"), {})));
 function showNote(note, onClick) {
-  if (process.env.MINION_USER_DATA) return; // isolated userData shares the operator Notification Center; never post there
+  if (overridden()) return; // an isolated launch shares the operator Notification Center; never post there
   if (!Notification.isSupported()) { dlog.info("notify", "unsupported"); return; }
   // Stable id so a later show of the same (account, window, kind) replaces instead of stacking. Plugin notify has no key/kind.
   const id = note.key != null && note.kind ? `minion:${note.id}|${note.key}|${note.kind}` : note.notifyId;
@@ -194,7 +199,7 @@ function runAlerts(rows) {
 let appearance = null;
 const appearanceNow = () => (appearance ??= cleanAppearance(readJson(alertFile("appearance.json"), {})));
 // The hub relay answers from disk when this app is not running; it reads the yellow and red lines from here so its levels still follow Appearance.
-const shareLevels = () => { try { writeJson(path.join(usageRoot(), "levels.json"), levelsOf(appearanceNow())); } catch { /* the relay falls back to 20 and 10 */ } };
+const shareLevels = () => { try { writeJson(path.join(dataDir(), "levels.json"), levelsOf(appearanceNow())); } catch { /* the relay falls back to 20 and 10 */ } };
 const appearancePayload = () => payloadOf(appearanceNow());
 let cardShownId = null;
 
@@ -900,11 +905,10 @@ function skillsScanNow() {
 }
 const skillsEnsure = async () => { if (!skillsCache) await skillsScanNow(); return skillsCache?.res ?? { skills: [], roots: [], ignoredRoots: [] }; };
 
-// S15: tally sources: Minion's own log, iahp's (by path and by the env override), and each found project's _shared copy; deduped by realpath.
+// S15: tally sources: Minion's own log, iahp's (by path), and each found project's _shared copy; deduped by realpath.
 // They are only inputs to the ingest below (S47); every number the page shows is read from the durable cache (S48).
 const tallyFileList = () => {
-  const files = [path.join(home, ".minion", "skill-tally", "skill-tally.log"), path.join(home, ".minion", "skill-tally.log") /* S36: the path before the move into its own folder */, path.join(home, "src", "iahp", "_shared", "skill-tally.log"), path.join(home, ".claude", "skills", "_shared", "skill-tally.log"), ...allProjectPaths().map((p) => path.join(p, "_shared", "skill-tally.log"))];
-  if (process.env.IAHP_SKILL_TALLY) files.push(process.env.IAHP_SKILL_TALLY);
+  const files = [path.join(tallyDir(), "skill-tally.log"), path.join(injectablesDir(), "skill-tally.log") /* S36: the path before the move into its own folder */, path.join(home, "src", "iahp", "_shared", "skill-tally.log"), path.join(home, ".claude", "skills", "_shared", "skill-tally.log"), ...allProjectPaths().map((p) => path.join(p, "_shared", "skill-tally.log"))];
   return files;
 };
 const skillCounts = (skills) => { const counts = new Map(); for (const s of skills) counts.set(s.name, (counts.get(s.name) ?? 0) + 1); return counts; };
@@ -959,8 +963,8 @@ async function injectionsNow(withAccounts = true) {
   } catch { /* the screen still lists the libraries' files */ }
   const s = await injectionsState({
     home, roots: res.roots, accounts, ids, logins, reg, assetsDir, now: Date.now(),
-    logFiles: (e) => (e.logs ?? []).map((l) => path.join(home, ".minion", l)),
-    foreignFiles: (e) => [...(e.foreignLogs ?? []).map((l) => path.join(home, l)), ...(e.id === "skill-tally" && process.env.IAHP_SKILL_TALLY ? [process.env.IAHP_SKILL_TALLY] : [])],
+    logFiles: (e) => (e.logs ?? []).map((l) => path.join(injectablesDir(), l)),
+    foreignFiles: (e) => (e.foreignLogs ?? []).map((l) => path.join(home, l)),
   });
   if (withAccounts) injectIndex = s.index;
   // the Skills folders sheet's tally column speaks the tally's words, per library
@@ -1085,7 +1089,7 @@ ipcMain.handle("app-skills-injection-option", async (_event, id, key, value) => 
 ipcMain.handle("app-skills-injection-reveal", (_event, kind, id) => {
   if (kind === "target") { const t = injectIndex.get(String(id)); if (t) shell.showItemInFolder(t.exists ? t.real : path.dirname(t.file)); return; }
   const e = injectableById(String(id));
-  if (kind === "log" && e?.logs?.length) { const f = path.join(home, ".minion", e.logs[0]); shell.showItemInFolder(fs.existsSync(f) ? f : path.join(home, ".minion")); }
+  if (kind === "log" && e?.logs?.length) { const f = path.join(injectablesDir(), e.logs[0]); shell.showItemInFolder(fs.existsSync(f) ? f : injectablesDir()); }
 });
 
 ipcMain.handle("app-icons", () => Object.fromEntries(PROVIDERS.map(({ id }) => [id, iconSvg(id)])));
@@ -1543,7 +1547,7 @@ import { parseReadme } from "./plugins/readme.mjs";
 const bundledIdsNow = () => plugins.list().filter((p) => p.bundled).map((p) => p.id);
 const catalogFetcher = httpsFetcher((url, init) => net.fetch(url, init), { userAgent: `Minion/${app.getVersion()}` });
 const catalog = createCatalog({
-  fetcher: catalogFetcher, cacheFile: path.join(app.getPath("userData"), "catalog-cache.json"), readmeDir: path.join(app.getPath("userData"), "catalog-readmes"),
+  fetcher: catalogFetcher, cacheFile: path.join(cacheDir(), "catalog-cache.json"), readmeDir: path.join(cacheDir(), "catalog-readmes"),
   bundledIds: bundledIdsNow, log: (...a) => console.log("minion:", ...a),
 });
 setInterval(() => { catalog.tick().catch(() => {}); }, 3_600_000).unref();
@@ -1567,7 +1571,7 @@ ipcMain.handle("app-catalog-install", async (_event, id, mode) => {
     if (!entry) throw new Error("That plugin is not in the catalog");
     hidePluginPage();
     await installFromCatalog({
-      entry, mode: mode === "update" ? "update" : "install", fetcher: catalogFetcher, downloadsDir: path.join(app.getPath("userData"), "plugin-downloads"),
+      entry, mode: mode === "update" ? "update" : "install", fetcher: catalogFetcher, downloadsDir: path.join(cacheDir(), "plugin-downloads"),
       host: plugins, bundledIds: bundledIdsNow(), appVersion: app.getVersion(),
     });
     return { ok: true };
@@ -1699,7 +1703,7 @@ app.on("browser-window-created", (_event, win) => {
 // hub's link set) lives in this process; the plugin stays as it was. When the Browsers plugin is off there is no page, so no card (spec).
 const hostReg = { results: {}, skipped: null, packs: {} };
 const linkedBrowsers = new Map(); // hub conn -> browser name, for each conn whose `link` was accepted (H18)
-const regArgs = () => ({ root: usageRoot(), execPath: process.execPath, entry: path.join(here, "hub", "host-main.mjs"), worktree: inLinkedWorktree(here), log: (s) => dlog[/ failed/.test(s) ? "warn" : "info"]("hub", "browser-hosts", { msg: s }) });
+const regArgs = () => ({ root: dataDir(), execPath: process.execPath, entry: path.join(here, "hub", "host-main.mjs"), worktree: inLinkedWorktree(here), log: (s) => dlog[/ failed/.test(s) ? "warn" : "info"]("hub", "browser-hosts", { msg: s }) });
 function registerHosts(only = null) {
   if (hubClaim?.role !== "primary") { hostReg.skipped = hubClaim ? "second" : "nohub"; return; }
   if (process.platform !== "darwin") return; // Windows start registration is Proposed (spec)
@@ -1760,7 +1764,7 @@ async function startHub() {
       return reply;
     };
     const onClose = (conn) => { hub.closed(conn); if (linkedBrowsers.delete(conn)) postConnect(); };
-    hubClaim = await claimHub(hubAddress(usageRoot()), handle, { onClose, lineLimit: hub.lineLimit });
+    hubClaim = await claimHub(hubAddress(dataDir()), handle, { onClose, lineLimit: hub.lineLimit });
     if (hubClaim.role === "second") console.log("minion: another copy answers the hub socket; running without the hub.");
     else console.log("minion: hub listening.");
   } catch (e) {

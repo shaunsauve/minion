@@ -9,14 +9,14 @@
 //   tray/skills/uses-worker.mjs - runs ingest() off the UI thread.
 import fs from "node:fs";
 import path from "node:path";
-import { historyDir } from "../history/store.mjs";
+import { dataDir } from "../places.mjs";
 import { projectOf, scanLedger } from "./ledger.mjs";
 import { matchName } from "./tally.mjs";
 
 const DAY = 86_400_000;
 const KEEP_MONTHS = 13;
 
-export const usesDir = () => path.join(path.dirname(historyDir()), "skilluses");
+export const usesDir = () => path.join(dataDir(), "skilluses");
 const dayOf = (ms) => new Date(ms).toISOString().slice(0, 10);
 const monthIdx = (ms) => { const d = new Date(ms); return d.getUTCFullYear() * 12 + d.getUTCMonth(); };
 const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return null; } };

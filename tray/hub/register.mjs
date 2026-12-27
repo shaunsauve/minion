@@ -14,8 +14,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { BROWSERS, STORE_ID, callers } from "./host.mjs";
 import { writeFileAtomic } from "./records.mjs";
+import { HOST_NAME, dataDir } from "../places.mjs";
 
-export const HOST_NAME = "com.snowcreeksoftware.minion";
+export { HOST_NAME };
 export const NAMES = { chrome: "Chrome", arc: "Arc", brave: "Brave", edge: "Edge", firefox: "Firefox" };
 // H17: a browser is installed when its own support folder exists. Registration never creates it. Firefox's manifests live under Mozilla/, which
 // is created when Firefox/ exists.
@@ -28,7 +29,8 @@ const packOf = (browser) => (browser === "firefox" ? "firefox" : "chromium");
 const q = (s) => `'${String(s).replace(/'/g, "'\\''")}'`;
 
 export const defaultSupport = () => path.join(os.homedir(), "Library", "Application Support");
-export const defaultUsageRoot = () => path.join(os.homedir(), ".config", "iahp-usage");
+// The data folder with no override: registration runs only for it (N4).
+export const defaultUsageRoot = () => dataDir({ env: {} });
 
 // The manifest the browser reads. Shared with `minion install --browser`, so both doors write one shape (H16: two ids only when there is a store id).
 export function hostManifest(browser, wrapper, { storeId = STORE_ID } = {}) {

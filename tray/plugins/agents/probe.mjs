@@ -25,5 +25,5 @@ export async function probeAgents({ run, uid, home = os.homedir(), now, accounts
     workingMs: (Number(prefs.workingSeconds) || 30) * 1000, cpuPercent: Number(prefs.cpuPercent) || 5,
   });
   // Isolated launch: the process table is the operator's whole machine, so keep only agents whose log is under the sandbox roots (T-SANDBOX-LEAKS).
-  return process.env.MINION_USER_DATA ? rows.filter((r) => r.matched) : rows;
+  return process.env.MINION_DATA_DIR ? rows.filter((r) => r.matched) : rows;
 }

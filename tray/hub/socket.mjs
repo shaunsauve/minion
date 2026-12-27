@@ -25,7 +25,7 @@ function pipeAddress(sock) {
 function checkPath(sock) {
   if (pipeAddress(sock)) return;
   if (Buffer.byteLength(sock) > MAX_SOCKET_PATH) {
-    throw new Error(`Minion hub socket path is over ${MAX_SOCKET_PATH} bytes (${sock}); use a shorter IAHP_USAGE_ROOT.`);
+    throw new Error(`Minion hub socket path is over ${MAX_SOCKET_PATH} bytes (${sock}); use a shorter MINION_DATA_DIR.`);
   }
 }
 

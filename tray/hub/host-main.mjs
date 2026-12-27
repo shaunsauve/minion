@@ -3,6 +3,10 @@
 // See also:
 //   tray/hub/host.mjs - runHost, the host itself; `tray/bin/minion host` calls the same function.
 //   tray/hub/register.mjs - writes the wrapper that names this file.
-import { runHost } from "./host.mjs";
+import { retiredEnv } from "../places.mjs";
 
+// N5: refuse a retired variable before host.mjs (and the usage module it imports) is loaded. The browser sees a non-zero exit and retries.
+const retired = retiredEnv(process.env);
+if (retired) { process.stderr.write(retired + "\n"); process.exit(1); }
+const { runHost } = await import("./host.mjs");
 process.exit(await runHost({ args: process.argv.slice(2) }));

@@ -5,7 +5,7 @@
 import readline from "node:readline";
 import { fileURLToPath } from "node:url";
 import { hubAddress } from "../platform.mjs";
-import { usageRoot } from "../usage/sources.mjs";
+import { dataDir } from "../places.mjs";
 import { DEFAULTS as APPEARANCE } from "../appearance.mjs";
 import { call, RANGES } from "./ops.mjs";
 import { askHub } from "./socket.mjs";
@@ -69,7 +69,7 @@ export const BROWSER_SHORT = BROWSER_TOOLS.map((t) => t.name.slice("browser_".le
 export async function toolsForCaller(ctx = {}) {
   let allowed = false, only = null;
   try {
-    const r = await (ctx.ask ?? ((op, args) => askHub(ctx.sock ?? hubAddress(usageRoot()), { op, args, src: `mcp:${runtimeOf(ctx.env)}` }, { timeoutMs: 3000 })))("browser_act", { tool: "scripts", args: {}, pid: ctx.pid ?? process.pid });
+    const r = await (ctx.ask ?? ((op, args) => askHub(ctx.sock ?? hubAddress(dataDir()), { op, args, src: `mcp:${runtimeOf(ctx.env)}` }, { timeoutMs: 3000 })))("browser_act", { tool: "scripts", args: {}, pid: ctx.pid ?? process.pid });
     allowed = r?.p?.allowed === true;
     if (Array.isArray(r?.p?.tools)) only = new Set(r.p.tools); // the grant's engine has fewer tools (Firefox): offer those browser tools and no others
   } catch { /* not offered */ }
@@ -154,7 +154,7 @@ const send = (msg) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...m
 
 // The app first; null when it does not answer, so a read can fall back to disk.
 async function viaHub(name, args, ctx) {
-  const sock = ctx.sock ?? hubAddress(usageRoot());
+  const sock = ctx.sock ?? hubAddress(dataDir());
   const src = `mcp:${runtimeOf(ctx.env)}`;
   const own = ctx.env ?? process.env;
   let op = name;
@@ -226,7 +226,7 @@ async function handle(req, ctx) {
 
 // `minion browser <tool> ['<json>']` (A364): the same op with the command's own pid, for an agent whose session has no Minion MCP.
 // Returns {code, out, err}: 0 and the reply JSON; 1 and the sentence when refused or Minion is off; 2 for a usage mistake that never reaches the hub.
-export async function runBrowser(argv, { env = process.env, pid = process.pid, sock = hubAddress(usageRoot()) } = {}) {
+export async function runBrowser(argv, { env = process.env, pid = process.pid, sock = hubAddress(dataDir()) } = {}) {
   const tool = String(argv[0] ?? "").replace(/^browser_/, "");
   if (!BROWSER_SHORT.includes(tool)) return { code: 2, out: "", err: `usage: minion browser <${BROWSER_SHORT.join("|")}> ['<json args>']\n` };
   let args = {};

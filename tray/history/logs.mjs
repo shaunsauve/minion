@@ -47,7 +47,7 @@ function countedSet(file) {
 // R16: cached cwds checked again this launch (history file + cwd), so a different repo cloned into an old path is seen.
 const recheckedCwds = new Set();
 
-// Where the logs are. IAHP_LOG_ROOTS names a JSON file of the same shape, so a live check can be pointed at a copy.
+// Where the logs are. MINION_LOG_ROOTS names a JSON file of the same shape, so a live check can be pointed at a copy.
 export function defaultRoots(home = os.homedir(), env = sandboxedEnv()) {
   const claude = [];
   if (env.CLAUDE_CONFIG_DIR) claude.push(env.CLAUDE_CONFIG_DIR);
@@ -65,7 +65,7 @@ export function defaultRoots(home = os.homedir(), env = sandboxedEnv()) {
     return true;
   });
   const base = { claude: dirs, codex: env.CODEX_HOME || path.join(home, ".codex"), grok: path.join(home, ".grok"), gemini: path.join(home, ".gemini"), home };
-  const file = process.env.IAHP_LOG_ROOTS;
+  const file = process.env.MINION_LOG_ROOTS;
   return { ...base, ...(file ? readJson(file) ?? {} : {}) };
 }
 

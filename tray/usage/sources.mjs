@@ -6,6 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
+import { dataDir, homesDir, minimaxKeyFile } from "../places.mjs";
 import { credentialAdd, credentialDel, credentialGet, credentialSet, trashDirectory } from "../platform.mjs";
 import { checkRenewal } from "./renewals.mjs";
 import { usedRepos } from "../history/store.mjs";
@@ -21,15 +22,11 @@ const LEGACY_SERVICE = "iahp-plan"; // leftover MiniMax items until remove/re-au
 // Antigravity: one account, the `agy` login on this Mac, read through `agy usage --json` (agy.mjs). No home of its own.
 export { PROVIDERS };
 
-// Tests and live checks point this at a scratch folder; never swap HOME.
-export function usageRoot() {
-  return process.env.IAHP_USAGE_ROOT || path.join(os.homedir(), ".config", "iahp-usage");
-}
+// The data folder is tray/places.mjs dataDir(); tests and live checks point it at a scratch folder with MINION_DATA_DIR, never a swapped HOME.
+const accountsPath = () => path.join(dataDir(), "accounts.json");
+const plansPath = () => path.join(dataDir(), "plans.json");
 
-const accountsPath = () => path.join(usageRoot(), "accounts.json");
-const plansPath = () => path.join(usageRoot(), "plans.json");
-
-export const homeOf = (account) => path.join(usageRoot(), "homes", account.id);
+export const homeOf = (account) => path.join(homesDir(), account.id);
 
 export function claudeService(home) {
   return "Claude Code-credentials-" + crypto.createHash("sha256").update(home).digest("hex").slice(0, 8);
@@ -45,7 +42,7 @@ function readPlans() {
 }
 
 function writeAccounts(accounts) {
-  fs.mkdirSync(usageRoot(), { recursive: true });
+  fs.mkdirSync(dataDir(), { recursive: true });
   const file = accountsPath();
   const tmp = file + ".tmp";
   fs.writeFileSync(tmp, JSON.stringify({ version: 2, accounts }, null, 2) + "\n", { mode: 0o600 });
@@ -236,9 +233,9 @@ function isPast(value) {
 }
 
 // The MiniMax key comes from an optional executable the user supplies that prints the key on stdout:
-// $MINION_MINIMAX_KEY_CMD if set, else ~/.minion/minimax-key. Absent means no local MiniMax key, not an error.
+// $MINION_MINIMAX_KEY_CMD if set, else places.mjs minimaxKeyFile(). Absent means no local MiniMax key, not an error.
 export function minimaxKeyScript() {
-  return process.env.MINION_MINIMAX_KEY_CMD || path.join(os.homedir(), ".minion", "minimax-key");
+  return process.env.MINION_MINIMAX_KEY_CMD || minimaxKeyFile();
 }
 
 export async function minimaxLocal() {
@@ -595,7 +592,7 @@ export async function identityOf(account, deps = {}) {
 
 // Where the CLI logins live on this Mac. A parameter, so a test points it at a scratch folder.
 export function defaultCliRoots() {
-  const home = process.env.IAHP_CLI_HOME || os.homedir();
+  const home = process.env.MINION_CLI_HOME || os.homedir();
   return {
     claudeDefault: path.join(home, ".claude.json"), // the default ~/.claude keeps its file beside it, not inside
     claudeDomains: path.join(home, ".claude-domains"),
@@ -605,7 +602,7 @@ export function defaultCliRoots() {
     antigravity: agyDir(home),
     agyVersion: () => agyVersion(),
     // A test home must not run the operator's minimax-key script.
-    minimaxKey: async () => (process.env.IAHP_CLI_HOME ? "" : (await minimaxLocal())?.token || ""),
+    minimaxKey: async () => (process.env.MINION_CLI_HOME ? "" : (await minimaxLocal())?.token || ""),
   };
 }
 
@@ -763,7 +760,7 @@ export async function paneRows(roots, deps) {
 // wizard away, and a finished import or skip does. The offer itself is available at any time.
 const pending = new Map();
 export function importPending() {
-  const root = usageRoot();
+  const root = dataDir();
   if (!pending.has(root)) pending.set(root, !fs.existsSync(accountsPath()));
   return pending.get(root);
 }
@@ -877,7 +874,7 @@ export async function importOffer(roots = defaultCliRoots(), deps = {}) {
 // An empty file is the "already asked" mark. Anything migrated is kept.
 export async function skipImport() {
   writeAccounts(readAccounts());
-  pending.set(usageRoot(), false);
+  pending.set(dataDir(), false);
 }
 
 // Exactly one account per ticked row (R11); nothing ticked creates nothing. A row already imported is skipped.
@@ -912,7 +909,7 @@ export async function importLogins(tickedIds, roots = defaultCliRoots(), deps = 
     throw e;
   } finally {
     writeAccounts(readAccounts());
-    pending.set(usageRoot(), false); // the wizard has done its one auto-open
+    pending.set(dataDir(), false); // the wizard has done its one auto-open
   }
   return made;
 }

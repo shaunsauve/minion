@@ -13,6 +13,7 @@ import { assetStatus, fileState, targetsFor } from "./inject.mjs";
 import { CATALOG, lineOf, optionsFor } from "./injectables.mjs";
 import { AGENTS, globalTargets, MODELS } from "./roots.mjs";
 import { readTallyFiles } from "./tally.mjs";
+import { injectablesDir } from "../places.mjs";
 
 const DAY = 86_400_000;
 const ymd = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
@@ -74,7 +75,7 @@ export async function injectionsState(ctx) {
       id: c.id, name: c.name, description: c.description, line: lineOf(c), requires: c.requires ?? {}, foreignWord: c.foreignWord ?? "", hasFiles: (c.files ?? []).length > 0, tracks: !!c.track,
       options: opts, own: reg.injectOptions[c.id] ?? {}, assets: await assetStatus(home, c, assetsDir, opts),
       counts: { injected: injected.length, foreign: targets.filter((t) => t.marks[c.id].state === "foreign").length, total: targets.length },
-      log: c.logs?.length ? tilde(ctx.logFiles(c)[0], home) : "", scriptsDir: (c.files ?? []).length ? `~/.minion/${c.id}` : "",
+      log: c.logs?.length ? tilde(ctx.logFiles(c)[0], home) : "", scriptsDir: (c.files ?? []).length ? tilde(path.join(injectablesDir({ home }), c.id), home) : "",
       foreign: c.foreignLogs ? { name: c.foreignName ?? "another tool", found: false, uses: 0 } : null,
     };
     if (c.track && c.logs?.length) {

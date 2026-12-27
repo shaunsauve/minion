@@ -7,7 +7,8 @@ import path from "node:path";
 import { historyDir, hubDir, newestWeb, query, repos as repoRows } from "../history/store.mjs";
 import { cleanAppearance, levelOf, levelsOf } from "../appearance.mjs";
 import { queryRecords } from "./records.mjs";
-import { identityFromFile, identityOf, readAccounts, usageRoot } from "../usage/sources.mjs";
+import { identityFromFile, identityOf, readAccounts } from "../usage/sources.mjs";
+import { dataDir, userDataDir as placesUserData } from "../places.mjs";
 import { allowActivity, buildEvents, scrub } from "../plugins/phone/allow.mjs";
 import { createEventLog } from "../plugins/phone/events.mjs";
 
@@ -23,13 +24,13 @@ function readJson(file) {
 // the app keeps beside the usage files (levels.json), and a missing or broken one means the defaults, 20 and 10.
 function levelsNow(levels) {
   if (levels) return levels;
-  return levelsOf(cleanAppearance(readJson(path.join(usageRoot(), "levels.json"))));
+  return levelsOf(cleanAppearance(readJson(path.join(dataDir(), "levels.json"))));
 }
 
 // Accounts without writing: readAccounts() migrates plans.json into accounts.json when the latter is absent,
 // and a read must not create a file. names.json (history R4) is the fallback.
 function accountList() {
-  if (fs.existsSync(path.join(usageRoot(), "accounts.json"))) return readAccounts().map(({ id, provider, name }) => ({ id, provider, name }));
+  if (fs.existsSync(path.join(dataDir(), "accounts.json"))) return readAccounts().map(({ id, provider, name }) => ({ id, provider, name }));
   const names = readJson(path.join(historyDir(), "names.json")) ?? {};
   return Object.entries(names).filter(([, n]) => !n?.removed).map(([id, n]) => ({ id, provider: n.provider ?? "", name: n.name ?? id }));
 }
@@ -116,9 +117,9 @@ function fetchedUsageOf(accounts, live, now, levels) {
 
 const tilde = (p, home) => (p === home ? "~" : p.startsWith(home + path.sep) ? "~" + p.slice(home.length) : p);
 
-// Phone's event log lives in Electron userData, not IAHP_USAGE_ROOT. MINION_USER_DATA is the test override (same as main.mjs).
+// Phone's event log lives in Electron userData (tray/places.mjs userDataDir). The caller's MINION_DATA_DIR wins over this process's, as before.
 function userDataDir({ userData, env, home }) {
-  return userData || env?.MINION_USER_DATA || process.env.MINION_USER_DATA || path.join(home, "Library", "Application Support", "minion-watch");
+  return userData || placesUserData({ env: env?.MINION_DATA_DIR ? env : process.env, home });
 }
 
 // WHY: empty agents means a live probe saw nobody working; null means the probe did not run (CP8). has() false is Activity off.

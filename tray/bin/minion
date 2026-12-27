@@ -12,6 +12,10 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const here = path.dirname(fs.realpathSync(fileURLToPath(import.meta.url)));
 const self = path.join(here, "minion");
 const [cmd, ...rest] = process.argv.slice(2);
+const places = await import(pathToFileURL(path.join(here, "..", "places.mjs")));
+
+// N5: every subcommand, the mcp relay included, refuses a retired variable before it reads or writes anything (tray/places.mjs retiredEnv).
+{ const retired = places.retiredEnv(process.env); if (retired) { process.stderr.write(retired + "\n"); process.exit(1); } }
 
 // Both install forms write this checkout's absolute path into config; a linked worktree is reaped, the path then dies.
 if (cmd === "install") {
@@ -36,7 +40,6 @@ if (cmd === "mcp") {
   process.exit(await runHost({ args: rest }));
 } else if (cmd === "install" && rest.includes("--browser")) {
   const { BROWSERS, callers } = await import(pathToFileURL(path.join(here, "..", "hub", "host.mjs")));
-  const { usageRoot } = await import(pathToFileURL(path.join(here, "..", "usage", "sources.mjs")));
   const browser = rest[rest.indexOf("--browser") + 1];
   if (!BROWSERS.includes(browser)) {
     process.stderr.write(`usage: minion install --browser ${BROWSERS.join("|")}\n`);
@@ -72,7 +75,7 @@ Load the extension from ${pack}${browser === "firefox" ? " (about:debugging, Thi
   };
   // The browser starts the host with a bare PATH, so the wrapper names this node and this script absolutely.
   // Its --browser, not anything the extension says, sets src "ext:<browser>" (H9, spec Decisions).
-  const binDir = path.join(usageRoot(), "hub", "bin");
+  const binDir = places.binDir();
   const wrapper = path.join(binDir, `host-${browser}`);
   const q = (s) => `'${s.replace(/'/g, "'\\''")}'`;
   fs.mkdirSync(binDir, { recursive: true, mode: 0o700 });
@@ -86,7 +89,7 @@ Load the extension from ${pack}${browser === "firefox" ? " (about:debugging, Thi
   const manifest = hostManifest(browser, wrapper);
   const dir = path.join(support, ...hostDirs[browser], "NativeMessagingHosts");
   fs.mkdirSync(dir, { recursive: true });
-  const file = path.join(dir, "com.snowcreeksoftware.minion.json");
+  const file = path.join(dir, `${places.HOST_NAME}.json`);
   writeFileAtomic(file, JSON.stringify(manifest, null, 2) + "\n", 0o644);
   const pack = path.resolve(here, "..", "..", "extension", "apps", browser === "firefox" ? "firefox" : "chromium");
   process.stdout.write(`Minion host installed for ${browser}.

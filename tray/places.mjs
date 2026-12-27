@@ -21,7 +21,8 @@ export const APP_ID = HOST_NAME;
 
 const at = ({ env = process.env, home = os.homedir(), platform = process.platform } = {}) => ({ env, home, platform });
 
-// MINION_DATA_DIR isolates a test or agent launch completely (promise 5, N4): data, userData, logs, caches and the injectables all go under it.
+// MINION_DATA_DIR isolates a test or agent launch (promise 5, N4): data, userData, logs and caches go under it. The injectables follow it from
+// slice 4, when they move into the data dir; until then they stay under the (swappable) home, as today.
 export const overridden = (o) => Boolean(at(o).env.MINION_DATA_DIR);
 
 // Accounts, plans, levels, history, hub records, account homes, host wrappers. Today: ~/.config/iahp-usage.
@@ -64,8 +65,7 @@ export function binDir(o) {
 
 // Where an injectable's assets and logs go (`<injectablesDir>/<id>/`). Today ~/.minion; the data dir after slice 4.
 export function injectablesDir(o) {
-  const { env, home } = at(o);
-  return env.MINION_DATA_DIR || path.join(home, ".minion");
+  return path.join(at(o).home, ".minion");
 }
 export const tallyDir = (o) => path.join(injectablesDir(o), "skill-tally");
 // The optional executable that prints a MiniMax key; MINION_MINIMAX_KEY_CMD names another.

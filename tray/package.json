@@ -29,7 +29,7 @@
     "electron-builder": "^26.18.0"
   },
   "build": {
-    "appId": "com.iahp.minion.app",
+    "appId": "com.snowcreeksoftware.minion",
     "productName": "Minion",
     "directories": {
       "output": "dist"

@@ -6,9 +6,9 @@
 //   tray/start.mjs — which electron binary a dev launch starts, and where its log goes.
 //   tray/usage/sources.mjs — keychain methods and account-home removal delegate here, so a refresh does not spawn `security` and a remove does not invent `~/.Trash`.
 //   tray/usage/signin.mjs — signInChild() turns the spec into a Windows image. A .cmd is not spawned directly.
-//   tray/usage/sources.mjs — usageRoot(), where Windows secret files live. A pipe path is not a file under that root.
+//   tray/places.mjs — dataDir(), where Windows secret files live (a pipe path is not a file under it), binDir() for the host stub, and both ids.
 //   tray/hub/socket.mjs — claimHub listens on hubAddress(); restrictHubPipe is the pipe's 0600 boundary.
-//   tray/hub/host.mjs — the native host relays to hubAddress(usageRoot()).
+//   tray/hub/host.mjs — the native host relays to hubAddress(dataDir()).
 //   tray/hub/mcp.mjs — the agent relay uses the same address.
 //   tray/bin/minion — install --browser calls installBrowserHost on Windows. Darwin keeps the Library manifests.
 //   tray/app.html — the reveal control takes its words from revealLabel(), with no platform branch of its own.
@@ -20,7 +20,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { usageRoot } from "./usage/sources.mjs";
+import { APP_ID, HOST_NAME, binDir, dataDir, homesDir } from "./places.mjs";
 
 const exec = promisify(execFile);
 
@@ -72,9 +72,8 @@ export function hubAddress(root) {
   return path.join(root, "hub.sock");
 }
 
-// The product key, not the NativeMessagingHosts key: that one is ours to create.
-// Arc has no hive on this machine. A missing key is exit 2 and no file, not a guessed path.
-const HOST_NAME = "com.iahp.minion";
+// The product key, not the NativeMessagingHosts key: that one is ours to create. HOST_NAME is the name the extension connects to
+// (extension/lib/background.js), from tray/places.mjs. Arc has no hive on this machine. A missing key is exit 2 and no file, not a guessed path.
 const BROWSER_HIVE = {
   chrome: "HKCU\\Software\\Google\\Chrome",
   edge: "HKCU\\Software\\Microsoft\\Edge",
@@ -84,9 +83,9 @@ const BROWSER_HIVE = {
 };
 const REG = "C:\\Windows\\System32\\reg.exe";
 
-function hiveExists(key) {
+function hiveExists(key, run = execFileSync) {
   try {
-    execFileSync(REG, ["query", key], { stdio: "pipe", windowsHide: true });
+    run(REG, ["query", key], { stdio: "pipe", windowsHide: true });
     return true;
   } catch {
     return false;
@@ -98,8 +97,8 @@ function csLiteral(value) {
 }
 
 // Chrome will not run a script. csc is not on PATH; the Framework compiler is.
-// The exe sits beside tray/bin/minion, not under the profile, so install does not create ~/.minion.
-function compileHostStub({ exe, nodePath, scriptPath, browser }) {
+// The exe goes to places.mjs binDir() (%LOCALAPPDATA%\Minion\hub\bin), never beside tray/bin/minion: under Program Files that folder is read-only.
+function compileHostStub({ exe, nodePath, scriptPath, browser, run = execFileSync }) {
   const template = path.join(path.dirname(fileURLToPath(import.meta.url)), "bin", "minion-host.cs");
   let source = fs.readFileSync(template, "utf8");
   source = source.replaceAll("MINION_NODE_PATH", csLiteral(nodePath));
@@ -117,7 +116,7 @@ function compileHostStub({ exe, nodePath, scriptPath, browser }) {
   // csc would write through a symlink planted at the exe path.
   if (prior?.isSymbolicLink()) fs.unlinkSync(exe);
   try {
-    execFileSync(CSC, ["/nologo", "/target:exe", "/out:" + exe, csPath], { windowsHide: true, stdio: "pipe" });
+    run(CSC, ["/nologo", "/target:exe", "/out:" + exe, csPath], { windowsHide: true, stdio: "pipe" });
   } finally {
     fs.rmSync(csPath, { force: true });
   }
@@ -140,13 +139,16 @@ function writeHostManifest(file, body) {
 
 // Returns { code: 2 } when the browser's hive is absent. Writes the manifest, the exe, and one
 // HKCU default value when the hive is there. Darwin's Library manifests stay in tray/bin/minion.
-export function installBrowserHost({ browser, nodePath, scriptPath, origin, gecko }) {
-  if (process.platform !== "win32") throw notShipped();
+// `platform`, `env` and `run` (reg.exe and csc.exe) are parameters so a test on any OS stubs them (spec test 5).
+export function installBrowserHost({ browser, nodePath, scriptPath, origin, gecko, platform = process.platform, env = process.env, run = execFileSync }) {
+  if (platform !== "win32") throw notShipped();
   const product = BROWSER_HIVE[browser];
-  if (!product || !hiveExists(product)) return { code: 2 };
-  const exe = path.join(path.dirname(scriptPath), `host-${browser}.exe`);
-  const manifestFile = path.join(path.dirname(scriptPath), `host-${browser}.json`);
-  compileHostStub({ exe, nodePath, scriptPath, browser });
+  if (!product || !hiveExists(product, run)) return { code: 2 };
+  const dir = binDir({ env, platform });
+  fs.mkdirSync(dir, { recursive: true });
+  const exe = path.join(dir, `host-${browser}.exe`);
+  const manifestFile = path.join(dir, `host-${browser}.json`);
+  compileHostStub({ exe, nodePath, scriptPath, browser, run });
   const manifest = {
     name: HOST_NAME,
     description: "Minion: the browser reports usage, AI tabs and clicked pages to the app on this computer.",
@@ -156,7 +158,7 @@ export function installBrowserHost({ browser, nodePath, scriptPath, origin, geck
   };
   writeHostManifest(manifestFile, JSON.stringify(manifest, null, 2) + "\n");
   const key = `${product}\\NativeMessagingHosts\\${HOST_NAME}`;
-  execFileSync(REG, ["add", key, "/ve", "/d", manifestFile, "/f"], { windowsHide: true, stdio: "pipe" });
+  run(REG, ["add", key, "/ve", "/d", manifestFile, "/f"], { windowsHide: true, stdio: "pipe" });
   return { code: 0, exe, manifest: manifestFile };
 }
 
@@ -398,7 +400,7 @@ function secretPath(service, account) {
   if (badSegment(service)) return null;
   if (account && badSegment(String(account))) return null;
   const base = account ? String(account) : "user";
-  return path.join(usageRoot(), "secrets", service, `${base}.bin`);
+  return path.join(dataDir(), "secrets", service, `${base}.bin`);
 }
 
 function entropyAccount(account) {
@@ -620,7 +622,7 @@ export async function credentialAdd(service, id, secret) {
   await securityStdin(darwinSecurityPlan("add", service, id, secret));
 }
 
-// IAHP_USAGE_TRASH wins on every platform, so a check never touches the real bin.
+// MINION_TRASH wins on every platform, so a check never touches the real bin.
 // Darwin otherwise keeps ~/.Trash. Windows sends the directory to the Recycle Bin.
 // The three-argument DeleteDirectory is the one that takes RecycleOption; the others delete permanently.
 // OnlyErrorDialogs is that overload's UIOption. A confirm dialog would stall remove.
@@ -639,7 +641,7 @@ const TRASH_ENCODED = Buffer.from(TRASH_SCRIPT, "utf16le").toString("base64");
 // Only homes/<id>. A wider path would recycle something that is not an account.
 function accountHomeOrThrow(dir) {
   const abs = path.resolve(String(dir || ""));
-  const homes = path.resolve(path.join(usageRoot(), "homes"));
+  const homes = path.resolve(homesDir());
   const rel = path.relative(homes, abs);
   if (!rel || rel === "." || rel.startsWith("..") || path.isAbsolute(rel)) {
     throw new Error("refusing to remove a folder outside an account home");
@@ -669,7 +671,7 @@ function recycleDirectory(abs) {
 
 export function trashDirectory(dir) {
   const abs = accountHomeOrThrow(dir);
-  const override = process.env.IAHP_USAGE_TRASH;
+  const override = process.env.MINION_TRASH;
   if (override) {
     moveIntoFolder(abs, override);
     return;
@@ -682,7 +684,7 @@ export function trashDirectory(dir) {
   recycleDirectory(abs);
 }
 
-const APP_USER_MODEL_ID = "com.iahp.minion.app";
+const APP_USER_MODEL_ID = APP_ID;
 const CSC = "C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe";
 const HUB_PIPE = /^\\\\\.\\pipe\\minion-[0-9a-f]{16}$/;
 

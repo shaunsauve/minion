@@ -10,13 +10,14 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 import { ANY_MARKER, byId, CATALOG, filesFor, lineOf, markerOf, optionsFor } from "./injectables.mjs";
 import { INSTRUCTIONS, libraryFile } from "./roots.mjs";
+import { injectablesDir } from "../places.mjs";
 
 const MAX_READ = 2_000_000;
 export const BAK = ".minion-bak";
 
 // Copies an injectable's assets into <home>/.minion/<id>/, writing a file only when its bytes differ (idempotent).
 export async function installAssets(home, entry, assetsDir, opts = optionsFor(null, entry.id)) {
-  const dest = path.join(home, ".minion", entry.id), files = filesFor(entry, opts);
+  const dest = path.join(injectablesDir({ home }), entry.id), files = filesFor(entry, opts);
   if (!files.length) return [];
   await fsp.mkdir(dest, { recursive: true });
   const done = [];
@@ -39,7 +40,7 @@ export async function assetStatus(home, entry, assetsDir, opts = optionsFor(null
   for (const f of filesFor(entry, opts)) {
     let src = null, cur = null;
     try { src = await fsp.readFile(path.join(assetsDir, entry.id, f.name)); } catch { /* the app ships without it: reported stale */ }
-    try { cur = await fsp.readFile(path.join(home, ".minion", entry.id, f.name)); } catch { /* not installed */ }
+    try { cur = await fsp.readFile(path.join(injectablesDir({ home }), entry.id, f.name)); } catch { /* not installed */ }
     files.push({ name: f.name, state: !cur ? "missing" : src && cur.equals(src) ? "current" : "stale" });
   }
   const state = !files.length ? "none" : files.every((f) => f.state === "current") ? "current" : files.some((f) => f.state === "current" || f.state === "stale") ? "stale" : "missing";
