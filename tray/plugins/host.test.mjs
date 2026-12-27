@@ -975,7 +975,7 @@ test("T-SCHED-WHERE: projects.add / ui.pickFolder; write includes list (v)", asy
   assert.equal(schedPkg.minion.permissions.projects, "write");
   assert.deepEqual(describePermissions({ projects: "write" }), ["Read and add to your projects list"]);
   assert.deepEqual(describePermissions({ projects: "read" }), ["Read your projects list"]);
-  assert.match(editorHtml, />Agents</);
+  assert.match(editorHtml, />Sessions</);
   assert.match(editorHtml, />Projects</);
   assert.match(editorHtml, />New</);
   assert.match(editorHtml, />Folder</);

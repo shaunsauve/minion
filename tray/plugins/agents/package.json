@@ -56,7 +56,7 @@
         },
         {
           "id": "agents",
-          "label": "Agents",
+          "label": "Sessions",
           "icon": "icon.svg",
           "color": "#30b0c7",
           "page": "page.html",
@@ -64,7 +64,7 @@
         },
         {
           "id": "agent",
-          "label": "Agent",
+          "label": "Session",
           "icon": "icon.svg",
           "color": "#30b0c7",
           "page": "agent.html",
