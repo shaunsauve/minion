@@ -52,7 +52,7 @@ import { doubleClickWaitMs, hideDock, hubAddress, placeNearTray, prepareNotifier
 import { PROVIDERS, accountStatus, cliLogins, signInSpec, identityOf, loginOf, addAccount, defaultName, importLogins, importOffer, importPending, paneRows, readAccounts, reauthAccount, removeAccount, renameAccount, saveKey, setRenewal, clearRenewal, skipImport } from "./usage/sources.mjs";
 import { cacheDir, dataDir, injectablesDir, logsDir, overridden, retiredEnv, tallyDir, userDataDir } from "./places.mjs";
 
-// N5: a retired variable (IAHP_*, MINION_USER_DATA) stops the launch before anything is read or written, so a stale isolation line never falls
+// N5: a retired variable (tray/places.mjs retiredEnv) stops the launch before anything is read or written, so a stale isolation line never falls
 // through to the operator's real folders.
 { const retired = retiredEnv(process.env); if (retired) { process.stderr.write(retired + "\n"); process.exit(1); } }
 

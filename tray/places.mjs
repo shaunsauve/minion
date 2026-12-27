@@ -2,7 +2,7 @@
 // { env, home, platform } so a test asks "where would this go?" without swapping HOME or setting process.env.
 // It imports nothing but node:os and node:path on purpose: the sandboxed plugins and bin/minion import it, and neither may pull in Electron or the
 // usage module.
-// Slice 1 of T-IAHP-SCRUB: the names are final and every caller reads them here, but the defaults are still today's folders. Slice 4 switches
+// Slice 1 of the names scrub (docs/specs/minion-names.md § Build slices): the names are final and every caller reads them here, but the defaults are still today's folders. Slice 4 switches
 // dataDir/userDataDir/cacheDir/injectablesDir to Application Support, Caches and the data dir together with the one-time move
 // (tray/places/migrate.mjs); changing a default here before that move would make a running install read an empty folder.
 // See also:
@@ -25,7 +25,7 @@ const at = ({ env = process.env, home = os.homedir(), platform = process.platfor
 // slice 4, when they move into the data dir; until then they stay under the (swappable) home, as today.
 export const overridden = (o) => Boolean(at(o).env.MINION_DATA_DIR);
 
-// Accounts, plans, levels, history, hub records, account homes, host wrappers. Today: ~/.config/iahp-usage.
+// Accounts, plans, levels, history, hub records, account homes, host wrappers.
 export function dataDir(o) {
   const { env, home } = at(o);
   return env.MINION_DATA_DIR || path.join(home, ".config", "iahp-usage");
@@ -75,9 +75,10 @@ function localAppData({ env, home }) {
   return env.LOCALAPPDATA || path.join(home, "AppData", "Local");
 }
 
-// N5: a retired variable stops the launch. Without it a stale IAHP_USAGE_ROOT=/tmp/x launch would silently fall through to the operator's real
-// data, and agents have exported these names for weeks. MINION_USER_DATA is retired the same way: it was the other isolation variable, and a
-// launch that still sets it alone would write the real folders. Deleted with tray/places/migrate.mjs (spec § Proposed, not built).
+// N5: a retired variable stops the launch. Without it a launch line that still names an old override would silently fall through to the
+// operator's real data, and agents have exported these names for weeks. The old userData override is retired the same way (pm, 2026-12-27): it
+// was the other isolation variable. Any name with the old prefix trips, listed or not. Deleted with tray/places/migrate.mjs (spec § Proposed,
+// not built).
 const RETIRED = {
   IAHP_USAGE_ROOT: "MINION_DATA_DIR",
   MINION_USER_DATA: "MINION_DATA_DIR",

@@ -64,7 +64,7 @@ test("(b) a 429 on account A holds A back and not B", async () => {
 });
 
 test("(c) a home with no login is not signed in, even though ~/.claude holds one", async () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "iahp-usage-test-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "minion-data-test-"));
   const was = process.env.MINION_DATA_DIR;
   process.env.MINION_DATA_DIR = root;
   try {
@@ -91,7 +91,7 @@ test("(c) a home with no login is not signed in, even though ~/.claude holds one
 
 // The rest of what E35.1 builds: R3, R4, R7, the accounts.json shape, Migration, and R1 for each provider.
 async function inScratch(fn) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "iahp-usage-test-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "minion-data-test-"));
   const was = { root: process.env.MINION_DATA_DIR, trash: process.env.MINION_TRASH };
   process.env.MINION_DATA_DIR = path.join(root, "usage");
   process.env.MINION_TRASH = path.join(root, "trash");

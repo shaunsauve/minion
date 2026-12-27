@@ -1,4 +1,4 @@
-// NO-FOLD: contract. T-IAHP-SCRUB slice 1 (docs/specs/minion-names.md § The test that fails today, tests 1, 2 and 5; A417, A419, A420): one
+// NO-FOLD: contract. The names scrub, slice 1 (docs/specs/minion-names.md § The test that fails today, tests 1, 2 and 5; A417, A419, A420): one
 // definition of every folder and id, the N5 tripwire at each entry point, and the Windows host under its real name in per-machine app data.
 // The default-path assertion of test 1 waits for slice 4, when the defaults move with the data.
 import assert from "node:assert/strict";
@@ -23,8 +23,11 @@ test("one id, one definition of each folder, and MINION_DATA_DIR holds everythin
   for (const [fn, want] of [[dataDir, "/tmp/mx"], [userDataDir, "/tmp/mx"], [logsDir, "/tmp/mx/Logs"], [cacheDir, "/tmp/mx/Caches"], [binDir, "/tmp/mx/hub/bin"]]) {
     assert.equal(fn({ env, home: "/Users/x", platform: "darwin" }), want, fn.name);
   }
-  // Every .mjs/.cjs and bin/minion outside places.mjs (and the migration module, slice 3) spells none of the places or ids itself.
-  const spelled = /["'](iahp-usage|minion-watch|\.minion)["']|["']Logs["'],\s*["']Minion["']|["']com\.(iahp|snowcreeksoftware)\.minion/;
+  // Every .mjs/.cjs and bin/minion outside places.mjs (and the migration module, slice 3) spells none of the places or ids itself. The names
+  // come from places.mjs, so this file does not spell them either.
+  const at = { env: {}, home: "/h", platform: "darwin" };
+  const quoted = [path.basename(dataDir(at)), path.basename(userDataDir(at)), ".minion", APP_ID].map((n) => `["'\`]${n.replace(/\./g, "\\.")}(["'\`]|\\.json)`);
+  const spelled = new RegExp([...quoted, `["']Logs["'],\\s*["']Minion["']`].join("|"));
   const hits = [];
   const walk = (dir) => {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
