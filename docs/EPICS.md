@@ -5909,6 +5909,7 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 **pm assumptions (veto any):**
 - Universal AI session does not grow. New noun: **harness extras** (optional bag, keyed by harness id). Absent bag = no extra UI.
 - First slice: **Grok**, on the Activity **agent page** (not the glance, not MCP). Fields architect picks from what `summary.json` / the session folder actually hold that are not prompts or chat (AG7). Grok's session-folder "project" is labeled as Grok's, never as Minion Project.
+- **Rename (same ask, screenshot 2026-12-27):** user-visible **Agents** list → **Sessions**; hidden page **Agent** → **Session**. Plugin id `agents` unchanged. Activity unchanged. Scheduler first-screen source **Agents** → **Sessions**. Ontology: the list is Sessions; "AI session" still used when distinguishing tmux or browser logins. The old "never bare session" line is superseded for this UI.
 - Subagents stay nested under the parent (AG3); they are Grok extras, not a second Minion agent.
 - Claude / Codex / Gemini bags are named in the spec as later slices; this epic does not build them.
 - No new glance row. No prompt text. No `pkill`. Restart after this lands is `just run` (standing 2026-12-27).
