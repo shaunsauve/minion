@@ -1,7 +1,7 @@
 // E80 S5 live leg (docs/specs/agent-proxy.md S4 "Chromium"; A351 A372 A373): the real extension in a sandboxed Chrome for Testing, its real native host, a
 // real hub socket and Browser plugin in THIS process, a private tmux server with stub processes, a fixture form server on 127.0.0.1, and the real `minion browser`
 // command run inside the granted tmux pane. Not a unit test (the name does not end .test.mjs): `node plugins/browser/live-s5.mjs`. One PASS/FAIL line per check.
-// Never touches the operator's browsers or profiles: temp --user-data-dir under /tmp/s5-*, a temp IAHP_USAGE_ROOT, `tmux -L s5-<random>`, 127.0.0.1 only.
+// Never touches the operator's browsers or profiles: temp --user-data-dir under /tmp/s5-*, a temp MINION_DATA_DIR, `tmux -L s5-<random>`, 127.0.0.1 only.
 import cp, { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
@@ -13,6 +13,7 @@ import { createRecords } from "../../hub/records.mjs";
 import { createBrowserLinks, createHub, createOpTable } from "../../hub/server.mjs";
 import { claimHub } from "../../hub/socket.mjs";
 import { hubAddress } from "../../platform.mjs";
+import { HOST_NAME } from "../../places.mjs";
 import { spawnProgram } from "../exec.mjs";
 import { directionsText, lossNotice } from "./directions.mjs";
 import { createPanel } from "./panel.mjs";
@@ -34,7 +35,7 @@ const until = async (fn, ms = 15000, what = "condition") => { const t0 = Date.no
 const root = fs.realpathSync(fs.mkdtempSync("/tmp/s5-"));
 const udd = path.join(root, "udd"), usage = path.join(root, "usage"), bindir = path.join(root, "bin"), proj = path.join(root, "proj");
 for (const d of [udd, usage, bindir, proj, path.join(udd, "NativeMessagingHosts")]) fs.mkdirSync(d, { recursive: true });
-process.env.IAHP_USAGE_ROOT = usage;
+process.env.MINION_DATA_DIR = usage;
 const tsock = `s5-${Math.random().toString(36).slice(2, 8)}`;
 const tmux = (...a) => spawnSync("tmux", ["-L", tsock, ...a], { encoding: "utf8" });
 let chrome = null, claim = null, fixture = null;
@@ -68,7 +69,7 @@ const hub = createHub({ records: createRecords({ dir: path.join(usage, "hub") })
 
 const cli = async (session, tool, args, name = `c${Math.random().toString(36).slice(2, 6)}`) => {
   const f = path.join(root, `${name}.sh`);
-  fs.writeFileSync(f, `#!/bin/sh\nIAHP_USAGE_ROOT='${usage}' '${process.execPath}' '${bin}' browser ${tool} '${JSON.stringify(args)}' >'${root}/${name}.out' 2>'${root}/${name}.err'\necho $? >'${root}/${name}.code'\n`, { mode: 0o755 });
+  fs.writeFileSync(f, `#!/bin/sh\nMINION_DATA_DIR='${usage}' '${process.execPath}' '${bin}' browser ${tool} '${JSON.stringify(args)}' >'${root}/${name}.out' 2>'${root}/${name}.err'\necho $? >'${root}/${name}.code'\n`, { mode: 0o755 });
   const r = tmux("split-window", "-d", "-t", session, f);
   if (r.status !== 0) throw new Error("split-window: " + r.stderr);
   await until(() => fs.existsSync(`${root}/${name}.code`), 30000, `cli ${tool}`);
@@ -92,10 +93,10 @@ try {
   fs.writeFileSync(path.join(bindir, "claude"), `#!/bin/sh\nprintf '\\033[?2004h'\necho stub-up\nstty raw -echo\nexec '${root}/real/claude' '${root}/real/keep.js' '${root}/stdin-'"$(tmux display -p '#S')"\n`, { mode: 0o755 });
   claim = await claimHub(hubAddress(usage), hub.handle, { onClose: hub.closed, lineLimit: hub.lineLimit });
   const wrapper = path.join(root, "host.sh");
-  fs.writeFileSync(wrapper, `#!/bin/sh\nIAHP_USAGE_ROOT='${usage}' exec '${process.execPath}' '${bin}' host --browser chrome "$@"\n`, { mode: 0o755 });
-  fs.writeFileSync(path.join(udd, "NativeMessagingHosts", "com.snowcreeksoftware.minion.json"), JSON.stringify({ name: "com.snowcreeksoftware.minion", description: "s4 sandbox", path: wrapper, type: "stdio", allowed_origins: [callers().origin] }));
+  fs.writeFileSync(wrapper, `#!/bin/sh\nMINION_DATA_DIR='${usage}' exec '${process.execPath}' '${bin}' host --browser chrome "$@"\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(udd, "NativeMessagingHosts", `${HOST_NAME}.json`), JSON.stringify({ name: HOST_NAME, description: "s4 sandbox", path: wrapper, type: "stdio", allowed_origins: [callers().origin] }));
   const cport = 9300 + Math.floor(Math.random() * 500);
-  chrome = spawn(CHROME, [`--user-data-dir=${udd}`, `--load-extension=${path.join(repo, "extension", "apps", "chromium")}`, "--disable-features=DisableLoadExtensionCommandLineSwitch", `--remote-debugging-port=${cport}`, "--remote-debugging-address=127.0.0.1", "--no-first-run", "--no-default-browser-check", "--window-size=1100,800", ...(process.env.HEADED ? [] : ["--headless=new"]), "about:blank"], { stdio: "ignore", env: { ...process.env, IAHP_USAGE_ROOT: usage } });
+  chrome = spawn(CHROME, [`--user-data-dir=${udd}`, `--load-extension=${path.join(repo, "extension", "apps", "chromium")}`, "--disable-features=DisableLoadExtensionCommandLineSwitch", `--remote-debugging-port=${cport}`, "--remote-debugging-address=127.0.0.1", "--no-first-run", "--no-default-browser-check", "--window-size=1100,800", ...(process.env.HEADED ? [] : ["--headless=new"]), "about:blank"], { stdio: "ignore", env: { ...process.env, MINION_DATA_DIR: usage } });
   const ver = await until(async () => (await fetch(`http://127.0.0.1:${cport}/json/version`)).json(), 20000, "chrome up");
   cdp = new Cdp(ver.webSocketDebuggerUrl);
   const extId = callers().origin.slice("chrome-extension://".length, -1);

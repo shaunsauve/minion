@@ -61,7 +61,7 @@ test("A358: links.ask sends the one tool frame, passes only the answer's result,
 
 async function boot(actOp) {
   const root = fs.realpathSync(fs.mkdtempSync("/tmp/mwa-"));
-  process.env.IAHP_USAGE_ROOT = root;
+  process.env.MINION_DATA_DIR = root;
   const links = createBrowserLinks();
   const seen = [];
   const ops = createOpTable({ call: async (plugin, name, args, ctx) => { seen.push({ plugin, name, args, ctx }); return actOp(args, ctx); } });
@@ -121,7 +121,7 @@ const WRAP = (p) => ({ ok: true, result: { src: "plugin:browser", kind: "browser
 const JPEG = Buffer.from("fake-jpeg-bytes").toString("base64");
 
 function mcpSession(root) {
-  const child = spawn(process.execPath, [path.join(here, "mcp.mjs")], { env: { ...process.env, IAHP_USAGE_ROOT: root, CLAUDE_CONFIG_DIR: "/nonexistent" }, stdio: ["pipe", "pipe", "pipe"] });
+  const child = spawn(process.execPath, [path.join(here, "mcp.mjs")], { env: { ...process.env, MINION_DATA_DIR: root, CLAUDE_CONFIG_DIR: "/nonexistent" }, stdio: ["pipe", "pipe", "pipe"] });
   const pending = new Map();
   let buf = "", n = 0;
   child.stdout.on("data", (d) => { buf += d; let i; while ((i = buf.indexOf("\n")) >= 0) { const m = JSON.parse(buf.slice(0, i)); buf = buf.slice(i + 1); pending.get(m.id)?.(m); } });
@@ -163,7 +163,7 @@ test("A364: a refusal is an MCP error carrying the sentence; with Minion off the
 });
 
 function cli(root, args) {
-  const p = spawn(process.execPath, [path.join(here, "..", "bin", "minion"), "browser", ...args], { env: { ...process.env, IAHP_USAGE_ROOT: root }, stdio: ["ignore", "pipe", "pipe"] });
+  const p = spawn(process.execPath, [path.join(here, "..", "bin", "minion"), "browser", ...args], { env: { ...process.env, MINION_DATA_DIR: root }, stdio: ["ignore", "pipe", "pipe"] });
   let out = "", err = "";
   p.stdout.on("data", (d) => { out += d; }); p.stderr.on("data", (d) => { err += d; });
   return new Promise((resolve) => p.on("close", (code) => resolve({ code, out, err, pid: p.pid })));

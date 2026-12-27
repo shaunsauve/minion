@@ -14,7 +14,7 @@ const fxShort = makeFixture({ short: true }); // a socket path must stay under 1
 
 function session(f = fx) {
   const child = spawn(process.execPath, [path.join(here, "mcp.mjs")], {
-    env: { ...process.env, IAHP_USAGE_ROOT: f.root, CLAUDE_CONFIG_DIR: f.claudeDir, MINION_USER_DATA: path.join(f.base, "userData") },
+    env: { ...process.env, MINION_DATA_DIR: f.root, CLAUDE_CONFIG_DIR: f.claudeDir },
     stdio: ["pipe", "pipe", "pipe"],
   });
   let buf = "";

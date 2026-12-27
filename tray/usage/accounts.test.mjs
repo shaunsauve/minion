@@ -65,8 +65,8 @@ test("(b) a 429 on account A holds A back and not B", async () => {
 
 test("(c) a home with no login is not signed in, even though ~/.claude holds one", async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "iahp-usage-test-"));
-  const was = process.env.IAHP_USAGE_ROOT;
-  process.env.IAHP_USAGE_ROOT = root;
+  const was = process.env.MINION_DATA_DIR;
+  process.env.MINION_DATA_DIR = root;
   try {
     const asked = [];
     const login = JSON.stringify({ claudeAiOauth: { accessToken: "cli-token", expiresAt: Date.now() + 3_600_000 } });
@@ -83,8 +83,8 @@ test("(c) a home with no login is not signed in, even though ~/.claude holds one
     assert.ok(asked.every((s) => /^Claude Code-credentials-[0-9a-f]{8}\//.test(s)), `only the hashed item: ${asked}`);
     assert.equal(await sources.accountStatus(A, { keychain }), "none");
   } finally {
-    if (was === undefined) delete process.env.IAHP_USAGE_ROOT;
-    else process.env.IAHP_USAGE_ROOT = was;
+    if (was === undefined) delete process.env.MINION_DATA_DIR;
+    else process.env.MINION_DATA_DIR = was;
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
@@ -92,13 +92,13 @@ test("(c) a home with no login is not signed in, even though ~/.claude holds one
 // The rest of what E35.1 builds: R3, R4, R7, the accounts.json shape, Migration, and R1 for each provider.
 async function inScratch(fn) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "iahp-usage-test-"));
-  const was = { root: process.env.IAHP_USAGE_ROOT, trash: process.env.IAHP_USAGE_TRASH };
-  process.env.IAHP_USAGE_ROOT = path.join(root, "usage");
-  process.env.IAHP_USAGE_TRASH = path.join(root, "trash");
+  const was = { root: process.env.MINION_DATA_DIR, trash: process.env.MINION_TRASH };
+  process.env.MINION_DATA_DIR = path.join(root, "usage");
+  process.env.MINION_TRASH = path.join(root, "trash");
   try {
-    await fn(process.env.IAHP_USAGE_ROOT);
+    await fn(process.env.MINION_DATA_DIR);
   } finally {
-    for (const [k, v] of [["IAHP_USAGE_ROOT", was.root], ["IAHP_USAGE_TRASH", was.trash]]) {
+    for (const [k, v] of [["MINION_DATA_DIR", was.root], ["MINION_TRASH", was.trash]]) {
       if (v === undefined) delete process.env[k];
       else process.env[k] = v;
     }
@@ -155,7 +155,7 @@ test("remove takes the record, the keychain items and the home, and nothing else
     }
     assert.deepEqual(sources.readAccounts().map((a) => a.id), [keep.id]);
     assert.equal(fs.existsSync(home), false);
-    assert.equal(fs.readdirSync(process.env.IAHP_USAGE_TRASH).length, 1);
+    assert.equal(fs.readdirSync(process.env.MINION_TRASH).length, 1);
     assert.deepEqual(deleted, [[sources.claudeService(home), ""], ["minion-plan", gone.id], ["iahp-plan", gone.id]]);
     assert.ok(fs.existsSync(sources.homeOf(keep)));
   }));
@@ -178,9 +178,9 @@ test("re-auth deletes exactly its two keychain items, trashes and remakes its ho
     assert.deepEqual(fs.readdirSync(home), ["config.toml"]);
     assert.match(fs.readFileSync(path.join(home, "config.toml"), "utf8"), /cli_auth_credentials_store = "file"/);
     assert.equal(fs.statSync(home).mode & 0o777, 0o700);
-    const trashed = fs.readdirSync(process.env.IAHP_USAGE_TRASH);
+    const trashed = fs.readdirSync(process.env.MINION_TRASH);
     assert.equal(trashed.length, 1);
-    assert.ok(fs.existsSync(path.join(process.env.IAHP_USAGE_TRASH, trashed[0], "auth.json")));
+    assert.ok(fs.existsSync(path.join(process.env.MINION_TRASH, trashed[0], "auth.json")));
     assert.deepEqual(sources.readAccounts().map((a) => [a.id, a.name]), [[other.id, other.name], [mine.id, "Work"]]);
     assert.ok(fs.existsSync(path.join(sources.homeOf(other), "config.toml")));
 

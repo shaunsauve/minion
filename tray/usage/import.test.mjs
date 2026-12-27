@@ -15,7 +15,7 @@ const FUTURE = Date.now() + 3600_000;
 
 function stub() {
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "mw-imp-"));
-  process.env.IAHP_USAGE_ROOT = path.join(scratch, "usage");
+  process.env.MINION_DATA_DIR = path.join(scratch, "usage");
   const roots = {
     claudeDefault: path.join(scratch, ".claude.json"),
     claudeDomains: path.join(scratch, "domains"),
@@ -107,7 +107,7 @@ test("skip writes an empty accounts.json and the offer is gone; nothing ticked c
   const a = stub();
   assert.ok((await sources.importOffer(a.roots, a.deps)).length > 0);
   await sources.skipImport();
-  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(process.env.IAHP_USAGE_ROOT, "accounts.json"), "utf8")).accounts, []);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(process.env.MINION_DATA_DIR, "accounts.json"), "utf8")).accounts, []);
   assert.equal(sources.importPending(), false);
   assert.ok((await sources.importOffer(a.roots, a.deps)).length > 0); // E35.6: the offer outlives the first launch
 
@@ -115,7 +115,7 @@ test("skip writes an empty accounts.json and the offer is gone; nothing ticked c
   await sources.importOffer(b.roots, b.deps);
   assert.deepEqual(await sources.importLogins([], b.roots, b.deps), []);
   assert.deepEqual(sources.readAccounts(), []);
-  assert.ok(fs.existsSync(path.join(process.env.IAHP_USAGE_ROOT, "accounts.json")));
+  assert.ok(fs.existsSync(path.join(process.env.MINION_DATA_DIR, "accounts.json")));
   assert.equal(sources.importPending(), false);
 });
 
@@ -137,7 +137,7 @@ test("E35.6 (i): importLogins writes importedFrom, the offer row id, on each new
   await sources.importLogins(ids, roots, deps);
   const accounts = sources.readAccounts();
   assert.deepEqual(accounts.map((a) => a.importedFrom).sort(), [...ids].sort());
-  const raw = JSON.parse(fs.readFileSync(path.join(process.env.IAHP_USAGE_ROOT, "accounts.json"), "utf8")).accounts;
+  const raw = JSON.parse(fs.readFileSync(path.join(process.env.MINION_DATA_DIR, "accounts.json"), "utf8")).accounts;
   assert.deepEqual(raw.map((a) => a.importedFrom).sort(), [...ids].sort());
   // an account made by hand has none
   assert.equal("importedFrom" in sources.addAccount("grok", "By hand"), false);
@@ -166,7 +166,7 @@ test("E35.6 (ii): after the first launch importOffer still returns rows; an impo
 
 test("E35.6 (iii): removing that account makes the row enabled again", async () => {
   const { roots, deps, scratch } = stub();
-  process.env.IAHP_USAGE_TRASH = path.join(scratch, "trash");
+  process.env.MINION_TRASH = path.join(scratch, "trash");
   const id = (await sources.importOffer(roots, deps)).find((o) => o.name === "Claude iahp").id;
   const [account] = await sources.importLogins([id], roots, deps);
   const real = sources.keychain.del;
@@ -175,7 +175,7 @@ test("E35.6 (iii): removing that account makes the row enabled again", async () 
     await sources.removeAccount(account.id);
   } finally {
     sources.keychain.del = real;
-    delete process.env.IAHP_USAGE_TRASH;
+    delete process.env.MINION_TRASH;
   }
   const row = (await sources.importOffer(roots, deps)).find((o) => o.id === id);
   assert.equal(row.added, false);
@@ -278,7 +278,7 @@ test("E35.6: an imported account that signs in as someone else is labelled so; o
 
 test("E35.6: a failed import reports which accounts it had made", async () => {
   const { roots, deps, scratch } = stub();
-  process.env.IAHP_USAGE_TRASH = path.join(scratch, "trash");
+  process.env.MINION_TRASH = path.join(scratch, "trash");
   const realDel = sources.keychain.del;
   sources.keychain.del = async () => {}; // the failed MiniMax account is removed again; no real keychain call
   try {
@@ -290,7 +290,7 @@ test("E35.6: a failed import reports which accounts it had made", async () => {
     );
   } finally {
     sources.keychain.del = realDel;
-    delete process.env.IAHP_USAGE_TRASH;
+    delete process.env.MINION_TRASH;
   }
 });
 

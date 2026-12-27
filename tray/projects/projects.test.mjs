@@ -129,7 +129,7 @@ test("statsFor on a plain folder walks it, skipping node_modules, hidden and ven
 // ---- token side (store.mjs) ----
 test("projectsUsed and projectUsage: two repo keys on one folder add up; accounts split; totals by window; cache reads apart; no tokens is empty", () => {
   const dir = path.join(scratch, "usage", "history");
-  process.env.IAHP_USAGE_ROOT = path.join(scratch, "usage");
+  process.env.MINION_DATA_DIR = path.join(scratch, "usage");
   fs.mkdirSync(dir, { recursive: true });
   const now = Date.parse("2026-12-10T12:00:00Z");
   const ln = (h, a, r, s, i, cr = 0) => JSON.stringify({ h, a, r, s, b: "l", l: h.replace("Z", ":30:00Z"), in: i, out: 0, cw: 0, cr, n: 1 });

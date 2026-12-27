@@ -1,7 +1,7 @@
 // E80 S3b live leg (docs/specs/agent-proxy.md S3 "Chromium"; A354 A355 A356 A358 A359 A361 A362 A364 A365): the real extension in a sandboxed Chrome for Testing, its real
 // native host, a real hub socket and Browser plugin in THIS process, a private tmux server with stub processes, and a fixture page on 127.0.0.1.
 // Not a unit test (the name does not end .test.mjs, so `node --test` never runs it): `node plugins/browser/live-s3b.mjs`. It prints one PASS/FAIL line per check.
-// Never touches the operator's browsers or profiles: temp --user-data-dir under /tmp/s3b-*, a temp IAHP_USAGE_ROOT, `tmux -L s3b-<random>`, 127.0.0.1 only.
+// Never touches the operator's browsers or profiles: temp --user-data-dir under /tmp/s3b-*, a temp MINION_DATA_DIR, `tmux -L s3b-<random>`, 127.0.0.1 only.
 import cp, { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
@@ -13,6 +13,7 @@ import { createRecords } from "../../hub/records.mjs";
 import { createBrowserLinks, createHub, createOpTable } from "../../hub/server.mjs";
 import { claimHub } from "../../hub/socket.mjs";
 import { hubAddress } from "../../platform.mjs";
+import { HOST_NAME } from "../../places.mjs";
 import { spawnProgram } from "../exec.mjs";
 import { createPanel } from "./panel.mjs";
 
@@ -29,7 +30,7 @@ const until = async (fn, ms = 15000, what = "condition") => { const t0 = Date.no
 const root = fs.realpathSync(fs.mkdtempSync("/tmp/s3b-"));
 const udd = path.join(root, "udd"), usage = path.join(root, "usage"), bindir = path.join(root, "bin"), proj = path.join(root, "proj");
 for (const d of [udd, usage, bindir, proj, path.join(udd, "NativeMessagingHosts")]) fs.mkdirSync(d, { recursive: true });
-process.env.IAHP_USAGE_ROOT = usage;
+process.env.MINION_DATA_DIR = usage;
 const tsock = `s3b-${Math.random().toString(36).slice(2, 8)}`;
 const tmux = (...a) => spawnSync("tmux", ["-L", tsock, ...a], { encoding: "utf8" });
 let chrome = null, claim = null, fixture = null, ws = null;
@@ -76,7 +77,7 @@ const hub = createHub({ records: createRecords({ dir: path.join(usage, "hub") })
 
 const cli = async (session, tool, args, name = `c${Math.random().toString(36).slice(2, 6)}`) => {
   const f = path.join(root, `${name}.sh`);
-  fs.writeFileSync(f, `#!/bin/sh\nIAHP_USAGE_ROOT='${usage}' '${process.execPath}' '${bin}' browser ${tool} '${JSON.stringify(args)}' >'${root}/${name}.out' 2>'${root}/${name}.err'\necho $? >'${root}/${name}.code'\n`, { mode: 0o755 });
+  fs.writeFileSync(f, `#!/bin/sh\nMINION_DATA_DIR='${usage}' '${process.execPath}' '${bin}' browser ${tool} '${JSON.stringify(args)}' >'${root}/${name}.out' 2>'${root}/${name}.err'\necho $? >'${root}/${name}.code'\n`, { mode: 0o755 });
   const r = tmux("split-window", "-d", "-t", session, f);
   if (r.status !== 0) throw new Error("split-window: " + r.stderr);
   await until(() => fs.existsSync(`${root}/${name}.code`), 30000, `cli ${tool}`);
@@ -95,11 +96,11 @@ try {
 
   // native host manifest where this --user-data-dir will read it (the spec's first unverified check)
   const wrapper = path.join(root, "host.sh");
-  fs.writeFileSync(wrapper, `#!/bin/sh\nIAHP_USAGE_ROOT='${usage}' exec '${process.execPath}' '${bin}' host --browser chrome "$@"\n`, { mode: 0o755 });
-  fs.writeFileSync(path.join(udd, "NativeMessagingHosts", "com.snowcreeksoftware.minion.json"), JSON.stringify({ name: "com.snowcreeksoftware.minion", description: "s3b sandbox", path: wrapper, type: "stdio", allowed_origins: [callers().origin] }));
+  fs.writeFileSync(wrapper, `#!/bin/sh\nMINION_DATA_DIR='${usage}' exec '${process.execPath}' '${bin}' host --browser chrome "$@"\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(udd, "NativeMessagingHosts", `${HOST_NAME}.json`), JSON.stringify({ name: HOST_NAME, description: "s3b sandbox", path: wrapper, type: "stdio", allowed_origins: [callers().origin] }));
 
   const cport = 9300 + Math.floor(Math.random() * 500);
-  chrome = spawn(CHROME, [`--user-data-dir=${udd}`, `--load-extension=${path.join(repo, "extension", "apps", "chromium")}`, "--disable-features=DisableLoadExtensionCommandLineSwitch", `--remote-debugging-port=${cport}`, "--remote-debugging-address=127.0.0.1", "--no-first-run", "--no-default-browser-check", "--window-size=1100,800", ...(process.env.HEADED ? [] : ["--headless=new"]), "about:blank"], { stdio: "ignore", env: { ...process.env, IAHP_USAGE_ROOT: usage } });
+  chrome = spawn(CHROME, [`--user-data-dir=${udd}`, `--load-extension=${path.join(repo, "extension", "apps", "chromium")}`, "--disable-features=DisableLoadExtensionCommandLineSwitch", `--remote-debugging-port=${cport}`, "--remote-debugging-address=127.0.0.1", "--no-first-run", "--no-default-browser-check", "--window-size=1100,800", ...(process.env.HEADED ? [] : ["--headless=new"]), "about:blank"], { stdio: "ignore", env: { ...process.env, MINION_DATA_DIR: usage } });
   const ver = await until(async () => (await fetch(`http://127.0.0.1:${cport}/json/version`)).json(), 20000, "chrome up");
   cdp = new Cdp(ver.webSocketDebuggerUrl);
   const extId = callers().origin.slice("chrome-extension://".length, -1);

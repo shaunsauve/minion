@@ -1,5 +1,5 @@
 // E39c fix round: `install` never writes through a symlink (manifest, wrapper) and refuses from a linked worktree.
-// Scratch HOME and IAHP_USAGE_ROOT; the worktree case runs a copy of bin/minion inside a scratch git repo.
+// Scratch HOME and MINION_DATA_DIR; the worktree case runs a copy of bin/minion inside a scratch git repo.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -19,7 +19,7 @@ test("install --browser replaces a symlink at the manifest and at the wrapper in
   fs.mkdirSync(mdir, { recursive: true }); fs.mkdirSync(bdir, { recursive: true });
   fs.symlinkSync(victim, path.join(mdir, "com.snowcreeksoftware.minion.json"));
   fs.symlinkSync(victim, path.join(bdir, "host-chrome"));
-  const r = spawnSync(process.execPath, [bin, "install", "--browser", "chrome"], { env: { ...process.env, HOME: home, IAHP_USAGE_ROOT: root }, encoding: "utf8" });
+  const r = spawnSync(process.execPath, [bin, "install", "--browser", "chrome"], { env: { ...process.env, HOME: home, MINION_DATA_DIR: root }, encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
   assert.equal(fs.readFileSync(victim, "utf8"), "precious\n");
   assert.equal(fs.statSync(victim).mode & 0o777, 0o644, "the target was not chmodded");

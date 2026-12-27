@@ -12,8 +12,8 @@ import { repos } from "./store.mjs";
 const scratch = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mw-logs-")));
 let n = 0;
 function fresh() {
-  process.env.IAHP_USAGE_ROOT = path.join(scratch, `usage${n++}`);
-  return path.join(process.env.IAHP_USAGE_ROOT, "history");
+  process.env.MINION_DATA_DIR = path.join(scratch, `usage${n++}`);
+  return path.join(process.env.MINION_DATA_DIR, "history");
 }
 const NOW = Date.parse("2026-12-07T12:00:00Z");
 const write = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); };

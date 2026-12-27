@@ -9,8 +9,8 @@ import { knownRepoNames, query, record, recordNames, repos, trim, usageOverview,
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "mw-history-"));
 let n = 0;
 function fresh() {
-  process.env.IAHP_USAGE_ROOT = path.join(scratch, `r${n++}`);
-  return path.join(process.env.IAHP_USAGE_ROOT, "history");
+  process.env.MINION_DATA_DIR = path.join(scratch, `r${n++}`);
+  return path.join(process.env.MINION_DATA_DIR, "history");
 }
 const T = (s) => Date.parse(s);
 const lines = (file) => fs.readFileSync(file, "utf8").trim().split("\n").map((l) => JSON.parse(l));

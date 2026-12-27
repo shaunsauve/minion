@@ -163,7 +163,7 @@ test("counting: each recorded repo path goes to the deepest copy containing it, 
 
 test("a token line is never counted twice: nested paths, a worktree under its main checkout, two copies with one name (per-repo totals and the chart totals agree with the lines)", () => {
   const dir = path.join(scratch, "usage2", "history");
-  process.env.IAHP_USAGE_ROOT = path.join(scratch, "usage2");
+  process.env.MINION_DATA_DIR = path.join(scratch, "usage2");
   fs.mkdirSync(dir, { recursive: true });
   const now = Date.parse("2026-12-10T12:00:00Z");
   const ln = (h, a, r, s, i) => JSON.stringify({ h, a, r, s, b: "l", l: h.replace("Z", ":30:00Z"), in: i, out: 0, cw: 0, cr: 0, n: 1 });

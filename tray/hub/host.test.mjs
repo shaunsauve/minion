@@ -47,7 +47,7 @@ function unframe(buf) {
 }
 
 function host(root, args, input, { end = true } = {}) {
-  const p = spawn(process.execPath, [bin, "host", ...args], { env: { ...process.env, IAHP_USAGE_ROOT: root }, stdio: ["pipe", "pipe", "pipe"] });
+  const p = spawn(process.execPath, [bin, "host", ...args], { env: { ...process.env, MINION_DATA_DIR: root }, stdio: ["pipe", "pipe", "pipe"] });
   const out = [];
   p.stdout.on("data", (d) => out.push(d));
   p.stdin.on("error", () => {});
@@ -113,7 +113,7 @@ import { createBrowserLinks, createHub, createOpTable } from "./server.mjs";
 
 test("BR9: a port that says hello gets a link; an open from the hub reaches the extension, its answer reaches the hub caller, and a record on the same port still relays", async () => {
   const root = fs.realpathSync(fs.mkdtempSync("/tmp/mwl-"));
-  process.env.IAHP_USAGE_ROOT = root;
+  process.env.MINION_DATA_DIR = root;
   const links = createBrowserLinks();
   const ops = createOpTable({ call: async (_plugin, _name, args) => ({ ...(await links.open(args.profile, args.url)), label: "Work" }) });
   ops.register("browser_open", "browser");
@@ -184,7 +184,7 @@ test("BR9: a port that says hello gets a link; an open from the hub reaches the 
 // ---- E80 S3a (docs/specs/agent-proxy.md "Where the code differs", A358): the tool call goes down, its answer comes back up at up to 1 MB ----
 test("E80 S3a: a tool call and a log line go down with known fields only; a 1 MB tool answer goes up to the hub; a 65 KB record and a 2 MB frame are still refused", async () => {
   const root = fs.realpathSync(fs.mkdtempSync("/tmp/mwt-"));
-  process.env.IAHP_USAGE_ROOT = root;
+  process.env.MINION_DATA_DIR = root;
   const upLines = [];
   let linkConn = null;
   const server = net.createServer((c) => {
@@ -286,8 +286,8 @@ test("T-HUB-VERSION: with MIN_WIRE at 2 a frame with no v, or v 1, gets the olde
   const s = await stub();
   const { PassThrough } = await import("node:stream");
   const { runHost } = await import("./host.mjs");
-  const before = process.env.IAHP_USAGE_ROOT;
-  process.env.IAHP_USAGE_ROOT = s.root;
+  const before = process.env.MINION_DATA_DIR;
+  process.env.MINION_DATA_DIR = s.root;
   try {
     const input = new PassThrough();
     const output = new PassThrough();
@@ -306,7 +306,7 @@ test("T-HUB-VERSION: with MIN_WIRE at 2 a frame with no v, or v 1, gets the olde
     assert.equal(replies.find((r) => r.id === 4).error, OLDER);
     assert.equal(connects.length, 0, "a refused hello opens no link");
   } finally {
-    if (before === undefined) delete process.env.IAHP_USAGE_ROOT; else process.env.IAHP_USAGE_ROOT = before;
+    if (before === undefined) delete process.env.MINION_DATA_DIR; else process.env.MINION_DATA_DIR = before;
   }
   assert.equal(s.got.length, 0, "nothing was relayed");
   await s.close();
@@ -319,8 +319,8 @@ test("T-EXT-EASY H16: with a store id the store origin is relayed and the manife
   const { PassThrough } = await import("node:stream");
   const { runHost } = await import("./host.mjs");
   const { hostManifest } = await import("./register.mjs");
-  const before = process.env.IAHP_USAGE_ROOT;
-  process.env.IAHP_USAGE_ROOT = s.root;
+  const before = process.env.MINION_DATA_DIR;
+  process.env.MINION_DATA_DIR = s.root;
   try {
     const run = (origin, storeId) => {
       const input = new PassThrough(), output = new PassThrough();
@@ -333,7 +333,7 @@ test("T-EXT-EASY H16: with a store id the store origin is relayed and the manife
     assert.equal(await run(`chrome-extension://${STORE}/`, null), 1, "with no store id the same origin is refused");
     assert.equal(s.got.length, 1);
   } finally {
-    if (before === undefined) delete process.env.IAHP_USAGE_ROOT; else process.env.IAHP_USAGE_ROOT = before;
+    if (before === undefined) delete process.env.MINION_DATA_DIR; else process.env.MINION_DATA_DIR = before;
   }
   assert.deepEqual(hostManifest("chrome", "/w", { storeId: STORE }).allowed_origins, [ORIGIN, `chrome-extension://${STORE}/`]);
   assert.deepEqual(hostManifest("chrome", "/w", { storeId: null }).allowed_origins, [ORIGIN]);

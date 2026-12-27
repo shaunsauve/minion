@@ -9,7 +9,7 @@ import { createSignIn, resolveCli, SIGNIN_ERRORS } from "./signin.mjs";
 import * as sources from "./sources.mjs";
 
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "mw-signin-"));
-process.env.IAHP_USAGE_ROOT = path.join(scratch, "usage");
+process.env.MINION_DATA_DIR = path.join(scratch, "usage");
 const fake = path.join(scratch, "fake-cli.mjs");
 fs.writeFileSync(fake, `
 const mode = process.argv[2];

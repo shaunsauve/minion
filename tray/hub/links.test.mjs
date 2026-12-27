@@ -1,5 +1,5 @@
 // E39 slice C, "How reported usage joins an account" and H10: a web usage report becomes a plan line with src "web"
-// once its site (and the site's hashed user, acct) is linked to one account. Temp IAHP_USAGE_ROOT, settable clock.
+// once its site (and the site's hashed user, acct) is linked to one account. Temp MINION_DATA_DIR, settable clock.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -11,7 +11,7 @@ import { createRecords } from "./records.mjs";
 
 const T0 = Date.parse("2026-12-07T12:00:00Z");
 function setup(accounts) {
-  process.env.IAHP_USAGE_ROOT = fs.mkdtempSync(path.join(os.tmpdir(), "mw-links-"));
+  process.env.MINION_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "mw-links-"));
   const links = createLinks({ accounts: () => accounts });
   const rec = createRecords({ dir: hubDir(), now: () => T0, onUsage: links.report });
   return { links, rec };

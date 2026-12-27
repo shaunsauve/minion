@@ -15,7 +15,7 @@ const short = () => fs.realpathSync(fs.mkdtempSync("/tmp/mwh-"));
 
 async function boot() {
   const fx = makeFixture({ short: true });
-  process.env.IAHP_USAGE_ROOT = fx.root;
+  process.env.MINION_DATA_DIR = fx.root;
   const dir = path.join(fx.root, "hub");
   const live = {
     windows: () => ({ a1: { "5h": [70, "2026-12-07T15:00:00Z"] } }),
@@ -30,7 +30,7 @@ async function boot() {
 
 test("activity and events over the socket: off/silent are not errors; events is the Phone log (A216, A217)", async () => {
   const fx = makeFixture({ short: true });
-  process.env.IAHP_USAGE_ROOT = fx.root;
+  process.env.MINION_DATA_DIR = fx.root;
   const userData = path.join(fx.base, "userData");
   const services = {
     has: async (name) => name === "activity.now" && services.present,
@@ -138,7 +138,7 @@ const lineReader = (conn) => {
 
 async function bootOps() {
   const fx = makeFixture({ short: true });
-  process.env.IAHP_USAGE_ROOT = fx.root;
+  process.env.MINION_DATA_DIR = fx.root;
   const links = createBrowserLinks();
   const seen = [];
   const ops = createOpTable({
@@ -266,7 +266,7 @@ test("E50: an op name is a plain name a plugin declared; built-in names and a se
 
 test("SC18: plugin op ctx includes cwd from the MCP args", async () => {
   const fx = makeFixture({ short: true });
-  process.env.IAHP_USAGE_ROOT = fx.root;
+  process.env.MINION_DATA_DIR = fx.root;
   const seen = [];
   const ops = createOpTable({
     call: async (plugin, name, args, ctx) => { seen.push({ plugin, name, args, ctx }); return { ok: true }; },
@@ -285,7 +285,7 @@ test("SC18: plugin op ctx includes cwd from the MCP args", async () => {
 
 test("S1: the five schedule ops refuse a non-agent caller with the spec's sentence and refuse a pid argument; other ops keep their wording", async () => {
   const fx = makeFixture({ short: true });
-  process.env.IAHP_USAGE_ROOT = fx.root;
+  process.env.MINION_DATA_DIR = fx.root;
   const seen = [];
   const ops = createOpTable({ call: async (plugin, name, args, ctx) => { seen.push({ name, args, ctx }); return { ok: true }; } });
   const five = ["schedule_list", "schedule_preview", "schedule_add", "schedule_update", "schedule_remove"];

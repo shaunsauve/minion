@@ -1,4 +1,4 @@
-// Shared by ops.test.mjs and mcp.test.mjs: one fixture IAHP_USAGE_ROOT. Nothing here touches the operator's folders.
+// Shared by ops.test.mjs and mcp.test.mjs: one fixture MINION_DATA_DIR. Nothing here touches the operator's folders.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";

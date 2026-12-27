@@ -7,9 +7,8 @@ import { makeFixture, NOW } from "./fixture.mjs";
 import { call } from "./ops.mjs";
 
 const fx = makeFixture();
-process.env.IAHP_USAGE_ROOT = fx.root;
-process.env.MINION_USER_DATA = path.join(fx.base, "userData");
-const ctx = { now: NOW, home: fx.base, env: { CLAUDE_CONFIG_DIR: fx.claudeDir, MINION_USER_DATA: process.env.MINION_USER_DATA }, cwd: fx.base, userData: process.env.MINION_USER_DATA };
+process.env.MINION_DATA_DIR = fx.root;
+const ctx = { now: NOW, home: fx.base, env: { CLAUDE_CONFIG_DIR: fx.claudeDir, MINION_DATA_DIR: fx.root }, cwd: fx.base, userData: path.join(fx.base, "userData") };
 
 test("usage answers the newest plan line per account, with levels, offline", async () => {
   const r = await call("usage", {}, ctx);
@@ -133,7 +132,7 @@ test("events is Phone /v1/events kinds; empty log is []; hub records event is no
 // E39 slice C, H10: a newer browser-reported line never hides the fetched windows; it is added under its web key.
 test("offline usage: a web plan line is added beside the fetched windows, not in place of them (hub H10)", async () => {
   const fx = makeFixture();
-  process.env.IAHP_USAGE_ROOT = fx.root;
+  process.env.MINION_DATA_DIR = fx.root;
   fs.appendFileSync(path.join(fx.root, "history", "plan-2026-12.jsonl"), JSON.stringify({ t: "2026-12-07T11:58:00Z", a: "g1", w: { "web chat": [64, "2026-12-07T14:00:00Z"] }, src: "web" }) + "\n");
   const r = await call("usage", { account: "g1" }, { now: NOW });
   const keys = r.accounts[0].windows.map((w) => [w.key, w.left, w.src ?? "fetched"]);
@@ -142,7 +141,7 @@ test("offline usage: a web plan line is added beside the fetched windows, not in
 });
 
 test("usage and whoami carry the lines in force; offline they come from levels.json, which main keeps in step with Appearance", async () => {
-  const file = path.join(process.env.IAHP_USAGE_ROOT, "levels.json");
+  const file = path.join(process.env.MINION_DATA_DIR, "levels.json");
   try {
     let r = await call("usage", {}, ctx);
     assert.deepEqual(r.levels, { warn: 20, bad: 10 });

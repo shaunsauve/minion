@@ -12,7 +12,7 @@ import { createRecords } from "../../hub/records.mjs";
 import { createBrowserLinks, createHub, createOpTable } from "../../hub/server.mjs";
 import { claimHub } from "../../hub/socket.mjs";
 import { hubAddress } from "../../platform.mjs";
-import { usageRoot } from "../../usage/sources.mjs";
+import { dataDir } from "../../places.mjs";
 import { spawnProgram } from "../exec.mjs";
 import { createPanel } from "./panel.mjs";
 
@@ -27,7 +27,7 @@ test("A353/A364 (private tmux): `minion browser tabs '{}'` run inside the grante
   const dir = fs.realpathSync(fs.mkdtempSync("/tmp/s3d-"));
   const proj = path.join(dir, "proj"), bindir = path.join(dir, "bin");
   fs.mkdirSync(proj); fs.mkdirSync(bindir);
-  process.env.IAHP_USAGE_ROOT = dir;
+  process.env.MINION_DATA_DIR = dir;
   let claim = null, link = null;
   try {
     fs.writeFileSync(path.join(bindir, "claude"), "#!/bin/sh\nexec sleep 300\n", { mode: 0o755 });
@@ -38,7 +38,7 @@ test("A353/A364 (private tmux): `minion browser tabs '{}'` run inside the grante
     const ops = createOpTable({ call: async (_plugin, name, args, ctx) => (name === "browser_act" ? panel.act(args, ctx) : panel.request(args.req, args.args, args.profile)) });
     ops.register("browser_act", "browser"); ops.register("browser_panel", "browser");
     const hub = createHub({ records: createRecords({ dir: path.join(dir, "hub") }), live: { windows: () => ({}), checkedAt: () => null, notBefore: () => null }, ops, links });
-    const hubSock = hubAddress(usageRoot());
+    const hubSock = hubAddress(dataDir());
     claim = await claimHub(hubSock, hub.handle, { onClose: hub.closed });
 
     // the fake browser: a linked connection that answers every tool frame and records it
@@ -68,7 +68,7 @@ test("A353/A364 (private tmux): `minion browser tabs '{}'` run inside the grante
     // a command run in a SECOND pane of the granted session, and one in another private session
     const script = (name) => {
       const f = path.join(dir, `${name}.sh`);
-      fs.writeFileSync(f, `#!/bin/sh\nIAHP_USAGE_ROOT='${dir}' '${process.execPath}' '${bin}' browser tabs '{}' >'${dir}/${name}.out' 2>'${dir}/${name}.err'\necho $? >'${dir}/${name}.code'\n`, { mode: 0o755 });
+      fs.writeFileSync(f, `#!/bin/sh\nMINION_DATA_DIR='${dir}' '${process.execPath}' '${bin}' browser tabs '{}' >'${dir}/${name}.out' 2>'${dir}/${name}.err'\necho $? >'${dir}/${name}.code'\n`, { mode: 0o755 });
       return f;
     };
     const until = async (f) => { for (let i = 0; i < 300 && !fs.existsSync(f); i++) await new Promise((r) => setTimeout(r, 50)); assert.ok(fs.existsSync(f), `${f} appeared`); };
@@ -83,7 +83,7 @@ test("A353/A364 (private tmux): `minion browser tabs '{}'` run inside the grante
     assert.equal(toolFrames.length, 1, "only the granted caller reached the browser");
 
     // async: the hub runs in this process, so a blocking spawnSync would starve it
-    const own = await new Promise((resolve) => { let err = ""; const c = cp.spawn(process.execPath, [bin, "browser", "tabs", "{}"], { env: { ...process.env, IAHP_USAGE_ROOT: dir }, stdio: ["ignore", "ignore", "pipe"] }); c.stderr.on("data", (d) => { err += d; }); c.on("close", (code) => resolve({ status: code, stderr: err })); });
+    const own = await new Promise((resolve) => { let err = ""; const c = cp.spawn(process.execPath, [bin, "browser", "tabs", "{}"], { env: { ...process.env, MINION_DATA_DIR: dir }, stdio: ["ignore", "ignore", "pipe"] }); c.stderr.on("data", (d) => { err += d; }); c.on("close", (code) => resolve({ status: code, stderr: err })); });
     assert.deepEqual([own.status, own.stderr.trim()], [1, NO_GRANT]);
     assert.equal(toolFrames.length, 1);
 

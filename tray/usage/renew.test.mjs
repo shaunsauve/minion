@@ -18,8 +18,8 @@ const PAST = () => Date.now() - 60_000;
 // One world per test: scratch root, stub keychain, stub fetch, spies on every fs and keychain write.
 async function world(fn) {
   const root = fs.mkdtempSync(path.join(SCRATCH, "w-"));
-  const was = { root: process.env.IAHP_USAGE_ROOT, fetch: globalThis.fetch, kc: { ...sources.keychain }, fs: {} };
-  process.env.IAHP_USAGE_ROOT = root;
+  const was = { root: process.env.MINION_DATA_DIR, fetch: globalThis.fetch, kc: { ...sources.keychain }, fs: {} };
+  process.env.MINION_DATA_DIR = root;
   const w = { root, store: new Map(), kcWrites: [], fsWrites: [], calls: [], tokenReply: null };
   sources.keychain.get = async (service) => w.store.get(service) ?? "";
   sources.keychain.set = async (service, json) => { w.kcWrites.push(service); w.store.set(service, json); };
@@ -43,7 +43,7 @@ async function world(fn) {
     Object.assign(sources.keychain, was.kc);
     for (const [k, v] of Object.entries(was.fs)) fs[k] = v;
     globalThis.fetch = was.fetch;
-    if (was.root === undefined) delete process.env.IAHP_USAGE_ROOT; else process.env.IAHP_USAGE_ROOT = was.root;
+    if (was.root === undefined) delete process.env.MINION_DATA_DIR; else process.env.MINION_DATA_DIR = was.root;
   }
 }
 

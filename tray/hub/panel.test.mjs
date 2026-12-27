@@ -16,7 +16,7 @@ const PROFILE = "p".repeat(26);
 
 async function boot(pluginOp) {
   const root = fs.realpathSync(fs.mkdtempSync("/tmp/mwp-"));
-  process.env.IAHP_USAGE_ROOT = root;
+  process.env.MINION_DATA_DIR = root;
   const clock = makeClock();
   const links = createBrowserLinks();
   const seen = [];
@@ -110,7 +110,7 @@ test("A349: only known requests with sane arguments go up; an agent cannot call 
 
 test("A350: with no app listening a panel request is answered with the not-running sentence", async () => {
   const root = fs.realpathSync(fs.mkdtempSync("/tmp/mwq-"));
-  process.env.IAHP_USAGE_ROOT = root;
+  process.env.MINION_DATA_DIR = root;
   const input = new PassThrough(), output = new PassThrough();
   let raw = Buffer.alloc(0);
   const got = new Promise((resolve) => output.on("data", (d) => { raw = Buffer.concat([raw, d]); if (raw.length >= 4 && raw.length >= 4 + raw.readUInt32LE(0)) resolve(JSON.parse(raw.subarray(4, 4 + raw.readUInt32LE(0)))); }));
