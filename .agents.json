@@ -42,10 +42,10 @@
     "note": "An Electron menu-bar tray app (tray/) with a browser extension (extension/). No HTTP server and no web page: nothing here is driven by a browser rung.",
     "unitSuite": "cd tray && node --test",
     "build": "cd tray && npm run build",
-    "isolatedLaunch": "mkdir -p /tmp/<short> && IAHP_USAGE_ROOT=/tmp/<short>/root MINION_USER_DATA=/tmp/<short>/ud \"tray/dist/mac/Minion.app/Contents/MacOS/Minion\" > /tmp/<short>/app.log 2>&1 &",
-    "isolatedLaunchNote": "IAHP_USAGE_ROOT must stay under 104 bytes in total (<root>/hub.sock is a unix socket path), so use a short /tmp dir, never a scratchpad path. MINION_USER_DATA keeps Electron's userData off the operator's real appData/minion. Remove /tmp/<short> afterwards.",
+    "isolatedLaunch": "mkdir -p /tmp/<short> && MINION_DATA_DIR=/tmp/<short>/root \"tray/dist/mac/Minion.app/Contents/MacOS/Minion\" > /tmp/<short>/app.log 2>&1 &",
+    "isolatedLaunchNote": "MINION_DATA_DIR must stay under 104 bytes in total (<root>/hub.sock is a unix socket path), so use a short /tmp dir, never a scratchpad path. Remove /tmp/<short> afterwards.",
     "stop": "pkill -f \"$HOME/src/minion/tray/dist\"",
-    "isolatedLaunchIsolation": "Proven 2026-12-24 (live sandbox test): also set IAHP_CLI_HOME=<empty dir> (no CLI logins), IAHP_LOG_ROOTS=<empty dirs> (no real session logs for usage), IAHP_FAKE_USAGE=1-style fake rounds (no credential reads, no vendor calls), IAHP_USAGE_TRASH under the sandbox, MINION_MINIMAX_KEY_CMD=/usr/bin/false. Seed jobs with approved:null so nothing spawns. Drive via --remote-debugging-port bound to 127.0.0.1. Known leaks: the Activity probe still reads real ~/.claude logs and runs ps; the debug log goes to ~/Library/Logs/Minion/debug.log. Scripts that worked: seed.mjs / cdp.mjs (scratchpad of session 0df0ae2a, not durable)."
+    "isolatedLaunchIsolation": "Proven 2026-12-24 (live sandbox test): also set MINION_CLI_HOME=<empty dir> (no CLI logins), MINION_LOG_ROOTS=<empty dirs> (no real session logs for usage), MINION_FAKE_USAGE=1-style fake rounds (no credential reads, no vendor calls), MINION_TRASH under the sandbox, MINION_MINIMAX_KEY_CMD=/usr/bin/false. Seed jobs with approved:null so nothing spawns. Drive via --remote-debugging-port bound to 127.0.0.1. Known leaks: the Activity probe still reads real ~/.claude logs and runs ps. Scripts that worked: seed.mjs / cdp.mjs (scratchpad of session 0df0ae2a, not durable)."
   },
   "icebox_harness": {
     "_why": "reference only; icebox code is not run",
@@ -188,7 +188,7 @@
           "engineTier": "isolated-electron@43.10.0 (tray/dist/mac leftover macos12 pack; JS 0.4.0)",
           "build": "0.4.0",
           "baseUrl": "none (desktop)",
-          "seed": "/tmp/js (IAHP_USAGE_ROOT=/tmp/js/root MINION_USER_DATA=/tmp/js/ud)",
+          "seed": "/tmp/js (MINION_DATA_DIR=/tmp/js/root)",
           "startedAt": "2026-12-17T23:55:05Z"
         },
         "journeys": [
