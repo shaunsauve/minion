@@ -14,7 +14,8 @@
       "Never run `security` (keychain) with a swapped `HOME`: it waits on a keychain prompt and hangs. Keychain checks use the real HOME and a throwaway account name, deleted after.",
       "A delegated agent commits something (a failing test or a short NOTES.md in its worktree) BEFORE it returns an ASK or STUCK: a worktree with no commits is removed when the agent stops, and the resumed agent then has nowhere to work (2026-12-13, twice).",
       "Before returning, run `git branch --show-current` and confirm it prints `main` (2026-12-24: an agent ran `git checkout HEAD~0`, detaching the primary checkout; later commits landed off main until pm fast-forwarded it).",
-      "Process stubs (a fake `claude`/`grok` on the process list) are copies of the node binary running a script, never copies of /bin binaries such as cat or sleep: a copied Apple binary is held in state UE, cannot be killed and stays until reboot (2026-12-25/26, five stuck)."
+      "Process stubs (a fake `claude`/`grok` on the process list) are copies of the node binary running a script, never copies of /bin binaries such as cat or sleep: a copied Apple binary is held in state UE, cannot be killed and stays until reboot (2026-12-25/26, five stuck).",
+      "No new `iahp` names anywhere: path, env var, id, string or doc (operator 2026-12-20 and 2026-12-27: \"we already decided to irradicated references to iahp for this proj\"). Existing `iahp` names are retired under T-IAHP-SCRUB; until then, put new files somewhere else, never under `~/.config/iahp-usage`."
     ],
     "init": {
       "done": true,
