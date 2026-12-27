@@ -111,7 +111,8 @@ async function showFull() {
     }
   } catch (e) {
     if (mySeq !== fullSeq) return;
-    body.append(el("div", e.message || "the plugin did not answer"));
+    const m = e.message || "the plugin did not answer";
+    body.append(el("div", m === "project not found" ? "Can't build the full prompt: project not found. This job's project is no longer in Minion's project list." : m));
   }
 }
 $("fullPrompt").addEventListener("toggle", () => { if ($("fullPrompt").open) showFull(); });

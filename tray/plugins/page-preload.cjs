@@ -3,7 +3,7 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("minion", {
-  call: (method, ...args) => ipcRenderer.invoke("plugin-call", String(method), args),
+  call: (method, ...args) => ipcRenderer.invoke("plugin-call", String(method), args).catch((e) => { throw new Error(String(e?.message ?? e).replace(/^Error invoking remote method '[^']*': (?:\w*Error: )?/, "")); }), // Electron prefixes every rejected invoke; pages show the plugin's own sentence
   // The plugin's own preferences (main decides which plugin from the sender): get() -> {values, preferences}, set(id, value) -> the stored values.
   prefs: {
     get: () => ipcRenderer.invoke("plugin-prefs-get"),
