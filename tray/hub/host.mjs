@@ -18,6 +18,8 @@
 //   extension/apps/chromium/manifest.json - the key (Chromium id).
 //   extension/apps/firefox/manifest.json - gecko id this host lets in.
 //   tray/bin/minion - `host --browser <name>` and `install --browser <name>`.
+//   tray/hub/host-main.mjs - the entry the app's own wrapper runs under ELECTRON_RUN_AS_NODE (H15).
+//   tray/hub/register.mjs - the app's registration at start, which writes the same allow list (H14, H16).
 import crypto from "node:crypto";
 import fs from "node:fs";
 import net from "node:net";
@@ -62,18 +64,26 @@ export function extensionId(keyBase64) {
     .map((c) => String.fromCharCode(97 + parseInt(c, 16))).join("");
 }
 
+// T-EXT-EASY (H16): the Chrome Web Store's id for the listed extension. null until a listing exists (held for the operator), and while it is
+// null it is left out of every list: no placeholder origin is written to a manifest or accepted here.
+export const STORE_ID = null;
+
 // The callers this host accepts, read from the extension's own manifest so there is one source for the id.
-export function callers() {
+// `origins` is the Chromium allow list: the unpacked-key id, then the store id when there is one. `origin` stays the unpacked one for the
+// Windows registration, which writes a single origin.
+export function callers({ storeId = STORE_ID } = {}) {
   const chromium = JSON.parse(fs.readFileSync(chromiumManifest, "utf8"));
   const firefox = JSON.parse(fs.readFileSync(firefoxManifest, "utf8"));
-  return { origin: `chrome-extension://${extensionId(chromium.key)}/`, gecko: firefox.browser_specific_settings.gecko.id };
+  const origin = `chrome-extension://${extensionId(chromium.key)}/`;
+  const origins = typeof storeId === "string" && /^[a-p]{32}$/.test(storeId) ? [origin, `chrome-extension://${storeId}/`] : [origin];
+  return { origin, origins, gecko: firefox.browser_specific_settings.gecko.id };
 }
 
 // Chromium passes the caller's origin as argv[1]; Firefox passes its manifest path as argv[1] and the add-on id as argv[2].
-export function callerOk(browser, positional) {
-  const { origin, gecko } = callers();
+export function callerOk(browser, positional, { storeId = STORE_ID } = {}) {
+  const { origins, gecko } = callers({ storeId });
   if (browser === "firefox") return positional[1] === gecko;
-  return positional[0] === origin;
+  return origins.includes(positional[0]);
 }
 
 const frame = (obj) => {
@@ -100,12 +110,12 @@ async function relay(msg, { browser, sock, minWire }) {
 }
 
 // Resolves with the exit code. stdin end is the browser closing the port.
-export function runHost({ args, input = process.stdin, output = process.stdout, log = (s) => process.stderr.write(s + "\n"), connect = (s) => net.connect(s), setTimer = setTimeout, clearTimer = clearTimeout, minWire = MIN_WIRE }) {
+export function runHost({ args, input = process.stdin, output = process.stdout, log = (s) => process.stderr.write(s + "\n"), connect = (s) => net.connect(s), setTimer = setTimeout, clearTimer = clearTimeout, minWire = MIN_WIRE, storeId = STORE_ID }) {
   const bi = args.indexOf("--browser");
   const browser = bi >= 0 ? args[bi + 1] : undefined;
   const positional = args.filter((_, i) => bi < 0 || (i !== bi && i !== bi + 1));
   if (!BROWSERS.includes(browser)) { log(`minion host: --browser must be one of ${BROWSERS.join(", ")}`); return Promise.resolve(2); }
-  if (!callerOk(browser, positional)) { log("minion host: refused, the caller is not the Minion extension."); return Promise.resolve(1); }
+  if (!callerOk(browser, positional, { storeId })) { log("minion host: refused, the caller is not the Minion extension."); return Promise.resolve(1); }
   const sock = hubAddress(usageRoot());
 
   return new Promise((resolve) => {
