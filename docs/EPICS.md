@@ -5896,3 +5896,23 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 **Proposed, not built:** cloud agents · recording/replaying macros · cross-profile grants in one session.
 
 **Closed 2026-12-25.** S1–S6 delivered. A348–A375 PASS on node, private tmux and sandboxed Chrome for Testing. Last head: `7c9abbd`; QA `f206eec`. PENDING for the operator: A374 with real Claude Code/Grok, the real side-panel chrome, and a signed Firefox live leg. Residuals: T-HUB-PEERPID, `browser_key` few-ms focus race, Firefox synthetic events with no file-chooser interception (unverified). Follow-ups: T-E80-TAILS.
+
+## E81 — Harness session extras: show what that program recorded, without making every session wear it
+**Asked 2026-12-27:** *"can minion include its its session details if its part of harness constructs, such as grok projects. Each harness seems to have its own ontology, so this is something that should be considered an auxiliary set of representations that don't port to every agent session"* · **Priority:** now · **Status:** spec first · **Stream:** activity · **FROM:** T-HARNESS-SESSION.
+
+**Intent.** An AI session is always the same few facts (harness, place, working/idle, account, model, spend). Some programs also keep their own extra record of that session — Grok groups folders as "projects" under `~/.grok/sessions/<encoded cwd>/<id>/` and writes a title, last turn, subagents. Those extras show on that session when they exist. A session whose program has no such record simply has none. Minion does not copy those extras onto Claude, Codex, or Gemini as empty fields.
+
+**Why-chain.** Why: the operator is looking at a Grok (or later Claude) run and the program already named it, grouped it, and kept a last-turn note — Minion currently only uses those files for token counts. Why auxiliary: each harness invented its own nouns (Grok "project" is a session-folder grouping, not Minion's Project / git place). Flattening them onto every AI session would lie about programs that do not have them.
+
+**Done means:** A# from `docs/specs/minion-harness-session.md` (architect, then `/qa criteria`).
+
+**pm assumptions (veto any):**
+- Universal AI session does not grow. New noun: **harness extras** (optional bag, keyed by harness id). Absent bag = no extra UI.
+- First slice: **Grok**, on the Activity **agent page** (not the glance, not MCP). Fields architect picks from what `summary.json` / the session folder actually hold that are not prompts or chat (AG7). Grok's session-folder "project" is labeled as Grok's, never as Minion Project.
+- Subagents stay nested under the parent (AG3); they are Grok extras, not a second Minion agent.
+- Claude / Codex / Gemini bags are named in the spec as later slices; this epic does not build them.
+- No new glance row. No prompt text. No `pkill`. Restart after this lands is `just run` (standing 2026-12-27).
+
+**Proposed, not built:** other harness bags · glance · MCP `activity` carrying extras · Phone.
+
+**Readiness:** not drivable until the spec and A# exist.
