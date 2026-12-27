@@ -242,7 +242,8 @@
       }
       const zoom =sp.cls === "short" && vals.length > 0;
       let lo = 0, hi = 100, yTicks = [];
-      if (zoom) { const s = snapYRange(vals); lo = s.lo; hi = s.hi; yTicks = s.ticks; }
+      if (zoom) { const s = snapYRange([...vals, 0]); // T-CARD-FLOOR: the floor is always 0% left, so a line near the bottom means nearly empty
+        lo = s.lo; hi = s.hi; yTicks = s.ticks; }
       const y = zoom ? (v) => H - ((v - lo) / (hi - lo)) * H : (v) => H - (v / 100) * H;
       const svg = svgEl("svg", { class: "spark", viewBox: "0 0 " + W + " " + H, preserveAspectRatio: "none", role: "img", "aria-label": label + (zoom ? "; " + lo + "% to " + hi + "% left" : "") });
       const x = (t) => ((t - sp.from) / (sp.to - sp.from)) * W;
