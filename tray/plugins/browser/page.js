@@ -66,6 +66,51 @@ function draw(v) {
   }
 }
 
+// T-EXT-EASY (docs/specs/minion-hub.md § Where "Connect your browser" lives): the card above the list. Its state comes from the app (registration
+// results and the hub's live links, H18); main answers connectView/connect/checkAgain and posts "connect" when the link set changes, so the card
+// itself never polls.
+const card = document.getElementById("connect");
+let guideOpen = null; // the browser whose guide is shown, kept across redraws
+function drawCard(v) {
+  card.replaceChildren(el("h2", "", "Connect your browser"));
+  if (v.state !== "rows") {
+    card.append(el("p", v.state === "all" ? "connected" : "muted", v.sentence));
+  } else {
+    for (const r of v.rows) {
+      const row = el("div", "row");
+      row.append(el("span", "name", r.name), el("span", r.state === "connected" ? "connected" : "muted", r.text));
+      if (r.state === "not") {
+        const b = el("button", "", "Connect");
+        b.onclick = () => { guideOpen = r.browser; window.minion.call("connect", { browser: r.browser }).then(drawCard, cardError); };
+        row.append(b);
+      }
+      card.append(row);
+      if (r.state === "not" && guideOpen === r.browser && r.guide) card.append(guide(r.guide));
+    }
+  }
+  if (v.state !== "all") {
+    const again = el("a", "", "Check again");
+    again.onclick = () => window.minion.call("checkAgain").then(drawCard, cardError);
+    card.append(again);
+  }
+}
+function guide(g) {
+  const box = el("div", "guide");
+  const ol = el("ol");
+  for (const s of g.steps) ol.append(el("li", "", s));
+  box.append(ol);
+  if (g.folder) {
+    const copy = el("button", "", "Copy folder path");
+    copy.onclick = () => navigator.clipboard.writeText(g.folder).then(() => { copy.textContent = "Copied"; }, () => { copy.textContent = g.folder; });
+    box.append(copy, el("span", "muted", ` ${g.folder}`));
+  }
+  return box;
+}
+const cardError = (e) => { card.replaceChildren(el("p", "muted", String(e.message || e))); };
+const loadCard = () => window.minion.call("connectView").then(drawCard, cardError);
+window.minion.on("connect", drawCard);
+loadCard();
+
 const load = () => window.minion.call("view").then(draw, (e) => { root.replaceChildren(el("p", "muted", String(e.message || e))); });
 window.minion.on("changed", load);
 setInterval(load, 30_000);

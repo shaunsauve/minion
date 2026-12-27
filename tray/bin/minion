@@ -81,13 +81,9 @@ Load the extension from ${pack}${browser === "firefox" ? " (about:debugging, Thi
     .find((p) => { try { return fs.realpathSync(p) === fs.realpathSync(process.execPath); } catch { return false; } }) ?? process.execPath;
   const { writeFileAtomic } = await import(pathToFileURL(path.join(here, "..", "hub", "records.mjs")));
   writeFileAtomic(wrapper, `#!/bin/sh\nexec ${q(node)} ${q(self)} host --browser ${browser} "$@"\n`, 0o700);
-  const manifest = {
-    name: "com.snowcreeksoftware.minion",
-    description: "Minion: the browser reports usage, AI tabs and clicked pages to the app on this Mac.",
-    path: wrapper,
-    type: "stdio",
-    ...(browser === "firefox" ? { allowed_extensions: [gecko] } : { allowed_origins: [origin] }),
-  };
+  // One manifest shape for this fallback and the app's own registration (tray/hub/register.mjs, H14, H16).
+  const { hostManifest } = await import(pathToFileURL(path.join(here, "..", "hub", "register.mjs")));
+  const manifest = hostManifest(browser, wrapper);
   const dir = path.join(support, ...hostDirs[browser], "NativeMessagingHosts");
   fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, "com.snowcreeksoftware.minion.json");

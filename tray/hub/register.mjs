@@ -156,6 +156,7 @@ export function guideFor(browser, folder) {
 // H18: Connected only while the hub holds a live link from that browser's src. `linked` is the set of browser names with a live link right now.
 export function connectCard({ browsers, results, linked, skipped, packs = {}, checkout = false }) {
   if (skipped === "translocated" || skipped === "volumes") return { state: "move", sentence: MOVE_SENTENCE, rows: [] };
+  if (skipped === "nohub") return { state: "off", sentence: "Minion's hub did not start, so no browser was set up. Quit Minion and open it again.", rows: [] };
   if (skipped) return { state: "off", sentence: skipped === "second" ? "Another copy of Minion is running; that copy sets up browsers." : "This copy of Minion does not set up browsers, because it uses a test folder or runs from a git worktree.", rows: [] };
   if (!browsers.length) return { state: "none", sentence: "No supported browser found. Install Chrome, Arc, Brave, Edge or Firefox, then click Check again.", rows: [] };
   const rows = browsers.map((browser) => {

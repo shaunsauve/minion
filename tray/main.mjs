@@ -46,6 +46,8 @@ import { createBrowserLinks, createHub, createOpTable } from "./hub/server.mjs";
 // Plugins (the scheduler) and sign-in spawn agent CLIs; a Finder launch would not find them on its PATH.
 process.env.PATH = fullerPath(process.env.PATH, os.homedir());
 import { claimHub } from "./hub/socket.mjs";
+import { STORE_ID } from "./hub/host.mjs";
+import { connectCard, inLinkedWorktree, installed as installedBrowsers, refreshPacks, registerBrowserHosts } from "./hub/register.mjs";
 import { doubleClickWaitMs, hideDock, hubAddress, placeNearTray, prepareNotifier, revealLabel, trayIcon, waitsForDoubleClick } from "./platform.mjs";
 import { PROVIDERS, accountStatus, cliLogins, signInSpec, identityOf, loginOf, addAccount, defaultName, importLogins, importOffer, importPending, paneRows, readAccounts, reauthAccount, removeAccount, renameAccount, saveKey, setRenewal, clearRenewal, skipImport, usageRoot } from "./usage/sources.mjs";
 
@@ -1593,6 +1595,7 @@ ipcMain.handle("plugin-prefs-set", (event, prefId, value) => plugins.pageSetPref
 ipcMain.handle("plugin-call", (event, method, args) => {
   const id = pluginViews.get(event.sender.id);
   if (!id) throw new Error("not a plugin page");
+  if (id === "browser" && Object.hasOwn(CONNECT_CALLS, String(method))) return CONNECT_CALLS[String(method)](args);
   return plugins.callPlugin(id, String(method), Array.isArray(args) ? args : []);
 });
 // The popover opens on Usage; a plugin gets a tab only when the operator turned "Show in popover" on (2026-12-13).
@@ -1686,6 +1689,42 @@ app.on("browser-window-created", (_event, win) => {
   });
 });
 
+// T-EXT-EASY (docs/specs/minion-hub.md H14-H18): the app registers its own browser host, and the Browsers page's Connect card reads it from here.
+// Registration runs only in the copy that bound the hub socket, after the bind; a second copy and a skipped copy write nothing (H17).
+// The card is served by intercepting three of the browser page's calls in plugin-call below, because the state (registration results, the
+// hub's link set) lives in this process; the plugin stays as it was. When the Browsers plugin is off there is no page, so no card (spec).
+const hostReg = { results: {}, skipped: null, packs: {} };
+const linkedBrowsers = new Map(); // hub conn -> browser name, for each conn whose `link` was accepted (H18)
+const regArgs = () => ({ root: usageRoot(), execPath: process.execPath, entry: path.join(here, "hub", "host-main.mjs"), worktree: inLinkedWorktree(here), log: (s) => dlog[/ failed/.test(s) ? "warn" : "info"]("hub", "browser-hosts", { msg: s }) });
+function registerHosts(only = null) {
+  if (hubClaim?.role !== "primary") { hostReg.skipped = hubClaim ? "second" : "nohub"; return; }
+  if (process.platform !== "darwin") return; // Windows start registration is Proposed (spec)
+  const r = registerBrowserHosts({ ...regArgs(), only });
+  if (r.skipped) { hostReg.skipped = r.skipped; return; }
+  hostReg.skipped = null;
+  hostReg.results = only ? { ...hostReg.results, ...r } : r;
+  if (!only) hostReg.packs = refreshPacks({ root: usageRoot(), log: regArgs().log });
+}
+function connectView() {
+  return connectCard({ browsers: installedBrowsers(), results: hostReg.results, linked: new Set(linkedBrowsers.values()), skipped: hostReg.skipped, packs: hostReg.packs, checkout: !app.isPackaged });
+}
+function postConnect() {
+  if (pluginView && pluginViewId === "browser") pluginView.webContents.send("plugin-post", "connect", connectView());
+}
+// Bundle ids for `open -b`, used only once a store listing exists (STORE_ID); until then Connect shows the guide.
+const BUNDLE_ID = { chrome: "com.google.Chrome", arc: "company.thebrowser.Browser", brave: "com.brave.Browser", edge: "com.microsoft.edgemac" };
+const CONNECT_CALLS = {
+  connectView: () => connectView(),
+  checkAgain: () => { registerHosts(); return connectView(); },
+  connect: (args) => {
+    const browser = String((Array.isArray(args) ? args[0] : args)?.browser ?? "");
+    if (!installedBrowsers().includes(browser)) return connectView();
+    registerHosts([browser]);
+    if (STORE_ID && BUNDLE_ID[browser] && !hostReg.skipped) childProcess.execFile("open", ["-b", BUNDLE_ID[browser], `https://chromewebstore.google.com/detail/${STORE_ID}`], () => {});
+    return connectView();
+  },
+};
+
 let hubClaim = null;
 async function startHub() {
   shareLevels();
@@ -1702,12 +1741,24 @@ async function startHub() {
       },
       userData: app.getPath("userData"),
     });
-    hubClaim = await claimHub(hubAddress(usageRoot()), hub.handle, { onClose: hub.closed, lineLimit: hub.lineLimit });
+    // H18: a conn whose `link` the hub accepted is that browser's live link until it closes; the card is redrawn on each change, so no polling.
+    const handle = async (req, conn) => {
+      const reply = await hub.handle(req, conn);
+      if (conn && req?.op === "link" && reply?.ok === true && typeof req.src === "string" && req.src.startsWith("ext:") && !linkedBrowsers.has(conn)) {
+        linkedBrowsers.set(conn, req.src.slice(4));
+        postConnect();
+      }
+      return reply;
+    };
+    const onClose = (conn) => { hub.closed(conn); if (linkedBrowsers.delete(conn)) postConnect(); };
+    hubClaim = await claimHub(hubAddress(usageRoot()), handle, { onClose, lineLimit: hub.lineLimit });
     if (hubClaim.role === "second") console.log("minion: another copy answers the hub socket; running without the hub.");
     else console.log("minion: hub listening.");
   } catch (e) {
     console.error("minion: hub not started:", e?.message ?? e); // the app still works without it
   }
+  // Registration is part of the hub, not of the Browsers plugin, so it runs whether or not that plugin is on. It never stops the app.
+  try { registerHosts(); } catch (e) { console.error("minion: browser hosts not registered:", e?.message ?? e); }
 }
 app.on("before-quit", () => { hubClaim?.close().catch(() => {}); });
 
