@@ -1299,8 +1299,10 @@
   }
 
   // Rows are created once and updated in place, so a half-typed name or key survives a refresh.
-  function render({ rows, providers: list }) {
+  function render({ rows, providers: list, moveNote }) {
     providers = list;
+    // the one line while Minion's data move waits for agents on the old account homes (docs/specs/minion-names.md § The gate)
+    { let n = document.getElementById("moveNote"); if (!n) { n = el("div", "hint"); n.id = "moveNote"; n.setAttribute("role", "status"); root.before(n); } n.hidden = !moveNote; n.textContent = moveNote || ""; }
     lastRows = rows;
     usageRowsChanged();
     const seen = new Set();
