@@ -1,0 +1,98 @@
+// Every folder Minion keeps on disk and both of its ids, defined once (docs/specs/minion-names.md § tray/places.mjs, N10). Each function takes
+// { env, home, platform } so a test asks "where would this go?" without swapping HOME or setting process.env.
+// It imports nothing but node:os and node:path on purpose: the sandboxed plugins and bin/minion import it, and neither may pull in Electron or the
+// usage module.
+// Slice 1 of T-IAHP-SCRUB: the names are final and every caller reads them here, but the defaults are still today's folders. Slice 4 switches
+// dataDir/userDataDir/cacheDir/injectablesDir to Application Support, Caches and the data dir together with the one-time move
+// (tray/places/migrate.mjs); changing a default here before that move would make a running install read an empty folder.
+// See also:
+//   tray/main.mjs - sets Electron's userData from userDataDir() and refuses a retired variable at start (retiredEnv).
+//   tray/bin/minion - the CLI's tripwire, and its host wrappers under binDir().
+//   tray/hub/host-main.mjs - the native host's tripwire.
+//   tray/platform.mjs - APP_ID (Windows AppUserModelID), HOST_NAME and binDir() for the Windows host stub.
+//   tray/package.json - build.appId, the one other copy of APP_ID: electron-builder strips `build` from the packaged package.json, so the app cannot
+//     read it back at run time. tray/places.test.mjs pins the two equal.
+import os from "node:os";
+import path from "node:path";
+
+// One company id (spec decision b). The bundle id and the NativeMessagingHosts name are different namespaces, so one string serves both.
+export const HOST_NAME = "com.snowcreeksoftware.minion";
+export const APP_ID = HOST_NAME;
+
+const at = ({ env = process.env, home = os.homedir(), platform = process.platform } = {}) => ({ env, home, platform });
+
+// MINION_DATA_DIR isolates a test or agent launch completely (promise 5, N4): data, userData, logs, caches and the injectables all go under it.
+export const overridden = (o) => Boolean(at(o).env.MINION_DATA_DIR);
+
+// Accounts, plans, levels, history, hub records, account homes, host wrappers. Today: ~/.config/iahp-usage.
+export function dataDir(o) {
+  const { env, home } = at(o);
+  return env.MINION_DATA_DIR || path.join(home, ".config", "iahp-usage");
+}
+
+// Electron's userData: settings, plugin state, projects, Chromium session data. Today it is a second folder named minion-watch; under the
+// override it is the data dir itself (the two share no names, spec § The folders, by kind).
+export function userDataDir(o) {
+  const { env, home, platform } = at(o);
+  if (env.MINION_DATA_DIR) return env.MINION_DATA_DIR;
+  const appData = platform === "win32" ? env.APPDATA || path.join(home, "AppData", "Roaming") : path.join(home, "Library", "Application Support");
+  return path.join(appData, "minion-watch");
+}
+
+export function logsDir(o) {
+  const { env, home, platform } = at(o);
+  if (env.MINION_DATA_DIR) return path.join(env.MINION_DATA_DIR, "Logs");
+  if (platform === "win32") return path.join(localAppData({ env, home }), "Minion", "Logs");
+  return path.join(home, "Library", "Logs", "Minion");
+}
+
+// Refetched when missing (catalog cache, readmes, plugin downloads). Still userData by default until slice 4.
+export function cacheDir(o) {
+  const { env } = at(o);
+  return env.MINION_DATA_DIR ? path.join(env.MINION_DATA_DIR, "Caches") : userDataDir(o);
+}
+
+export const homesDir = (o) => path.join(dataDir(o), "homes");
+
+// Generated host wrappers (darwin) and host stubs (Windows). Windows keeps them in per-machine app data, never beside the script: under
+// Program Files that folder is read-only.
+export function binDir(o) {
+  const { env, home, platform } = at(o);
+  if (platform === "win32" && !env.MINION_DATA_DIR) return path.join(localAppData({ env, home }), "Minion", "hub", "bin");
+  return path.join(dataDir(o), "hub", "bin");
+}
+
+// Where an injectable's assets and logs go (`<injectablesDir>/<id>/`). Today ~/.minion; the data dir after slice 4.
+export function injectablesDir(o) {
+  const { env, home } = at(o);
+  return env.MINION_DATA_DIR || path.join(home, ".minion");
+}
+export const tallyDir = (o) => path.join(injectablesDir(o), "skill-tally");
+// The optional executable that prints a MiniMax key; MINION_MINIMAX_KEY_CMD names another.
+export const minimaxKeyFile = (o) => path.join(injectablesDir(o), "minimax-key");
+
+function localAppData({ env, home }) {
+  return env.LOCALAPPDATA || path.join(home, "AppData", "Local");
+}
+
+// N5: a retired variable stops the launch. Without it a stale IAHP_USAGE_ROOT=/tmp/x launch would silently fall through to the operator's real
+// data, and agents have exported these names for weeks. MINION_USER_DATA is retired the same way: it was the other isolation variable, and a
+// launch that still sets it alone would write the real folders. Deleted with tray/places/migrate.mjs (spec § Proposed, not built).
+const RETIRED = {
+  IAHP_USAGE_ROOT: "MINION_DATA_DIR",
+  MINION_USER_DATA: "MINION_DATA_DIR",
+  IAHP_USAGE_TRASH: "MINION_TRASH",
+  IAHP_LOG_ROOTS: "MINION_LOG_ROOTS",
+  IAHP_FAKE_USAGE: "MINION_FAKE_USAGE",
+  IAHP_SHOW_USERDATA: "MINION_SHOW_DATA_DIR",
+  IAHP_CLI_HOME: "MINION_CLI_HOME",
+  IAHP_SKILL_TALLY: null,
+};
+
+// The one line to print, or null when the environment is clean.
+export function retiredEnv(env = process.env) {
+  const name = Object.keys(env).sort().find((k) => /^IAHP_/.test(k) || Object.hasOwn(RETIRED, k));
+  if (!name) return null;
+  const to = RETIRED[name];
+  return to ? `${name} is retired; use ${to}` : `${name} is retired and has no replacement; unset it`;
+}
