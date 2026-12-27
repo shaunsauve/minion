@@ -1707,7 +1707,7 @@ function registerHosts(only = null) {
   if (r.skipped) { hostReg.skipped = r.skipped; return; }
   hostReg.skipped = null;
   hostReg.results = only ? { ...hostReg.results, ...r } : r;
-  if (!only) hostReg.packs = refreshPacks({ root: usageRoot(), log: regArgs().log });
+  if (!only) hostReg.packs = refreshPacks({ userData: app.getPath("userData"), log: regArgs().log });
 }
 function connectView() {
   return connectCard({ browsers: installedBrowsers(), results: hostReg.results, linked: new Set(linkedBrowsers.values()), skipped: hostReg.skipped, packs: hostReg.packs, checkout: !app.isPackaged });
@@ -1720,6 +1720,11 @@ const BUNDLE_ID = { chrome: "com.google.Chrome", arc: "company.thebrowser.Browse
 const CONNECT_CALLS = {
   connectView: () => connectView(),
   checkAgain: () => { registerHosts(); return connectView(); },
+  // Show in Finder: only a folder the card itself offered, never a path the page names.
+  showFolder: (args) => {
+    const folder = String((Array.isArray(args) ? args[0] : args)?.folder ?? "");
+    if (Object.values(hostReg.packs).some((p) => p.ok && p.dir === folder)) shell.showItemInFolder(folder);
+  },
   connect: (args) => {
     const browser = String((Array.isArray(args) ? args[0] : args)?.browser ?? "");
     if (!installedBrowsers().includes(browser)) return connectView();

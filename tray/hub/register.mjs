@@ -1,7 +1,6 @@
 // T-EXT-EASY (docs/specs/minion-hub.md H14-H18, § One-click setup): the app registers its own native messaging host at every start, so connecting a
 // browser needs no terminal. For each installed browser it writes the wrapper (`<root>/hub/bin/host-<browser>`) and the host manifest, each only
-// when its bytes differ, so a second start moves no mtime. It also keeps a copy of each extension pack under `<root>/extension/` for the
-// Load-unpacked guide, and builds the Browsers page's "Connect your browser" card from the results and the hub's live links.
+// when its bytes differ, so a second start moves no mtime. It also points the Load-unpacked guide at each extension pack (the checkout's own, or a copy under userData), and builds the Browsers page's "Connect your browser" card from the results and the hub's live links.
 // Nothing here shows a dialog or a notification (H17); every browser succeeds or fails on its own.
 // See also:
 //   tray/hub/host.mjs - BROWSERS, callers() (the allow list) and runHost, the host the wrapper starts.
@@ -122,17 +121,20 @@ export function registerBrowserHosts({ support = defaultSupport(), root, default
   return out;
 }
 
-// The guide's folder: a copy of each pack under the usage root, refreshed when its manifest.json version differs from the bundled one. A folder
-// inside an .app is hard to pick in a folder dialog, and it would move with the app.
-export function refreshPacks({ root, from = extRoot, log = () => {} }) {
+// The guide's folder. From a git checkout (a `.git` beside extension/) it is the bundled pack itself: the extension is plain JS with no build step,
+// so that folder is already the built extension and keeps the fixed key, and a copy would only go stale. A packaged app has its packs inside the
+// .app, which is hard to pick in a folder dialog and moves with the app, so there each pack is copied to `<userData>/extension/<pack>` (a visible
+// folder in Minion's own app-data, not a hidden dot-folder), refreshed when its manifest.json version differs from the bundled one.
+export function refreshPacks({ userData, from = extRoot, inCheckout = fs.existsSync(path.join(from, "..", ".git")), log = () => {} }) {
   const out = {};
   for (const pack of ["chromium", "firefox"]) {
     const src = path.join(from, "apps", pack);
-    const dst = path.join(root, "extension", pack);
+    const dst = path.join(userData, "extension", pack);
     const version = (dir) => { try { return JSON.parse(fs.readFileSync(path.join(dir, "manifest.json"), "utf8")).version ?? null; } catch { return null; } };
     try {
       const want = version(src);
       if (want === null) { out[pack] = { ok: false }; continue; }
+      if (inCheckout) { out[pack] = { ok: true, dir: src, version: want }; continue; }
       if (version(dst) !== want) {
         fs.rmSync(dst, { recursive: true, force: true });
         fs.mkdirSync(path.dirname(dst), { recursive: true, mode: 0o700 });
@@ -150,7 +152,7 @@ export function guideFor(browser, folder) {
   if (browser === "firefox") {
     return { folder, steps: ["Open about:debugging#/runtime/this-firefox in Firefox.", "Click Load Temporary Add-on.", "Press ⌘⇧G, paste the folder path, and choose manifest.json in it.", "Done. Firefox keeps an add-on loaded this way only until Firefox restarts."] };
   }
-  return { folder, steps: [`Open chrome://extensions in ${NAMES[browser]}.`, "Turn on Developer mode.", "Click Load unpacked, press ⌘⇧G and paste the folder path.", "Done."] };
+  return { folder, steps: [`Open chrome://extensions in ${NAMES[browser]}.`, "Turn on Developer mode.", "Drag the chromium folder onto the chrome://extensions page (Developer mode on), or click Load unpacked and pick it.", "Done."] };
 }
 
 // H18: Connected only while the hub holds a live link from that browser's src. `linked` is the set of browser names with a live link right now.

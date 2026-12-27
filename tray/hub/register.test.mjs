@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { registerBrowserHosts, connectCard, HOST_NAME } from "./register.mjs";
+import { registerBrowserHosts, connectCard, refreshPacks, HOST_NAME } from "./register.mjs";
 
 const EXEC = "/Applications/Minion.app/Contents/MacOS/Minion";
 function sandbox() {
@@ -70,4 +70,20 @@ test("H18: the card shows Connected only for a live link, and collapses when eve
   assert.equal(connectCard({ browsers: ["chrome", "brave"], results, linked: new Set(["chrome", "brave"]), skipped: null }).sentence, "All browsers connected");
   assert.equal(connectCard({ browsers: [], results: {}, linked: new Set(), skipped: null }).state, "none");
   assert.equal(connectCard({ browsers: ["chrome"], results: {}, linked: new Set(), skipped: "translocated" }).sentence, "Move Minion to Applications, then open it again.");
+});
+
+test("refreshPacks: a checkout points at the bundled pack with no copy; a packaged app copies under userData and not under the usage root", () => {
+  const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mw-packs-")));
+  const from = path.join(d, "ext");
+  for (const p of ["chromium", "firefox"]) { fs.mkdirSync(path.join(from, "apps", p), { recursive: true }); fs.writeFileSync(path.join(from, "apps", p, "manifest.json"), JSON.stringify({ version: "1.2.3" })); }
+  const userData = path.join(d, "ud");
+  const co = refreshPacks({ userData, from, inCheckout: true });
+  assert.equal(co.chromium.dir, path.join(from, "apps", "chromium"));
+  assert.equal(fs.existsSync(path.join(userData, "extension")), false);
+  const pk = refreshPacks({ userData, from, inCheckout: false });
+  assert.equal(pk.chromium.dir, path.join(userData, "extension", "chromium"));
+  assert.ok(fs.existsSync(path.join(userData, "extension", "chromium", "manifest.json")));
+  const g = connectCard({ browsers: ["chrome"], results: {}, linked: new Set(), skipped: null, packs: pk }).rows[0].guide;
+  assert.equal(g.folder, pk.chromium.dir);
+  assert.match(g.steps[2], /^Drag the chromium folder onto the chrome:\/\/extensions page/);
 });

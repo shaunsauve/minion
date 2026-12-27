@@ -102,7 +102,9 @@ function guide(g) {
   if (g.folder) {
     const copy = el("button", "", "Copy folder path");
     copy.onclick = () => navigator.clipboard.writeText(g.folder).then(() => { copy.textContent = "Copied"; }, () => { copy.textContent = g.folder; });
-    box.append(copy, el("span", "muted", ` ${g.folder}`));
+    const show = el("button", "", "Show in Finder");
+    show.onclick = () => window.minion.call("showFolder", { folder: g.folder }).catch(() => {});
+    box.append(copy, " ", show, el("span", "muted", ` ${g.folder}`));
   }
   return box;
 }
