@@ -58,9 +58,10 @@
     .pct .pn { color: var(--text-2); font-weight: 400; }
     .r2 { display: flex; justify-content: space-between; font-size: 11px; line-height: 14px; color: var(--text-2); margin-top: 1px; }
     .spark { display: block; width: 100%; height: 30px; margin-top: 4px; overflow: visible; }
-    .shortplot { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 6px; align-items: stretch; margin-top: 4px; }
+    .shortplot { display: grid; grid-template-columns: minmax(0, 1fr) max-content; column-gap: 6px; align-items: stretch; margin-top: 4px; }
     .shortplot .spark { margin-top: 0; }
-    .shortplot .axis { grid-column: 2; }
+    .shortplot .axis { grid-column: 1; }
+    .shortplot .ylab { grid-column: 2; grid-row: 1; justify-items: start; } /* T-CARD-ZOOM2: labels on the right */
     /* T-CARD-AXIS: every tick sits on its value (top = y(v) from yTicksAt), not space-between in a column, which put an ends-plus-middle
        label like 60% of 40–100 at the plot's middle (70%). All spans share one grid cell so the column is as wide as the widest label. */
     .ylab { display: grid; grid-template-rows: 100%; justify-items: end; font-size: 10px; line-height: 10px; color: var(--text-2); font-variant-numeric: tabular-nums; }
@@ -175,7 +176,7 @@
     // ws: the meters of one period block (one for most windows; Grok's two weekly meters share one sparkline). The first is solid in the
     // class colour, a second is the same colour at reduced opacity (never dashed: dashed means a reset).
     const OPA = [1, 0.45];
-    // Short-class y: 20% bands closed at the floor (100 sits in 80–100). Ticks every 20% if ≤3, else ends + middle (tie floor).
+    // Short-class y: 20% bands closed at the floor (100 sits in 80–100). Ticks are the two ends only.
     function snapYRange(vals) {
       let min = Infinity, max = -Infinity;
       for (const v of vals) {
@@ -188,19 +189,7 @@
       let lo = 20 * Math.floor(min / 20);
       let hi = 20 * Math.ceil(max / 20);
       if (lo === hi) { if (lo === 100) lo = 80; else hi = lo + 20; }
-      const ticks = [];
-      const n = (hi - lo) / 20 + 1;
-      if (n <= 3) {
-        for (let t = hi; t >= lo - 1e-9; t -= 20) ticks.push(Math.round(t) + "%");
-      } else {
-        const mid = (lo + hi) / 2;
-        const down = 20 * Math.floor(mid / 20);
-        const up = down + 20;
-        let interior = (mid - down <= up - mid) ? down : up;
-        if (interior <= lo) interior = lo + 20;
-        if (interior >= hi) interior = hi - 20;
-        ticks.push(hi + "%", interior + "%", lo + "%");
-      }
+      const ticks = [hi + "%", lo + "%"]; // T-CARD-ZOOM2: exactly two y labels, the band ends
       return { lo, hi, ticks };
     }
     // The y tick column of a zoomed plot. Each label is centred on the height its value plots at, the same fraction as y(v) / H with
@@ -242,7 +231,7 @@
       }
       const zoom =sp.cls === "short" && vals.length > 0;
       let lo = 0, hi = 100, yTicks = [];
-      if (zoom) { const s = snapYRange([...vals, 0]); // T-CARD-FLOOR: the floor is always 0% left, so a line near the bottom means nearly empty
+      if (zoom) { const s = snapYRange(vals);
         lo = s.lo; hi = s.hi; yTicks = s.ticks; }
       const y = zoom ? (v) => H - ((v - lo) / (hi - lo)) * H : (v) => H - (v / 100) * H;
       const svg = svgEl("svg", { class: "spark", viewBox: "0 0 " + W + " " + H, preserveAspectRatio: "none", role: "img", "aria-label": label + (zoom ? "; " + lo + "% to " + hi + "% left" : "") });
@@ -302,9 +291,9 @@
       });
       // The present value, in its level colour, on the now line (zoomed y on short-class).
       ws.forEach((w) => svg.append(svgEl("ellipse", { cx: nx, cy: y(w.left), rx: 1.1 * 1.4, ry: 2.2, fill: "var(--lvl-" + w.level + ")" })));
-      if (!zoom) return svg;
+      if (!zoom) yTicks = ["100%", "0%"];
       const plot = el("div", "shortplot");
-      plot.append(ylabOf(yTicks, lo, hi), svg);
+      plot.append(svg, ylabOf(yTicks, lo, hi));
       return plot;
     }
 
@@ -462,7 +451,7 @@
         const d = su.points.map(([t, u], i) => (i ? "L" : "M") + X(t).toFixed(1) + " " + y(100 - u).toFixed(1)).join("");
         svg.append(svgEl("path", { d, fill: "none", stroke: WIN("week"), "stroke-width": 1.5, "vector-effect": "non-scaling-stroke", "stroke-linejoin": "round" }));
         const plot = el("div", "shortplot");
-        plot.append(ylabOf(ticks, lo, hi), svg);
+        plot.append(svg, ylabOf(ticks, lo, hi));
         const ax = el("div", "axis");
         const l = el("span", "l", "5 h ago"), r = el("span", "r", "now");
         l.style.left = "0%"; r.style.left = "100%";
