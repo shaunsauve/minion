@@ -1,7 +1,7 @@
 /* Activity and Agents pages: laid out like Usage on body.mp-page (tokens.css: .mp-head, .mp-box, .mp-tiles, .mp-seg). */
 #list, #page { display: flex; flex-direction: column; gap: 16px; }
 #list { flex: 1; min-height: 0; overflow: hidden; }
-#list[hidden], #page[hidden] { display: none; }
+#list[hidden], #page[hidden], #liveBox[hidden] { display: none; }
 .lsub { margin-top: 0; }
 /* Plugin pages do not inherit app.html .tbl { overflow-y: auto }; the card must scroll inside #plpSlot. */
 #list .mp-box.tbl { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; }

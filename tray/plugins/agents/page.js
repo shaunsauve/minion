@@ -95,11 +95,22 @@ function draw() {
   window.keepFocus(() => {
     const d = data, b = $("b");
     b.textContent = "";
-    for (const g of d.agents) b.appendChild(line(g));
-    $("t").hidden = !d.agents.length;
-    $("empty").hidden = d.agents.length > 0 || !d.at;
+    for (const g of d.agents) {
+      try {
+        if (!g?.runs?.[0]) continue;
+        b.appendChild(line(g));
+      } catch { /* one bad row must not leave an empty thead */ }
+    }
+    const live = d.agents.length > 0;
+    const ended = (d.ended ?? []).length > 0;
+    $("liveBox").hidden = !live;
+    $("t").hidden = !live;
+    $("empty").hidden = live || ended || !d.at;
     drawEnded(d);
-    $("sub").textContent = !d.at ? (d.stale ? `Could not list agents: ${d.error}` : "Looking…") : `${d.counts.working} working · ${d.counts.idle} idle` + (d.stale ? ` · as of ${hm(d.at)} (${d.error})` : "");
+    const sub = $("sub");
+    if (!d.at) sub.textContent = d.stale ? `Could not list agents: ${d.error}` : "Looking…";
+    else if (live) sub.textContent = `${d.counts.working} working · ${d.counts.idle} idle` + (d.stale ? ` · as of ${hm(d.at)} (${d.error})` : "");
+    else sub.textContent = "";
   });
 }
 
