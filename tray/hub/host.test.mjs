@@ -311,3 +311,31 @@ test("T-HUB-VERSION: with MIN_WIRE at 2 a frame with no v, or v 1, gets the olde
   assert.equal(s.got.length, 0, "nothing was relayed");
   await s.close();
 });
+
+// NO-FOLD: contract. T-EXT-EASY H16: the allow list is the unpacked id plus the store id when one exists; a null store id adds nothing.
+test("T-EXT-EASY H16: with a store id the store origin is relayed and the manifest lists two origins; with null it lists one", async () => {
+  const STORE = "abcdefghijklmnopabcdefghijklmnop";
+  const s = await stub();
+  const { PassThrough } = await import("node:stream");
+  const { runHost } = await import("./host.mjs");
+  const { hostManifest } = await import("./register.mjs");
+  const before = process.env.IAHP_USAGE_ROOT;
+  process.env.IAHP_USAGE_ROOT = s.root;
+  try {
+    const run = (origin, storeId) => {
+      const input = new PassThrough(), output = new PassThrough();
+      const done = runHost({ args: ["--browser", "chrome", origin], input, output, log: () => {}, storeId });
+      input.end(frame(page));
+      return done;
+    };
+    assert.equal(await run(`chrome-extension://${STORE}/`, STORE), 0);
+    assert.equal(s.got.length, 1, "the store origin's frame reached the socket");
+    assert.equal(await run(`chrome-extension://${STORE}/`, null), 1, "with no store id the same origin is refused");
+    assert.equal(s.got.length, 1);
+  } finally {
+    if (before === undefined) delete process.env.IAHP_USAGE_ROOT; else process.env.IAHP_USAGE_ROOT = before;
+  }
+  assert.deepEqual(hostManifest("chrome", "/w", { storeId: STORE }).allowed_origins, [ORIGIN, `chrome-extension://${STORE}/`]);
+  assert.deepEqual(hostManifest("chrome", "/w", { storeId: null }).allowed_origins, [ORIGIN]);
+  await s.close();
+});
