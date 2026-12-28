@@ -4,7 +4,7 @@
 
 ## Queued Work
 
-- [ ] **T-APP-UPDATE — Check GitHub for a newer Minion; install only if the operator says yes (operator 2026-12-28).** *"auto-updates for non-brew installs"*. E82. Spec `docs/specs/minion-app-update.md` (exists) — amend: skip when Homebrew Caskroom owns this install; Settings copy for brew. Then A# and build. Packaged DMG/website only; ask never silent; matching family; not `just run`; not plugin CT9.
+- [ ] **T-APP-UPDATE — Check GitHub for a newer Minion; install only if the operator says yes (operator 2026-12-28).** *"auto-updates for non-brew installs"* then *"non-intrusive way to notify of update (once), and to turn on/off check for upates"*. E82. Spec `docs/specs/minion-app-update.md` — amend: glance footer + Settings, once per version; General **Check for updates** toggle (default on); brew skip U13; no modal. Then A# and build. Packaged DMG/website only; matching family; not `just run`; not plugin CT9.
 **Track:** start=2026-12-28T17:35:16Z sha=7275937d9589d17be176b11f51ba82b4795d02ee end= fc= lc= tested=
 - [ ] **T-BREW-CASK — Homebrew cask: tap now, official after Gatekeeper (operator 2026-12-28).** *"how do we submit a brew cask"* / *"plan for brew cask add"*. E83. Spec `docs/specs/minion-brew-cask.md` then the `.rb`. Phase 1: personal tap, unsigned GitHub 13+ DMGs, `auto_updates` false, E82 off. Phase 2: notarize then PR Homebrew/homebrew-cask — do not open that PR unsigned. Not macos12. Not homebrew/core.
 **Track:** start=2026-12-28T17:41:19Z sha=f316d21b168b1b35dfb8db4218a93e8c8b87be49 end= fc= lc= tested=

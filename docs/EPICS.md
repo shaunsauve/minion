@@ -5928,13 +5928,15 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 **Done means:** spec `docs/specs/minion-app-update.md` including the brew skip, then A#, then the packaged app. Criteria after the spec.
 
 **pm assumptions (veto any):**
-- **Ask, never silent.** Same spirit as plugin CT9. No background replace.
+- **Ask, never silent.** Download and apply only after Install. No background replace.
+- **Notify once, non-intrusive (operator 2026-12-28).** Not a modal on launch, not Notification Center (those compete with plan alerts), not the menu-bar colour. One-line glance **footer** (not an account row) plus the same offer in Settings → General: “Minion \<new\> is available” · Install · Dismiss. Dismiss = this version, never again until a *newer* tag. Background check may still run; it must not nag.
+- **Toggle.** Settings → General **Check for updates** on/off, default on for packaged non-brew. Off: no automatic check, no footer. Manual **Check now** still allowed. Brew / `just run`: no toggle (existing sentences).
 - **Source is GitHub Releases** (`shaunsauve/minion`). Website is a mirror, not a second latest.
-- **Packaged + not Homebrew.** Dev `just run` has no updater. A brew cask install (Caskroom receipt for token `minion`) has no updater and no Check for Updates (copy: this copy is updated with Homebrew).
+- **Packaged + not Homebrew.** Dev `just run` has no updater. A brew cask install has no updater and no Check for Updates (copy: this copy is updated with Homebrew).
 - **Same family.** arm64 vs x64, default 13+ vs `macos12`, from the running binary.
 - **Unsigned in-place swap is the apply** (spec rank 1). Do not reopen notarize for E82. Official `homebrew/cask` still needs notarize — that is E83 phase 2, not this.
 - **electron-updater is not used.** Dist stays `--publish never`, DMG-only.
-- Check ~30 s after packaged launch, then every 6 hours. Fail closed.
+- Check ~30 s after packaged launch, then every 6 hours, only if the toggle is on. Fail closed.
 
 **Proposed, not built:** Windows updater · delta patches · beta channel · auto-yes · updating a `just run` checkout · self-update of a brew install.
 
