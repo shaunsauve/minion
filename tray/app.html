@@ -2544,7 +2544,30 @@
     ensureProjects();
   }
 
+  // One in-page summary to the side of a Projects row (Jobs .lr-pop chrome; side, not below).
+  let pjPop = null;
+  function hidePjPop() { if (pjPop) pjPop.hidden = true; }
+  function lastUsedLine(ms) {
+    const d = new Date(ms), p2 = (n) => String(n).padStart(2, "0");
+    return `${relAgo(ms)} · ${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}`;
+  }
+  function showPjPop(row, p) {
+    const tags = !p.exists ? ["folder not found"] : [p.hasSessions ? "AI sessions" : "", p.copies > 1 ? `${p.copies} copies` : ""].filter(Boolean);
+    const names = (p.accounts || []).map(accName);
+    const lines = [p.name, p.path, names.length ? names.join(", ") : "", p.tokens30 ? fmtTok(p.tokens30) + " in 30 d" : "", p.last ? lastUsedLine(p.last) : "", tags.length ? tags.join(" · ") : ""].filter(Boolean);
+    if (!pjPop) { pjPop = el("div", "pj-pop"); pjPop.setAttribute("role", "tooltip"); document.body.append(pjPop); }
+    pjPop.textContent = "";
+    for (const l of lines) pjPop.append(el("div", null, l));
+    pjPop.hidden = false;
+    const c = row.getBoundingClientRect(), w = pjPop.offsetWidth, h = pjPop.offsetHeight, vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight;
+    let x = c.right + 8, y = c.top;
+    if (x + w > vw - 8) x = Math.max(8, c.left - w - 8);
+    if (y + h > vh - 8) y = Math.max(8, c.bottom - h);
+    pjPop.style.left = x + "px"; pjPop.style.top = y + "px";
+  }
+
   function drawProjects() {
+    hidePjPop();
     paintMsg();
     const all = pj.list || [];
     const q = pj.filter.trim().toLowerCase();
@@ -2579,18 +2602,19 @@
       if (!p.exists) pl.append(el("span", "pj-tag miss", "folder not found"));
       else if (words.length) pl.append(el("span", "pj-tag", words.join(" · ")));
       main.append(pl);
-      main.title = p.path;
       const acc = el("span", "pj-acc");
       for (const id of p.accounts.slice(0, 5)) {
         const r = rowOf(id);
-        const i = iconEl(r?.provider ?? "");
-        i.title = accName(id);
-        acc.append(i);
+        acc.append(iconEl(r?.provider ?? ""));
       }
       if (p.accounts.length > 5) acc.append(el("span", "pj-dim", `+${p.accounts.length - 5}`));
       row.append(dot, main, acc, el("span", "pj-num" + (p.tokens30 ? "" : " pj-dim"), p.tokens30 ? fmtTok(p.tokens30) : "–"), el("span", "pj-num pj-dim", p.last ? relAgo(p.last) : "–"));
       row.addEventListener("click", () => showProject(p.id));
       row.addEventListener("keydown", (e) => { if (e.target === row && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); showProject(p.id); } });
+      row.addEventListener("mouseenter", () => showPjPop(row, p));
+      row.addEventListener("focus", () => showPjPop(row, p));
+      row.addEventListener("mouseleave", hidePjPop);
+      row.addEventListener("blur", hidePjPop);
       list.append(row);
     }
     const foot = $("pjFoot");
@@ -2612,6 +2636,8 @@
       box.append(row);
     }
   }
+  $("pjList").addEventListener("mouseleave", hidePjPop);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") hidePjPop(); });
   $("pjSearch").addEventListener("input", (e) => { pj.filter = e.target.value; drawProjects(); });
   // One line under the toolbar: the last thing said, else that a search is running.
   const paintMsg = () => { const t = pj.say || (pj.searching ? "Searching your folders for projects…" : ""); const m = $("pjMsg"); m.hidden = !t; m.textContent = t; };
@@ -2648,6 +2674,7 @@
   syncPjSeg();
 
   function showProject(id) {
+    hidePjPop();
     av.id = null; av.tokA++; av.tokH++; av.repoH++;
     avView.hidden = true; accountsView.hidden = true; $("notifView").hidden = true; $("appearView").hidden = true;
     projectsView.hidden = true; copiesView.hidden = true;
@@ -5864,6 +5891,7 @@ for (const f of document.querySelectorAll(".av-foot")) {
 // Text cut short with an ellipsis shows its whole text on hover (operator 2026-12-15: "whenever anything has been concatenated with ... hover should show full value").
 // On pointer entry, an element whose text overflows its box and has no hint of its own gets its full text as the native hint; it is cleared once it fits again.
 document.addEventListener("mouseover", (ev) => {
+  if (pjPop && !pjPop.hidden && ev.target.closest?.("#pjList .pj-row.go")) return;
   for (let n = ev.target; n && n.nodeType === 1 && n !== document.body; n = n.parentElement) {
     if (n.matches("button, [role=button], select, input")) return;
     const cut = n.scrollWidth > n.clientWidth + 1 && getComputedStyle(n).textOverflow === "ellipsis";
