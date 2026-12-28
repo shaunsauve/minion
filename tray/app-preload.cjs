@@ -88,5 +88,11 @@ contextBridge.exposeInMainWorld("app", {
   openSettings: (tab) => ipcRenderer.invoke("app-open-settings", tab),
   onShowSettings: (fn) => ipcRenderer.on("app-show-settings", (_event, tab) => fn(tab)),
   about: () => ipcRenderer.invoke("app-about"),
+  updateOffer: () => ipcRenderer.invoke("app-update-offer"),
+  onUpdateOffer: (fn) => ipcRenderer.on("app-update-offer", (_event, o) => fn(o)),
+  updateInstall: () => ipcRenderer.invoke("app-update-install"),
+  updateDismiss: () => ipcRenderer.invoke("app-update-dismiss"),
+  setUpdateCheck: (on) => ipcRenderer.invoke("app-update-set-check", on === true),
+  checkNow: () => ipcRenderer.invoke("app-update-check-now"),
   onFocus: (fn) => ipcRenderer.on("app-focus", () => fn()),
 });

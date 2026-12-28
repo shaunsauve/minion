@@ -16,4 +16,8 @@ contextBridge.exposeInMainWorld("glance", {
   tabContent: (id) => ipcRenderer.invoke("glance-tab-content", id),
   onTabContent: (fn) => ipcRenderer.on("glance-tab-content", (_event, c) => fn(c)),
   onOpen: (fn) => ipcRenderer.on("glance-open", () => fn()),
+  offer: () => ipcRenderer.invoke("app-update-offer"),
+  onOffer: (fn) => ipcRenderer.on("app-update-offer", (_event, o) => fn(o)),
+  install: () => ipcRenderer.invoke("app-update-install"),
+  dismiss: () => ipcRenderer.invoke("app-update-dismiss"),
 });

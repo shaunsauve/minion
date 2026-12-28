@@ -78,6 +78,10 @@
   body.settings .pagehead:not(:has(.headbtns, .av-seg)) { display: none; }
   #generalView .about { display: flex; flex-direction: column; gap: var(--s3); align-items: flex-start; }
   #generalView .about .mark { width: 32px; height: auto; color: var(--text); }
+  #generalView .upd-line { font-size: 13px; color: var(--text-2); }
+  #generalView .upd-line button { all: unset; cursor: pointer; color: var(--accent); }
+  #generalView .upd-line button:hover { text-decoration: underline; }
+  #generalView .upd-check { font-size: 13px; display: flex; align-items: center; gap: 8px; }
   /* Help: the last sidebar entry, set apart from the dashboards; a card per topic with a short answer and a link to the website. */
   .sb-item[data-topic="settings"] { margin-top: auto; color: var(--text-2); }
   .sb-item[data-topic="help"] { color: var(--text-2); }
@@ -792,6 +796,11 @@
     <svg class="mark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 452 636" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M0 237A226 237 0 0 1 452 237V387A226 249 0 0 1 0 387ZM134 261a92 92 0 1 0 184 0a92 92 0 1 0-184 0Z"/></svg>
     <div><b>Minion</b> <span id="gnVersion"></span></div>
     <p class="nhint">Minion tracks your agentic workflow: usage across your subscriptions, your projects and skills, and the agents running now. Dashboards are in the main window; each section's own settings are behind the cog beside its title.</p>
+    <p id="gnUpdateSentence" class="nhint" hidden></p>
+    <div id="gnUpdateOffer" class="upd-line" hidden></div>
+    <label id="gnCheckRow" class="upd-check" hidden><input type="checkbox" id="gnCheck"> Check for updates</label>
+    <button type="button" class="btn" id="gnCheckNow" hidden>Check now</button>
+    <p id="gnCheckMsg" class="nhint" hidden></p>
     <div class="headbtns">
       <button type="button" class="btn" data-url="https://shaunsauve.github.io/minion/">Website</button>
       <button type="button" class="btn" data-url="https://github.com/shaunsauve/minion">GitHub</button>
@@ -1842,8 +1851,39 @@
     showOnly($("generalView"));
     $("generalView").hidden = false;
     markTopic("general");
-    window.app.about().then((a) => { $("gnVersion").textContent = a?.version ? "v" + a.version : ""; }).catch(() => {});
+    window.app.about().then(paintGeneral).catch(() => {});
   }
+  function paintGeneral(a) {
+    $("gnVersion").textContent = a?.version ? "v" + a.version : "";
+    const sen = $("gnUpdateSentence"), row = $("gnCheckRow"), now = $("gnCheckNow"), offer = $("gnUpdateOffer"), msg = $("gnCheckMsg");
+    const channel = a?.channel;
+    const checkout = "This checkout does not update itself.";
+    const brew = "This copy is updated with Homebrew.";
+    if (channel === "dev") { sen.hidden = false; sen.textContent = checkout; row.hidden = true; now.hidden = true; }
+    else if (channel === "brew") { sen.hidden = false; sen.textContent = brew; row.hidden = true; now.hidden = true; }
+    else if (channel === "packaged") {
+      sen.hidden = true; sen.textContent = "";
+      row.hidden = false; now.hidden = false;
+      $("gnCheck").checked = a?.check !== false;
+    } else { sen.hidden = true; row.hidden = true; now.hidden = true; }
+    const ver = a?.offer?.version;
+    if (ver && channel === "packaged") {
+      offer.hidden = false;
+      offer.replaceChildren(document.createTextNode("Minion " + ver + " is available · "));
+      const inst = document.createElement("button"); inst.type = "button"; inst.textContent = "Install";
+      const dis = document.createElement("button"); dis.type = "button"; dis.textContent = "Dismiss";
+      inst.addEventListener("click", () => window.app.updateInstall());
+      dis.addEventListener("click", () => window.app.updateDismiss().then(paintGeneral));
+      offer.append(inst, document.createTextNode(" · "), dis);
+    } else { offer.hidden = true; offer.replaceChildren(); }
+    const st = a?.checkNowStatus;
+    if (st === "current") { msg.hidden = false; msg.textContent = "You're on the latest."; }
+    else if (st === "unknown") { msg.hidden = false; msg.textContent = "Could not check."; }
+    else { msg.hidden = true; msg.textContent = ""; }
+  }
+  $("gnCheck").addEventListener("change", () => window.app.setUpdateCheck($("gnCheck").checked).then(paintGeneral));
+  $("gnCheckNow").addEventListener("click", () => window.app.checkNow().then(paintGeneral));
+  window.app.onUpdateOffer(() => { if (!$("generalView").hidden) window.app.about().then(paintGeneral); });
   for (const b of document.querySelectorAll("#generalView [data-url]")) b.addEventListener("click", () => window.app.openHttps(b.dataset.url));
 
   // ---- PLUG-1 (docs/specs/minion-plugins.md): the Plugins topic, plugin topics in the sidebar, and the generated preferences form.

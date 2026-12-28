@@ -96,6 +96,8 @@
     .fbtn:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent, #0a84ff) 40%, transparent); }
     .fbtn svg { width: 16px; height: 16px; }
     .link { all: unset; cursor: pointer; color: var(--accent, #0a84ff); } .link:hover, .link:focus-visible { text-decoration: underline; }
+    #upd { flex: none; padding: 4px 10px 0; font-size: 12px; line-height: 16px; color: var(--text-2); }
+    #upd[hidden] { display: none !important; }
     @media (prefers-reduced-motion: reduce) { .bar i { transition: none; } }
     /* Hover hints (operator, 2026-12-11: "the pencil and trash icon should have hover hints for what they do, all buttons should"). */
   .hint { position: fixed; z-index: 1100; max-width: 260px; padding: 3px 8px; border-radius: 5px; background: rgba(40,40,40,.92); color: #fff; font: 11px/15px -apple-system, BlinkMacSystemFont, sans-serif; pointer-events: none; white-space: normal; box-shadow: 0 2px 8px rgba(0,0,0,.2); }
@@ -105,6 +107,7 @@
   <div id="tabs" role="tablist" aria-label="Popover pages" hidden></div>
   <div id="glance" role="tabpanel"></div>
   <div id="sections"></div>
+  <div id="upd" hidden></div>
   <div class="bar-foot" id="foot">
     <!-- Lucide "app-window", "settings", "circle-help" and "power" icons (ISC licence), https://lucide.dev -->
     <button class="fbtn" id="openApp" type="button" aria-label="Open Minion" title="Open Minion"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M10 4v4"/><path d="M2 8h20"/><path d="M6 4v4"/></svg></button>
@@ -281,11 +284,27 @@
     function height() {
       const foot = document.getElementById("foot");
       const tabs = document.getElementById("tabs");
+      const upd = document.getElementById("upd");
       // The rows' own height, not what the window shows now: offsetHeight is squeezed by a window built while it had no rows, so it would
       // never grow. Capped at the 2/3-screen limit the section scrolls past.
       const secs = document.getElementById("sections"), cap = parseFloat(secs.style.maxHeight) || Infinity;
-      window.glance.height(root.scrollHeight + Math.min(cap, secs.scrollHeight) + foot.offsetHeight + (tabs.hidden ? 0 : tabs.offsetHeight + 6) + 4 + 12);
+      const extra = upd && !upd.hidden ? upd.offsetHeight : 0;
+      window.glance.height(root.scrollHeight + Math.min(cap, secs.scrollHeight) + foot.offsetHeight + extra + (tabs.hidden ? 0 : tabs.offsetHeight + 6) + 4 + 12);
     }
+
+    function paintUpdate(o) {
+      const box = document.getElementById("upd");
+      if (!o || !o.version) { box.hidden = true; box.replaceChildren(); height(); return; }
+      box.hidden = false;
+      const inst = el("button", "link", "Install"); inst.type = "button";
+      const dis = el("button", "link", "Dismiss"); dis.type = "button";
+      inst.addEventListener("click", () => window.glance.install());
+      dis.addEventListener("click", () => window.glance.dismiss());
+      box.replaceChildren(document.createTextNode("Minion " + o.version + " is available · "), inst, document.createTextNode(" · "), dis);
+      height();
+    }
+    window.glance.offer().then(paintUpdate).catch(() => {});
+    window.glance.onOffer(paintUpdate);
 
     function plain(text) {
       root.replaceChildren(el("p", "plain", text));

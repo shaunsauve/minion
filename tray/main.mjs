@@ -234,6 +234,11 @@ const usageSnapshot = () => { const rows = refresher.rows() ?? []; return usageF
 let tray = null;
 let glance = null;
 let glanceShown = false;
+let liveOffer = null;
+let checkNowStatus = null;
+let updateDelay = null;
+let updateTimer = null;
+let updateChecking = null;
 
 // The popover's tabs (glance/tabs.mjs). Usage registers itself; plugins are synced from the operator's opt-ins (syncPluginTabs, below).
 // Every send to the popover about tabs goes through sendGlance so a hidden or closed window is never written to.
@@ -293,6 +298,9 @@ function ensureGlance() {
     },
   });
   glance.loadFile(path.join(here, "glance.html"));
+  glance.webContents.on("did-finish-load", () => {
+    if (glance && !glance.isDestroyed()) glance.webContents.send("app-update-offer", liveOffer ? { version: liveOffer.version } : null);
+  });
   glance.on("blur", () => { if (!glanceMenuOpen) glance.hide(); }); // a native menu from the footer takes key focus; the popover stays while it is up
   glance.on("hide", () => { glanceShown = false; hideCard(); plugins.glanceClosed(); live.setOpen("glance", false); });
   return glance;
@@ -1237,7 +1245,12 @@ ipcMain.on("glance-open-app", () => showApp());
 const GLANCE_ACTIONS = { settings: () => showSettings(), help: () => showApp({ view: "help" }), quit: () => app.quit() };
 ipcMain.on("glance-action", (_event, what) => { if (Object.hasOwn(GLANCE_ACTIONS, what)) GLANCE_ACTIONS[what](); });
 ipcMain.handle("app-open-settings", (_event, tab) => showSettings(String(tab))); // the main window's selectTopic for a pane that lives in Settings
-ipcMain.handle("app-about", () => ({ version: app.getVersion() }));
+ipcMain.handle("app-about", () => ({ version: app.getVersion(), ...updatePublic() }));
+ipcMain.handle("app-update-offer", () => liveOffer ? { version: liveOffer.version } : null);
+ipcMain.handle("app-update-dismiss", () => updateDismiss());
+ipcMain.handle("app-update-install", () => updateInstall());
+ipcMain.handle("app-update-set-check", (_event, on) => updateSetCheck(on === true));
+ipcMain.handle("app-update-check-now", () => updateCheckNow());
 ipcMain.on("glance-open-account", (_event, id) => {
   hideCard();
   showApp({ view: "account", id: String(id) });
@@ -1320,6 +1333,197 @@ import { spawnProgram } from "./plugins/exec.mjs";
 import { resolveRequest, responseHeaders } from "./plugins/protocol.mjs";
 import { OPEN_ID, resolveRowIcons } from "./plugins/clean.mjs";
 import childProcess from "node:child_process";
+import { createHash } from "node:crypto";
+import * as appUpdate from "./app-update.mjs";
+
+function updateUserData() { return app.getPath("userData"); }
+function runningFamily() {
+  try { return appUpdate.familyFromPlist(fs.readFileSync(path.join(path.dirname(process.execPath), "..", "Info.plist"), "utf8")); }
+  catch { return "default"; }
+}
+function runningDest() { return path.resolve(process.execPath, "..", "..", ".."); }
+function updateCtx(extra = {}) {
+  const prefs = appUpdate.readPrefs(updateUserData());
+  return {
+    packaged: app.isPackaged === true,
+    version: app.getVersion(),
+    arch: process.arch,
+    family: runningFamily(),
+    caskroomRoots: appUpdate.DEFAULT_CASKROOM_ROOTS,
+    checkEnabled: prefs.check,
+    dismissed: prefs.dismissed,
+    fetcher: githubLatest,
+    userData: updateUserData(),
+    ...extra,
+  };
+}
+async function githubLatest() {
+  const res = await net.fetch(appUpdate.RELEASES_LATEST, {
+    headers: { "User-Agent": `Minion/${app.getVersion()}` },
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!res.ok) return { status: res.status };
+  return res.json();
+}
+function updatePublic() {
+  const ctx = updateCtx();
+  const brew = app.isPackaged && appUpdate.isBrewCask(ctx);
+  const channel = !app.isPackaged ? "dev" : brew ? "brew" : "packaged";
+  const prefs = appUpdate.readPrefs(updateUserData());
+  return {
+    channel,
+    check: prefs.check,
+    offer: liveOffer ? { version: liveOffer.version } : null,
+    checkNowStatus,
+    sentence: channel === "dev" ? "This checkout does not update itself." : channel === "brew" ? "This copy is updated with Homebrew." : null,
+  };
+}
+function broadcastUpdate() {
+  const payload = liveOffer ? { version: liveOffer.version } : null;
+  sendGlance("app-update-offer", payload);
+  sendApp("app-update-offer", payload);
+}
+function applyCheckResult(out, now) {
+  checkNowStatus = now ? out.status : null;
+  liveOffer = out.status === "available" ? out.offer : null;
+  broadcastUpdate();
+}
+async function runAutoCheck() {
+  if (updateChecking) return updateChecking;
+  updateChecking = appUpdate.check(updateCtx({ reason: "auto" })).then((out) => applyCheckResult(out, false)).catch(() => {}).finally(() => { updateChecking = null; });
+  return updateChecking;
+}
+function stopUpdateTimer() {
+  if (updateDelay) { clearTimeout(updateDelay); updateDelay = null; }
+  if (updateTimer) { clearInterval(updateTimer); updateTimer = null; }
+}
+function startUpdateTimer() {
+  stopUpdateTimer();
+  if (!app.isPackaged || appUpdate.isBrewCask(updateCtx())) return;
+  if (!appUpdate.readPrefs(updateUserData()).check) return;
+  updateDelay = setTimeout(() => { runAutoCheck(); }, 30_000);
+  updateDelay.unref?.();
+  updateTimer = setInterval(() => { runAutoCheck(); }, 6 * 60 * 60 * 1000);
+  updateTimer.unref?.();
+}
+function updateDismiss() {
+  if (liveOffer) appUpdate.dismiss({ userData: updateUserData(), tag: liveOffer.version });
+  liveOffer = null;
+  checkNowStatus = null;
+  broadcastUpdate();
+  return updatePublic();
+}
+function updateSetCheck(on) {
+  const prefs = appUpdate.readPrefs(updateUserData());
+  appUpdate.writePrefs(updateUserData(), { check: on, dismissed: prefs.dismissed });
+  if (!on) { liveOffer = null; checkNowStatus = null; stopUpdateTimer(); broadcastUpdate(); }
+  else startUpdateTimer();
+  return updatePublic();
+}
+async function updateCheckNow() {
+  const out = await appUpdate.check(updateCtx({ reason: "now" }));
+  applyCheckResult(out, true);
+  return { ...updatePublic(), status: out.status };
+}
+function othersOnExe(exe) {
+  try {
+    const out = childProcess.execFileSync("lsof", ["-t", exe], { encoding: "utf8" });
+    return out.trim().split(/\s+/).filter((p) => p && p !== String(process.pid));
+  } catch { return []; }
+}
+function destOkForSwap(dest) {
+  if (typeof dest !== "string" || !dest.endsWith("Minion.app")) return false;
+  if (dest.includes(`${path.sep}tray${path.sep}node_modules${path.sep}electron`)) return false;
+  try { fs.accessSync(dest, fs.constants.W_OK); } catch { return false; }
+  const parent = path.dirname(dest);
+  if (fs.existsSync(path.join(parent, "tray", "package.json")) && fs.existsSync(path.join(parent, ".git"))) return false;
+  return true;
+}
+function tellUpdate(title, body) {
+  const win = new BrowserWindow({ width: 380, height: 140, title, minimizable: false, maximizable: false, fullscreenable: false });
+  const t = String(title).replace(/</g, ""), b = String(body).replace(/</g, "");
+  win.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(`<!doctype html><p style="font:13px/18px -apple-system,sans-serif;padding:16px">${t}<br>${b}</p>`));
+}
+async function downloadDmg(url, destFile, signal) {
+  const res = await net.fetch(url, { signal, headers: { "User-Agent": `Minion/${app.getVersion()}` } });
+  if (!res.ok) throw new Error("download failed");
+  const fh = fs.openSync(destFile, "w");
+  let n = 0;
+  const hash = createHash("sha256");
+  try {
+    for await (const chunk of res.body) {
+      const buf = Buffer.from(chunk);
+      n += buf.length;
+      if (n > appUpdate.MAX_DMG_BYTES) throw new Error("too large");
+      hash.update(buf);
+      fs.writeSync(fh, buf);
+    }
+  } finally { fs.closeSync(fh); }
+  return hash.digest("hex");
+}
+function parseDigest(d) {
+  const m = String(d || "").trim().match(/^sha256:([0-9a-f]{64})$/i);
+  return m ? m[1].toLowerCase() : null;
+}
+async function updateInstall() {
+  const offer = liveOffer;
+  if (!offer || !app.isPackaged || appUpdate.isBrewCask(updateCtx())) return { ok: false };
+  const userData = updateUserData();
+  const dest = runningDest();
+  const dmg = path.join(userData, path.basename(offer.name || "Minion.dmg"));
+  const abort = new AbortController();
+  const prog = new BrowserWindow({ width: 360, height: 120, title: "Minion update", minimizable: false, maximizable: false, fullscreenable: false });
+  prog.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(`<!doctype html><p style="font:13px/18px -apple-system,sans-serif;padding:16px">Downloading Minion ${offer.version}…</p><p style="padding:0 16px"><button onclick="window.close()">Cancel</button></p>`));
+  prog.on("closed", () => abort.abort());
+  try {
+    const hex = await downloadDmg(offer.url, dmg, abort.signal);
+    const want = parseDigest(offer.digest);
+    if (!want || hex !== want) {
+      try { fs.unlinkSync(dmg); } catch { /* gone */ }
+      tellUpdate("Update failed", "The download did not match GitHub's digest. This copy was left as it is.");
+      return { ok: false };
+    }
+  } catch (e) {
+    try { fs.unlinkSync(dmg); } catch { /* gone */ }
+    if (abort.signal.aborted) return { ok: false };
+    tellUpdate("Update failed", "Could not download the update. This copy was left as it is.");
+    return { ok: false };
+  } finally {
+    if (!prog.isDestroyed()) prog.close();
+  }
+  const exe = path.join(dest, "Contents", "MacOS", "Minion");
+  if (!destOkForSwap(dest) || othersOnExe(exe).length) {
+    childProcess.execFile("open", [dmg], () => {});
+    tellUpdate("Install Minion " + offer.version, "Drag Minion to Applications, then quit this copy.");
+    return { ok: true, path: "open" };
+  }
+  let mount = "";
+  try {
+    const plist = childProcess.execFileSync("hdiutil", ["attach", "-nobrowse", "-readonly", "-plist", dmg], { encoding: "utf8" });
+    const m = plist.match(/<key>mount-point<\/key>\s*<string>([^<]+)<\/string>/);
+    mount = m ? m[1] : "";
+    const bundled = path.join(mount, "Minion.app");
+    if (!mount || !fs.existsSync(bundled)) throw new Error("no app");
+    const info = fs.readFileSync(path.join(bundled, "Contents", "Info.plist"), "utf8");
+    if (!info.includes("com.snowcreeksoftware.minion")) throw new Error("bundle id");
+    const staging = path.join(userData, "Minion-update.app");
+    fs.rmSync(staging, { recursive: true, force: true });
+    childProcess.execFileSync("ditto", [bundled, staging]);
+    try { childProcess.execFileSync("hdiutil", ["detach", mount, "-quiet"]); } catch { /* still staged */ }
+    mount = "";
+    const helper = path.join(userData, "update-helper.sh");
+    fs.writeFileSync(helper, appUpdate.helperSource({ pid: process.pid, staging, dest }), { mode: 0o755 });
+    const child = childProcess.spawn("/bin/sh", [helper], { detached: true, stdio: "ignore" });
+    child.unref();
+    app.quit();
+    return { ok: true, path: "swap" };
+  } catch {
+    if (mount) try { childProcess.execFileSync("hdiutil", ["detach", mount, "-quiet"]); } catch { /* */ }
+    childProcess.execFile("open", [dmg], () => {});
+    tellUpdate("Install Minion " + offer.version, "Drag Minion to Applications, then quit this copy.");
+    return { ok: true, path: "open" };
+  }
+}
 
 protocol.registerSchemesAsPrivileged([{ scheme: "minion-plugin", privileges: { standard: true, secure: true } }]);
 
@@ -1828,4 +2032,5 @@ app.whenReady().then(() => {
   hideDock(app);
   if (firstLaunch) showApp();
   setTimeout(searchIfStale, 4000);
+  startUpdateTimer();
 });
