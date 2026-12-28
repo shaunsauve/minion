@@ -4,7 +4,7 @@
 
 **Why.** 0.4.0 already ships four unsigned DMGs on GitHub. Today the operator has to notice a release and drag again. Silent replace of a menu-bar app that holds `hub.sock` and scheduled jobs is how you lose a running Mac.
 
-**Decided (pm / this spec; do not reopen).** Ask, never silent. GitHub Releases is the latest (`shaunsauve/minion`). Packaged app only. Offer only the matching family (arch + macos12 vs default). Fail closed if GitHub is down. Do not add `electron-updater` (no zip, no `latest.yml`, no `--publish`, unsigned). Do not reopen notarize / MAS (E53 closed; T-SHIP-SIGN cancelled). Plugin catalog CT9 is plugin updates, not this. `just run` never updates itself. No auto-yes, no beta channel, no delta patches, no Windows.
+**Decided (pm / this spec; do not reopen).** Ask, never silent. GitHub Releases is the latest (`shaunsauve/minion`). Packaged app that Homebrew did not install. Homebrew cask installs are upgraded with `brew upgrade --cask` (E83 / U13); this updater stays off. Offer only the matching family (arch + macos12 vs default). Fail closed if GitHub is down. Do not add `electron-updater` (no zip, no `latest.yml`, no `--publish`, unsigned). Do not reopen notarize / MAS (E53 closed; T-SHIP-SIGN cancelled — E83 Phase 2 reopens SIGN for official cask only). Plugin catalog CT9 is plugin updates, not this. `just run` never updates itself. No auto-yes, no beta channel, no delta patches, no Windows. Brew cask: `docs/specs/minion-brew-cask.md`.
 
 **Built in:** nothing. Design only.
 
@@ -29,16 +29,18 @@ Unsigned replace is not a legal/signing fork. T-SHIP-SIGN stays cancelled. Notar
 
 ## The promises
 
-1. A packaged Minion notices when GitHub has a newer non-prerelease than `app.getVersion()`, shows that to the operator, and replaces itself with the matching family DMG only if they say yes.
+1. A packaged Minion that Homebrew did not install notices when GitHub has a newer non-prerelease than `app.getVersion()`, shows that to the operator, and replaces itself with the matching family DMG only if they say yes.
 2. No, a failed check, a failed download, or a failed apply leaves the running version and its hub/jobs alone.
 3. `just run` / a git checkout is never rewritten and never offered an update.
 4. The other family's DMG is never offered or installed.
+5. A Homebrew cask install does not check, prompt, download, or swap. Brew upgrades that copy.
 
 ## Rules that must always hold
 
-- **U1. Packaged only.** The updater runs only when `app.isPackaged === true`. Development (`just run`, `app.isPackaged === false`, Electron.app + `tray/`) does not fetch GitHub, does not show the prompt, and does not spawn the helper. Settings has no working Check for Updates there (omit the button, or disable it with "This checkout does not update itself.").
+- **U1. Packaged only.** The updater runs only when `app.isPackaged === true`. Development (`just run`, `app.isPackaged === false`, Electron.app + `tray/`) does not fetch GitHub, does not show the prompt, and does not spawn the helper. Settings has no working Check for Updates there (omit the button, or disable it with "This checkout does not update itself."). U1 still wins when a Caskroom token exists on the Mac but *this* process is `just run`.
+- **U13. Homebrew cask install does not self-update.** If a directory named the cask token (`minion`, unless C1 vendor-prefixes) exists under `/opt/homebrew/Caskroom` or `/usr/local/Caskroom`, this process does not check GitHub, does not prompt, does not download, and does not swap — even when `app.isPackaged === true`. Settings has no working Check for Updates: omit the button, or disable it, and show **This copy is updated with Homebrew.** Detection is those two directory prefixes plus the token name as a child directory (the Caskroom receipt). It is not `brew` on PATH, not `HOMEBREW_PREFIX`, not `which brew`, and not spawning `brew`. Inject `{ caskroomRoots }` in tests (plant a temp dir with or without `minion/`; do not scan the real Caskroom). A later vendor-prefix token is the same string the cask uses (`docs/specs/minion-brew-cask.md` C1). Presence of the receipt is enough: a drag-copy on the same Mac as a brew install is already fighting Caskroom, and a swap would make it worse.
 - **U2. GitHub latest is the only latest.** `GET https://api.github.com/repos/shaunsauve/minion/releases/latest` (HTTPS, `User-Agent: Minion/<version>`, no token). The website is a mirror, not a second source. `/latest` already skips drafts; skip `prerelease: true` if one ever appears. No GH_TOKEN in the app.
-- **U3. When we check.** Packaged `whenReady`, delayed ~30 s so usage/hub start first — not on the 5-minute glance refresh. Then every **6 hours** while that process runs. Timeout 15 s. One check at a time. Not on every glance click, not on every Settings open (except the manual button, U8).
+- **U3. When we check.** Packaged **and not U13** `whenReady`, delayed ~30 s so usage/hub start first — not on the 5-minute glance refresh. Then every **6 hours** while that process runs. Timeout 15 s. One check at a time. Not on every glance click, not on every Settings open (except the manual button, U8). U1 and U13 never start this timer.
 - **U4. Version compare.** Running version is `app.getVersion()` (`0.4.0`). Release version is `tag_name` with a leading `v` stripped (`v0.4.0` → `0.4.0`). Compare `major.minor.patch` only (same shape as `tray/plugins/catalog.mjs` `cmpSemver`, but **do not import the catalog** — a plugin-catalog change must not skip an app update). Offer only when remote > running. Equal or older: no offer. A non-semver tag: no offer (fail closed).
 - **U5. Matching family only.** Two fields, because two artifacts can exist at once (`_patterns/deployment-group.md`; packaging R3). Never "the DMG".
 
@@ -49,7 +51,7 @@ Unsigned replace is not a legal/signing fork. T-SHIP-SIGN stays cancelled. Notar
 
   `minimumSystemVersion` is already the packaging stamp (`docs/specs/minion-packaging.md` R2/R3). Do not infer family from Electron's major (43 vs 45): after 2027-01-05 macos12 stays on 43 while default may move. Inject `{ arch, family }` in tests; do not launch Electron to pick an asset. No matching asset → no offer (never the other family).
 - **U6. Ask, never silent.** A newer matching asset is a prompt, then a wait. Download and apply run only after Yes. No background replace, no Notification-only "update installed", no auto-yes. At most one prompt at a time.
-- **U7. Yes / No surface.** Main-process `dialog.showMessageBox` (not the plugin catalog Update button, not a glance row, not CT9). Copy: **Minion \<new\> is available (you have \<old\>). Install now?** Buttons: **Install** / **Not now**. Settings → General (the about card that already shows `v` + `app-about`) gets **Check for Updates…** on a packaged app only — same check function, same prompt if newer, "Could not check." if unknown, "You're on the latest." only after a *successful* check that is not newer. Do not reuse Plugins Installed **Update**.
+- **U7. Yes / No surface.** Main-process `dialog.showMessageBox` (not the plugin catalog Update button, not a glance row, not CT9). Copy: **Minion \<new\> is available (you have \<old\>). Install now?** Buttons: **Install** / **Not now**. Settings → General (the about card that already shows `v` + `app-about`) gets **Check for Updates…** on a packaged app that is **not** U13 — same check function, same prompt if newer, "Could not check." if unknown, "You're on the latest." only after a *successful* check that is not newer. U1: checkout sentence. U13: Homebrew sentence, no working button. Do not reuse Plugins Installed **Update**. A brew copy never paints "You're on the latest." or "Could not check." from this updater.
 - **U8. What No does.** Dismiss. Do not download. Do not quit. Record `lastPromptAt` (userData, beside other settings; not in `accounts.json`). Do not prompt again until U3's 6 hours have passed *and* latest is still newer. Not a skip-this-version. A later packaged launch inside the snooze window is silent. Running version unchanged.
 - **U9. What Yes does (rank 1).**
   1. Download the matching asset to a fresh folder under userData (`minion-watch` today) over HTTPS from `browser_download_url`. Cap **512 MiB** (0.4.0 assets are ~122 MiB). Progress in a small main-process window or dialog; **Cancel** aborts, deletes the partial file, leaves the running app.
@@ -81,7 +83,9 @@ U9 is the better apply for this app because the hazard named in the ask is repla
 - **Good: packaged macos12 x64, same release.** Asset is `Minion-0.5.0-macos12-x64.dmg` only. Default x64 is not offered.
 - **Good: Not now.** Dialog closes. Hub still answers. No DMG on disk. Six hours later, or a launch after that, the same 0.5.0 is offered again.
 - **Good: already 0.5.0.** Successful check, no dialog. Manual check says you're on the latest.
-- **Good: `just run` on a checkout whose package.json still says 0.4.0 while GitHub is 0.5.0.** No fetch. No dialog. Working tree untouched.
+- **Good: `just run` on a checkout whose package.json still says 0.4.0 while GitHub is 0.5.0.** No fetch. No dialog. Working tree untouched. Still U1 if `/opt/homebrew/Caskroom/minion` also exists.
+- **Good: packaged brew cask, GitHub has 0.5.0, Caskroom token `minion` present.** No fetch. No dialog. Settings shows **This copy is updated with Homebrew.** `brew upgrade --cask minion` is the path (E83).
+- **Good: packaged drag-install, no `minion/` under either Caskroom, `brew` on PATH.** Check runs. PATH is not the detector.
 - **Good: GitHub times out.** No dialog. Glance and hub unchanged. Manual check: Could not check.
 - **Good: dest not writable (admin-owned Applications).** After Yes and a good digest, U10: the DMG opens; this process keeps running.
 - **Good: Cancel during download.** Partial file gone. Still 0.4.0. Socket still this process's.
@@ -89,6 +93,8 @@ U9 is the better apply for this app because the hazard named in the ask is repla
 - **Bad: offering macos12 to a 13+ install (or the reverse) because "there is a DMG".** U5.
 - **Bad: `pkill -f Minion` or `pkill -f Electron` from the helper.** Only wait for the pid we passed. Activity's `ps` is not a licence to kill.
 - **Bad: rewriting `tray/` or `Electron.app` from `just run`.** U1.
+- **Bad: swapping `/Applications/Minion.app` because GitHub is newer while `…/Caskroom/minion` exists.** U13. That desyncs the receipt.
+- **Bad: skipping the updater because `brew` is on PATH on a drag-install.** U13 is the Caskroom token, not PATH.
 - **Bad: CT9 Update on a plugin card replacing Minion.app.** Different product. Plugins stay plugins.
 - **Bad: GitHub 500 painted as "You're on the latest."** U11.
 - **Bad: digest missing, still copy the DMG in.** U9 step 2.
@@ -98,7 +104,7 @@ U9 is the better apply for this app because the hazard named in the ask is repla
 
 ## Where the code differs today
 
-- No `tray/app-update.mjs`. `cd tray && node --test` has no app-update tests.
+- No `tray/app-update.mjs`. `cd tray && node --test` has no app-update tests. No Caskroom detector; a packaged brew copy would take the E82 path if that module existed today.
 - `tray/main.mjs` `whenReady` starts refresh, hub, plugins, glance; it does not call GitHub Releases. `before-quit` already stops plugins and closes the hub — the quit half of U9 exists; the check/ask/swap does not.
 - `ipcMain.handle("app-about")` returns `{ version }` only. Settings → General shows `v` + Website/GitHub links; no Check for Updates.
 - `tray/package.json`: no `electron-updater`; `dist` is `--publish never`; mac target `dmg`; `identity: "-"`. No `latest.yml` in the repo or on the v0.4.0 release.
@@ -109,11 +115,13 @@ U9 is the better apply for this app because the hazard named in the ask is repla
 
 `cd tray && node --test app-update.test.mjs`
 
-There is no `tray/app-update.mjs` and no test file, so that command is red. After this work it is green **without** Electron, without a network, without `security`, without `pkill`, and without a dist build. Inject a fake `fetcher`, a fake clock, and `{ packaged, arch, family, version }`.
+There is no `tray/app-update.mjs` and no test file, so that command is red. After this work it is green **without** Electron, without a network, without `security`, without `pkill`, and without a dist build. Inject a fake `fetcher`, a fake clock, and `{ packaged, arch, family, version, caskroomRoots }`. The brew skip is **case 12**: packaged + injected Caskroom `minion/` → no fetch.
 
 | # | Case | After | Today |
 |---|---|---|---|
 | 1 | `packaged: false` | `check()` does not call the fetcher | no module |
+| 12 | `packaged: true`, injected `caskroomRoots` has a `minion/` directory | `check()` does not call the fetcher; `{ status: "brew" }`; no offer | **the brew-skip red** |
+| 13 | `packaged: true`, `caskroomRoots` has no `minion/`, a fake `brew` binary is on PATH | fetcher **is** called (PATH is not the detector) | — |
 | 2 | running `0.4.0` default arm64, fixture `v0.5.0` with four DMGs | offer `Minion-0.5.0-arm64.dmg` only | — |
 | 3 | running macos12 x64, same fixture | offer `Minion-0.5.0-macos12-x64.dmg` only | — |
 | 4 | running `0.5.0`, latest `v0.5.0` | `{ status: "current" }`, no offer | — |
@@ -135,10 +143,10 @@ Do not edit `extension/`. Do not `npm i electron-updater`. Do not change `identi
 
 | Path | Change |
 |---|---|
-| `tray/app-update.mjs` | New. Pure node: parse `/releases/latest`, strip `v`, `cmpSemver`, pick asset by U5, sha256 vs `digest`. Fetcher and clock injected. No Electron import. |
-| `tray/app-update.test.mjs` | New. The table above. |
-| `tray/main.mjs` | Packaged-only: delay U3 check, 6 h timer, dialog U7, `yes()` → download → U9/U10. Quit stays `app.quit()`. |
-| `tray/app.html` + `app-preload.cjs` + `app-about` | Settings → General: Check for Updates… when packaged. |
+| `tray/app-update.mjs` | New. Pure node: parse `/releases/latest`, strip `v`, `cmpSemver`, pick asset by U5, sha256 vs `digest`, U13 Caskroom token. Fetcher, clock, and `caskroomRoots` injected. No Electron import. |
+| `tray/app-update.test.mjs` | New. The table above. Case 12 is the brew skip. |
+| `tray/main.mjs` | Packaged and not U13: delay U3 check, 6 h timer, dialog U7, `yes()` → download → U9/U10. Quit stays `app.quit()`. U13 never starts the timer. |
+| `tray/app.html` + `app-preload.cjs` + `app-about` | Settings → General: Check for Updates… when packaged and not brew. U13: Homebrew sentence, no working button. U1: checkout sentence. |
 | helper | One-shot script the apply path writes under userData (paths + pid), spawned detached. Wait this pid; ditto/mv; `open`. Never `pkill`. |
 
 ### Dist / recipe
@@ -147,7 +155,7 @@ No change required for U5: `LSMinimumSystemVersion` already differs (13.0 vs 12.
 
 ### Out of scope
 
-Windows. MAS / notarize. Auto-yes. Beta. Deltas. Updating `just run`. Plugin CT9. Skip-this-version. A privileged helper for admin-owned `/Applications` (U10 instead).
+Windows. MAS / notarize (E83 Phase 2 reopens SIGN for the official cask only). Auto-yes. Beta. Deltas. Updating `just run`. Plugin CT9. Skip-this-version. A privileged helper for admin-owned `/Applications` (U10 instead). Self-update of a brew install. Custom Homebrew prefixes beyond the two Caskroom roots.
 
 ## Design decisions
 
@@ -158,7 +166,8 @@ Windows. MAS / notarize. Auto-yes. Beta. Deltas. Updating `just run`. Plugin CT9
 | Family = Info.plist minimum OS + `process.arch` | Packaging already stamps 12.0 vs 13.0. Two families can exist at once, so the name is an instance. | Electron major; "the latest DMG" |
 | Digest + HTTPS, fail closed | T-SHIP-SIGN cancelled. GitHub v0.4.0 already ships per-asset `digest`. A probe that did not happen is not "current". | Codesign as a gate; treating GitHub-down as up-to-date |
 | Own module, not `catalog.mjs` | CT9 is plugins. Same `net.fetch` is fine; same UI is not. | Settings Plugins Update; glance banner |
+| Caskroom token `minion`, not `brew` on PATH | Homebrew's receipt is `…/Caskroom/<token>/`. `brew` on PATH is true on almost every Minion Mac and would skip E82 for drag-installs. Injected roots so tests never scan the real Caskroom. | `which brew`; `HOMEBREW_PREFIX`; spawning `brew list --cask` |
 
 ## Proposed, not built
 
-Windows updater · delta patches · beta channel · auto-yes · skip this version · updating a `just run` checkout · one-instance lock so U9 step 5 is rare · Developer ID so Gatekeeper stops asking after each version.
+Windows updater · delta patches · beta channel · auto-yes · skip this version · updating a `just run` checkout · self-update of a brew install · one-instance lock so U9 step 5 is rare · Developer ID so Gatekeeper stops asking after each version · Caskroom prefixes other than `/opt/homebrew/Caskroom` and `/usr/local/Caskroom`.
