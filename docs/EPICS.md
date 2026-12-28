@@ -5919,7 +5919,7 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 **Readiness:** not drivable until the spec and A# exist.
 
 ## E84 — Ship a brew-ready release (updater, tap, plugins off)
-**Asked 2026-12-28:** *"your mission is to finalize minion for a release. The builtin plugins can be disabled for this release. But i do want the update mechanism, notify, ready and everything st up so its elligible for brew cask"* · **Priority:** now · **Status:** driving · **Stream:** ship · **FROM:** T-APP-UPDATE, T-BREW-CASK, T-PLUGIN-SHIP-OFF.
+**Asked 2026-12-28:** *"your mission is to finalize minion for a release. The builtin plugins can be disabled for this release. But i do want the update mechanism, notify, ready and everything st up so its elligible for brew cask"* · **Priority:** now · **Status:** done (Phase 1) · **Stream:** ship · **FROM:** T-APP-UPDATE, T-BREW-CASK, T-PLUGIN-SHIP-OFF. A423–A428 PASS `4bae5cc`.
 
 **Intent.** A person can install Minion from a GitHub/website DMG or from this repo’s Homebrew tap, see a one-line offer when a newer GitHub release exists, and install it only if they say yes. Activity, Scheduler, Browsers and Phone ship **off**; Usage, Accounts, Projects and Skills stay. Official `Homebrew/homebrew-cask` is not this release.
 
@@ -5933,10 +5933,10 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 - **Omit `auto_updates` on the cask** (Homebrew has no legal `false`). E82 stays off for Caskroom `minion/`.
 - **Do not open a Homebrew/homebrew-cask PR.** Do not reopen MAS. Reopen T-SHIP-SIGN only if the operator has Apple Developer and asks for Gatekeeper.
 
-**Readiness:** E82/E83 specs exist; plugin-off needs a one-line spec amend; then A#; then build.
+**Readiness:** done-means met. Official tap is E83 Phase 2, not this epic.
 
 ## E82 — In-app update: offer a newer GitHub release, install only if the operator says yes
-**Asked 2026-12-28:** *"how can we implement a check to see if update is available and auto-install if user says yes?"* then *"ok come up with a plan for brew cask add, and aut-updates for non-brew installs"* · **Priority:** now · **Status:** spec ready, A# then build · **Stream:** ship · **FROM:** T-APP-UPDATE. E84.
+**Asked 2026-12-28:** *"how can we implement a check to see if update is available and auto-install if user says yes?"* then *"ok come up with a plan for brew cask add, and aut-updates for non-brew installs"* · **Priority:** now · **Status:** done · **Stream:** ship · **FROM:** T-APP-UPDATE. E84. A423–A426 PASS `4bae5cc`.
 
 **Intent.** A Minion that was dragged from a GitHub/website DMG (not Homebrew) can notice a newer GitHub release, ask, and if yes replace itself and relaunch. Homebrew-installed copies do not self-update — `brew upgrade --cask minion` is their path (E83). `just run` never updates itself.
 
@@ -5957,10 +5957,10 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 
 **Proposed, not built:** Windows updater · delta patches · beta channel · auto-yes · updating a `just run` checkout · self-update of a brew install.
 
-**Readiness:** spec exists; brew-skip amend then A# then build.
+**Readiness:** done.
 
 ## E83 — Homebrew cask: tap first, official `homebrew/cask` after Gatekeeper passes
-**Asked 2026-12-28:** *"how do we submit a brew cask"* then *"plan for brew cask add"* · **Priority:** now · **Status:** spec first · **Stream:** ship · **FROM:** T-BREW-CASK.
+**Asked 2026-12-28:** *"how do we submit a brew cask"* then *"plan for brew cask add"* · **Priority:** now · **Status:** Phase 1 done (A427 PASS); Phase 2 blocked on notarize · **Stream:** ship · **FROM:** T-BREW-CASK.
 
 **Intent.** `brew install --cask minion` installs the matching default (13+) DMG into Applications. Brew upgrades that copy. The in-app updater (E82) stays off for it. Monterey `macos12` DMGs are not this cask.
 
@@ -5976,4 +5976,4 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 
 **Proposed, not built:** formula in homebrew/core · `minion@12` cask · MAS · Linux cask.
 
-**Readiness:** not drivable until the cask spec exists. Phase 2 is blocked on notarize (operator Apple Developer).
+**Readiness:** Phase 1 done. Phase 2 is blocked on notarize (operator Apple Developer).
