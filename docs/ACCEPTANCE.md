@@ -6942,3 +6942,63 @@ Evidence:  `ls ~/.config` has no `iahp-usage`; the `.minion` listing prints noth
 Red-proof: before the change, the same listing shows `~/.config/iahp-usage`, `~/.minion` and `minion-watch`. A demonstrable red of the login half is not possible without signing the operator out, which is why A409 carries it on throwaway items.
 Ran-on:    — (not yet run)
 Verdict:   PENDING operator
+
+## Scope addendum 2026-12-28 — E84 release: E82 updater, E83 cask, plugins off (A423–A428)
+
+*(Heading deliberately not of the form `### A<number>`. Specs: `docs/specs/minion-app-update.md`, `docs/specs/minion-brew-cask.md` Phase 1. Plugin-off: E84 / T-PLUGIN-SHIP-OFF; `minion-plugins.md` still says agents/browser ship on — this addendum follows the E84 first-run default, not that unamended sentence. No F#. Official `Homebrew/homebrew-cask` PR is out. Glance offer is inspection of glance.html + IPC, not a packaged GitHub journey.)*
+
+**Fold.** E82's 17-row test table is four independent failures: who/when may fetch (U1+U13+U3), how the offer is shown (U6/U7), skip-this-version (U8), matching family + apply-only-after-yes + fail-closed (U5+U9+U11). E83 Phase 1 is the cask file. Plugin-off is first-run vs a prior enabled row.
+
+### A423 — The updater does not fetch GitHub unless this process is packaged, not a Caskroom minion, and Check for updates is on
+Covers:    E82 · E84 · T-APP-UPDATE · `minion-app-update.md` U1, U13, U3
+Method:    coded — `check()` with an injected fetcher, clock, `{ packaged, caskroomRoots, checkEnabled }`; no Electron, no network, no real Caskroom, no dist
+Check:     Drive `check()` (automatic / timer path) in five injections: (1) `packaged: false`; (2) `packaged: true` and a temp Caskroom root that contains a `minion/` directory; (3) `packaged: true`, injected roots with no `minion/`, a fake `brew` binary on PATH; (4) `packaged: true`, `checkEnabled: false`, automatic/timer; (5) `packaged: true`, `checkEnabled: false`, explicit Check now. (1) also with a `minion/` under the injected roots (U1 still wins).
+Evidence:  fetcher call count, read from the fake, not from a status field the module invents: (1) and (1+caskroom) and (2) and (4) do not call the fetcher; (2) is `{ status: "brew" }` with no offer; (4) is `{ status: "off" }` with no offer; (3) calls the fetcher (PATH is not the detector); (5) calls the fetcher. Dest bundle and working tree are untouched in every leg.
+Red-proof: Fail-today at c8ff50e: no `tray/app-update.mjs`, so there is no `check()` to inject. Mutant: skip the Caskroom child-directory test → (2) calls the fetcher. Mutant: start the 30 s / 6 h timer when `checkEnabled` is false → (4) calls the fetcher. Mutant: fetch when `packaged: false` → (1) calls the fetcher.
+Ran-on:    — (not yet run)
+Verdict:   PENDING
+
+### A424 — A newer version is offered once as a glance footer line and the same line in Settings, never a modal, notification, or tray colour
+Covers:    E82 · E84 · T-APP-UPDATE · `minion-app-update.md` U6, U7
+Method:    inspection — `tray/glance.html` + glance IPC (`tray/glance-preload.cjs` and the main handlers) and Settings → General in `tray/app.html`; not a live packaged GitHub (no dist)
+Check:     Read glance.html for an update footer that sits immediately above chrome `#foot`, is not an account row, not a plugin card, and does not replace `#foot`. Read the Install / Dismiss wiring: they are IPC to main; the renderer never receives `browser_download_url`. Read Settings → General: packaged non-brew has **Check for updates** (missing/malformed `check` → on) and **Check now**; live offer copy on both surfaces is **Minion \<new\> is available · Install · Dismiss**. U1 branch: **This checkout does not update itself.**, no toggle, no Check now. U13 branch: **This copy is updated with Homebrew.**, no toggle, no Check now. `rg` the updater path for `dialog.showMessageBox`, `new Notification`, and tray-icon colour used as an update badge.
+Evidence:  (1) the footer node is a sibling above `#foot` and is absent (no reserved empty gap) when there is no live offer; `#foot` still has Open Minion / Settings / Help / Quit. (2) glance-preload / main: Install and Dismiss invoke main; no download URL in the renderer. (3) General paints the toggle + Check now only on packaged non-brew; Check now `{ status: "current" }` → **You're on the latest.**; `{ status: "unknown" }` → **Could not check.**; `{ status: "dismissed" }` is not "You're on the latest." (4) the three `rg` queries print nothing on the offer path. Menu-bar working/idle colour is unchanged by an offer.
+Red-proof: Fail-today at c8ff50e: `#foot` is chrome only; `app-about` returns `{ version }`; glance-preload has no Install/Dismiss; `showGeneral` paints version only. Mutant: `dialog.showMessageBox` on a newer tag → the `rg` is red. Mutant: put the offer inside `#glance` as an account row → (1) red.
+Ran-on:    — (not yet run)
+Verdict:   PENDING
+
+### A425 — Dismiss records that tag and does not offer it again until GitHub has a newer one
+Covers:    E82 · E84 · T-APP-UPDATE · `minion-app-update.md` U8
+Method:    coded — injected `{ dismissed, checkEnabled, packaged }` into `check()`; then read `app-update.json` from the injected userData, not from the offer object
+Check:     (1) running `0.4.0`, latest `v0.5.0`, `dismissed: "0.5.0"`, `checkEnabled: true`: call `check()`. (2) same, latest `v0.6.0`. (3) after Dismiss of `0.5.0`, read the persist file and `accounts.json`.
+Evidence:  (1) fetcher may be called; result is `{ status: "dismissed" }` and no offer object (no footer payload). (2) offer is the matching-family `0.6.0` asset. (3) userData `app-update.json` is `{ check: boolean, dismissed: "0.5.0" }` (one tag, not a list, not `lastPromptAt`); `accounts.json` has no `check` / `dismissed` keys. Running version and dest bundle unchanged; no DMG on disk.
+Red-proof: Fail-today at c8ff50e: no module, no `app-update.json`. Mutant: treat dismissed as a 6-hour snooze → (1) returns an offer. Mutant: write `dismissed` into `accounts.json` → (3) red.
+Ran-on:    — (not yet run)
+Verdict:   PENDING
+
+### A426 — Only the matching family is offered; Install runs only after yes, verifies the digest, then swaps or opens the DMG; a failed check is unknown
+Covers:    E82 · E84 · T-APP-UPDATE · `minion-app-update.md` U5, U9, U10, U11
+Method:    coded — injected `{ arch, family, version, fetcher, apply/fs }`; no Electron, no network, no dist, never `pkill`
+Check:     (1) running `0.4.0` default arm64, fixture `v0.5.0` with four DMGs: `check()`. (2) running macos12 x64, same fixture. (3) latest has only the other family's assets. (4) `check()` of a newer matching asset: assert apply/helper spawn count. (5) `apply()` / yes() with missing digest, then with sha256 ≠ file bytes, dest a writable fake `Minion.app`. (6) fetcher throws / 500 / timeout / non-semver tag. (7) dest not writable after a good digest. Keep-green: `tray/package.json` has no `electron-updater`; `scripts.dist` is `--publish never` and dmg-only.
+Evidence:  (1) offer asset is `Minion-0.5.0-arm64.dmg` only. (2) `Minion-0.5.0-macos12-x64.dmg` only. (3) `{ status: "unknown" }`, no offer, never the other family's URL. (4) apply/helper spawn count is 0 on `check()`; it becomes 1 only after an explicit Install/yes(). (5) dest bytes unchanged; the downloaded file is gone; no helper. (6) `{ status: "unknown" }`, no offer, not `current`, no "You're on the latest." (7) U10: the DMG is opened; dest untouched; this process not quit. Helper, when used, is given this pid only and contains no `pkill`.
+Red-proof: Fail-today at c8ff50e: no module, so (4) is the silent-install red (apply cannot be shown to stay at 0 because nothing exists). Mutant: pick the first `.dmg` → (1) or (2) offers macos12 or the other arch. Mutant: `check()` calls yes() → (4) spawn count ≥ 1. Mutant: 500 mapped to `current` → (6) red. Mutant: apply with no digest → (5) dest changes.
+Ran-on:    — (not yet run)
+Verdict:   PENDING
+
+### A427 — Phase 1 cask is token minion, Ventura 13+, no macos12, no auto_updates, GitHub latest, Intel x64, zap watch and logs
+Covers:    E83 · E84 · T-BREW-CASK · `minion-brew-cask.md` C1–C6 Phase 1
+Method:    inspection — `Casks/minion.rb` as text; no `brew`, no network, no dist, no official tap PR
+Check:     Read `Casks/minion.rb`. Confirm: `cask "minion"`; `url` contains `Minion-#{version}-#{arch}.dmg` and does not contain `macos12`; `depends_on macos: :ventura` (not the string `">= :ventura"`, not `:monterey`); no `auto_updates` stanza; `livecheck` with `strategy :github_latest`; `arch` intel value `"x64"` (not `x86_64`); `zap trash:` names `minion-watch` and `Logs/Minion`. This criterion does not require a PR to `Homebrew/homebrew-cask`.
+Evidence:  the file body, read back as text, matches every Check clause; zap also names `Application Support/Minion` (C6) and does not name `~/.config/iahp-usage`; no `postflight` strips quarantine. README Install may document the two-arg tap; that line is not this file's shape.
+Red-proof: Mutant: add `auto_updates true` (or `false`) → the stanza check is red. Mutant: URL `Minion-#{version}-macos12-#{arch}.dmg` → macos12 check red. Mutant: `intel: "x86_64"` → arch check red. Mutant: zap `~/.config/iahp-usage` → C6 red. Mutant: `depends_on macos: ">= :ventura"` → :ventura check red. Absence of the file is red.
+Ran-on:    — (not yet run)
+Verdict:   PENDING
+
+### A428 — First run leaves agents, browser, scheduler and phone off; a prior enabled row stays on
+Covers:    E84 · T-PLUGIN-SHIP-OFF
+Method:    read-back — real `createPluginHost` from `tray/plugins/host.mjs` against the four bundled folders, injected `stateFile` / `bundledDir`; no Electron, no `pkill`
+Check:     (1) missing or empty `plugins.json` (`stateFile` absent or `{}`): `start()`, then `list()` the ids `agents`, `browser`, `scheduler`, `phone`, and read the state file. (2) `stateFile` already has `agents` with `enabled: true` and a `permsHash` matching that manifest: `start()`, then `list()` all four. (3) from (1), `enable("browser", { consent: true })` (Settings Turn on). (4) `rg` `id: "usage"|"accounts"|"projects"|"skills"` in `tray/app.html` TOPICS — those four stay; this is not a plugin delete.
+Evidence:  (1) all four `enabled !== true` and status `disabled`; the state file has no `enabled: true` for those ids; fork was not called for them. Each of the four manifests reads `defaultEnabled: false`. (2) `agents.enabled === true`; `browser`, `scheduler`, `phone` still off. (3) `browser` becomes enabled and the state file row is `enabled: true`. (4) Usage / Accounts / Projects / Skills topics still exist.
+Red-proof: Fail-today at c8ff50e (parent of the ship-off commit): `agents` and `browser` manifests `"defaultEnabled": true`, and `host.mjs` `reconcile` auto-enables bundled `defaultEnabled` when there is no consent row — (1) would show those two enabled. Mutant: leave `agents` `defaultEnabled: true` → (1) agents on. Mutant: overwrite an existing `enabled: true` to false → (2) agents off.
+Ran-on:    — (not yet run)
+Verdict:   PENDING
