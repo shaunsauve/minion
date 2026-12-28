@@ -5919,23 +5919,42 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 **Readiness:** not drivable until the spec and A# exist.
 
 ## E82 — In-app update: offer a newer GitHub release, install only if the operator says yes
-**Asked 2026-12-28:** *"how can we implement a check to see if update is available and auto-install if user says yes?"* · **Priority:** now · **Status:** spec first · **Stream:** ship · **FROM:** T-APP-UPDATE.
+**Asked 2026-12-28:** *"how can we implement a check to see if update is available and auto-install if user says yes?"* then *"ok come up with a plan for brew cask add, and aut-updates for non-brew installs"* · **Priority:** now · **Status:** spec amend · **Stream:** ship · **FROM:** T-APP-UPDATE.
 
-**Intent.** The packaged Minion in Applications can notice that GitHub has a newer release, show that once, and if the operator says yes, replace itself with the matching DMG family and relaunch. A no, a later reminder, or a failed download leaves the running version alone. `just run` / a checkout never updates itself.
+**Intent.** A Minion that was dragged from a GitHub/website DMG (not Homebrew) can notice a newer GitHub release, ask, and if yes replace itself and relaunch. Homebrew-installed copies do not self-update — `brew upgrade --cask minion` is their path (E83). `just run` never updates itself.
 
-**Why-chain.** Why: 0.4.0 is already on GitHub as four unsigned DMGs; today the only way to move is to notice a release and drag again. Why ask first: silent replace of a menu-bar app that holds hub sockets and scheduler jobs is how you lose a running Mac. Why now: the operator asked for check + consent + install, not a store.
+**Why-chain.** Why: 0.4.0 already ships as DMGs; drag-installs have no upgrade path except noticing a release. Why not when brew installed it: a self-swap of `/Applications/Minion.app` desyncs Caskroom. Why ask first: silent replace of a menu-bar app that holds hub sockets and jobs is how you lose a running Mac.
 
-**Done means:** spec `docs/specs/minion-app-update.md`, then A#, then the packaged app. Criteria after the spec.
+**Done means:** spec `docs/specs/minion-app-update.md` including the brew skip, then A#, then the packaged app. Criteria after the spec.
 
 **pm assumptions (veto any):**
 - **Ask, never silent.** Same spirit as plugin CT9. No background replace.
-- **Source is GitHub Releases** (`shaunsauve/minion`), the ship channel E53 left. Website is a mirror, not a second latest.
-- **Packaged app only.** Dev `just run` (Electron.app + `tray/`) has no updater.
-- **Same family.** arm64 vs x64, default 13+ vs `macos12`, from the running binary — never offer the other family’s DMG.
-- **Do not reopen notarize / MAS** (E53 closed). Unsigned stays. Architect says whether in-place replace is viable unsigned, or Yes only opens the DMG.
-- **electron-updater is not assumed.** Dist is `--publish never`, DMG-only, no `latest.yml`. Architect picks updater vs a small GitHub check + download + swap; boring wins.
-- Check on launch of the packaged app and at a slow cadence (hours, not glance/5 min). Fail closed: GitHub down = no banner.
+- **Source is GitHub Releases** (`shaunsauve/minion`). Website is a mirror, not a second latest.
+- **Packaged + not Homebrew.** Dev `just run` has no updater. A brew cask install (Caskroom receipt for token `minion`) has no updater and no Check for Updates (copy: this copy is updated with Homebrew).
+- **Same family.** arm64 vs x64, default 13+ vs `macos12`, from the running binary.
+- **Unsigned in-place swap is the apply** (spec rank 1). Do not reopen notarize for E82. Official `homebrew/cask` still needs notarize — that is E83 phase 2, not this.
+- **electron-updater is not used.** Dist stays `--publish never`, DMG-only.
+- Check ~30 s after packaged launch, then every 6 hours. Fail closed.
 
-**Proposed, not built:** Windows updater · delta patches · beta channel · auto-yes · updating a `just run` checkout.
+**Proposed, not built:** Windows updater · delta patches · beta channel · auto-yes · updating a `just run` checkout · self-update of a brew install.
 
-**Readiness:** not drivable until the spec and A# exist.
+**Readiness:** spec exists; brew-skip amend then A# then build.
+
+## E83 — Homebrew cask: tap first, official `homebrew/cask` after Gatekeeper passes
+**Asked 2026-12-28:** *"how do we submit a brew cask"* then *"plan for brew cask add"* · **Priority:** now · **Status:** spec first · **Stream:** ship · **FROM:** T-BREW-CASK.
+
+**Intent.** `brew install --cask minion` installs the matching default (13+) DMG into Applications. Brew upgrades that copy. The in-app updater (E82) stays off for it. Monterey `macos12` DMGs are not this cask.
+
+**Why-chain.** Why brew: that is how many Macs already install GUI tools. Why a tap first: official `homebrew/cask` requires Gatekeeper (notarized Developer ID) and unsigned casks are being removed; we cancelled T-SHIP-SIGN with E53. A personal tap can ship the unsigned GitHub DMG today. Why not `auto_updates true`: brew owns brew installs.
+
+**Done means:** spec `docs/specs/minion-brew-cask.md` (token, url, livecheck, zap, brew-skip contract with E82), a cask recipe in-repo, a tap the operator can `brew tap`, then — only after notarized DMGs exist — a PR to Homebrew/homebrew-cask.
+
+**pm assumptions (veto any):**
+- **Phase 1 (no Apple).** Personal tap + `Casks/minion.rb` (or the path the spec names) pointing at GitHub `Minion-#{version}-#{arch}.dmg`. `depends_on macos: ">= :ventura"`. No `macos12` artifact. `auto_updates` false. `zap` names `minion-watch` and Minion logs. README one line: `brew tap …` / `brew install --cask minion`.
+- **Phase 2 (Apple).** Notarize default 13+ DMGs (reopen T-SHIP-SIGN only for this), then PR to `Homebrew/homebrew-cask` (`minion <ver> (new cask)`). Until then do not open that PR — audit will fail Gatekeeper.
+- **Token `minion`** unless `brew search` shows a clash; then vendor-prefix. Not Salt’s minion service.
+- E82 and E83 share one GitHub latest. Dist recipe unchanged except later SIGN.
+
+**Proposed, not built:** formula in homebrew/core · `minion@12` cask · MAS · Linux cask.
+
+**Readiness:** not drivable until the cask spec exists. Phase 2 is blocked on notarize (operator Apple Developer).
