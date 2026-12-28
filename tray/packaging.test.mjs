@@ -45,3 +45,17 @@ test("6 justfile has dist-macos12; run still uses tray electron", () => {
   assert.match(justfile, /tray\/node_modules\/electron/);
   assert.doesNotMatch(justfile.match(/^run:[\s\S]*?(?=^[a-zA-Z0-9_-]+:|$)/m)?.[0] ?? justfile, /packaging\/macos12/);
 });
+
+test("7 personal tap cask pins brew-cask C1–C7", () => {
+  const cask = fs.readFileSync(path.join(tray, "..", "Casks", "minion.rb"), "utf8");
+  assert.match(cask, /cask "minion"/);
+  assert.match(cask, /Minion-#\{version\}-#\{arch\}\.dmg/);
+  assert.doesNotMatch(cask, /macos12/);
+  assert.match(cask, /depends_on macos: :ventura/);
+  assert.doesNotMatch(cask, /auto_updates/);
+  assert.match(cask, /livecheck/);
+  assert.match(cask, /github_latest/);
+  assert.match(cask, /minion-watch/);
+  assert.match(cask, /Logs\/Minion/);
+  assert.match(cask, /intel:\s*"x64"/);
+});

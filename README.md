@@ -52,6 +52,15 @@ The screenshots use sample data.
 
 The default DMGs will not launch on 12. The `macos12` builds use an older Electron (43) so Monterey still runs; after 2027-01-05 those builds freeze on the last 43 patch (no further Chromium updates). Open the DMG and drag Minion to Applications.
 
+**Homebrew:**
+
+```
+brew tap shaunsauve/minion https://github.com/shaunsauve/minion.git
+brew install --cask shaunsauve/minion/minion
+```
+
+This copy is upgraded with `brew upgrade --cask minion`; it does not self-update.
+
 Builds are not yet signed or notarized, so macOS blocks the first launch. Either right-click
 Minion in Applications and choose **Open**, then **Open** again in the dialog; or try to open
 it once, then go to **System Settings > Privacy & Security** and click **Open Anyway**. You
