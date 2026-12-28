@@ -5917,3 +5917,25 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 **Proposed, not built:** other harness bags · glance · MCP `activity` carrying extras · Phone.
 
 **Readiness:** not drivable until the spec and A# exist.
+
+## E82 — In-app update: offer a newer GitHub release, install only if the operator says yes
+**Asked 2026-12-28:** *"how can we implement a check to see if update is available and auto-install if user says yes?"* · **Priority:** now · **Status:** spec first · **Stream:** ship · **FROM:** T-APP-UPDATE.
+
+**Intent.** The packaged Minion in Applications can notice that GitHub has a newer release, show that once, and if the operator says yes, replace itself with the matching DMG family and relaunch. A no, a later reminder, or a failed download leaves the running version alone. `just run` / a checkout never updates itself.
+
+**Why-chain.** Why: 0.4.0 is already on GitHub as four unsigned DMGs; today the only way to move is to notice a release and drag again. Why ask first: silent replace of a menu-bar app that holds hub sockets and scheduler jobs is how you lose a running Mac. Why now: the operator asked for check + consent + install, not a store.
+
+**Done means:** spec `docs/specs/minion-app-update.md`, then A#, then the packaged app. Criteria after the spec.
+
+**pm assumptions (veto any):**
+- **Ask, never silent.** Same spirit as plugin CT9. No background replace.
+- **Source is GitHub Releases** (`shaunsauve/minion`), the ship channel E53 left. Website is a mirror, not a second latest.
+- **Packaged app only.** Dev `just run` (Electron.app + `tray/`) has no updater.
+- **Same family.** arm64 vs x64, default 13+ vs `macos12`, from the running binary — never offer the other family’s DMG.
+- **Do not reopen notarize / MAS** (E53 closed). Unsigned stays. Architect says whether in-place replace is viable unsigned, or Yes only opens the DMG.
+- **electron-updater is not assumed.** Dist is `--publish never`, DMG-only, no `latest.yml`. Architect picks updater vs a small GitHub check + download + swap; boring wins.
+- Check on launch of the packaged app and at a slow cadence (hours, not glance/5 min). Fail closed: GitHub down = no banner.
+
+**Proposed, not built:** Windows updater · delta patches · beta channel · auto-yes · updating a `just run` checkout.
+
+**Readiness:** not drivable until the spec and A# exist.
