@@ -5918,8 +5918,25 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 
 **Readiness:** not drivable until the spec and A# exist.
 
+## E84 — Ship a brew-ready release (updater, tap, plugins off)
+**Asked 2026-12-28:** *"your mission is to finalize minion for a release. The builtin plugins can be disabled for this release. But i do want the update mechanism, notify, ready and everything st up so its elligible for brew cask"* · **Priority:** now · **Status:** driving · **Stream:** ship · **FROM:** T-APP-UPDATE, T-BREW-CASK, T-PLUGIN-SHIP-OFF.
+
+**Intent.** A person can install Minion from a GitHub/website DMG or from this repo’s Homebrew tap, see a one-line offer when a newer GitHub release exists, and install it only if they say yes. Activity, Scheduler, Browsers and Phone ship **off**; Usage, Accounts, Projects and Skills stay. Official `Homebrew/homebrew-cask` is not this release.
+
+**Why-chain.** Why ship now: drag-installs have no upgrade path, and brew is how many Macs install GUI tools. Why plugins off: they are not the release; they remain in the tree and can be turned on in Settings. Why a personal tap, not an official PR: `homebrew/cask` requires Gatekeeper (notarized Developer ID); T-SHIP-SIGN is still cancelled. A tap of this repo is eligible today.
+
+**Done means:** E82 built (glance footer + Settings toggle + brew skip), E83 Phase 1 (`Casks/minion.rb` + README tap line), four bundled plugins `defaultEnabled: false` on a first run, A# covering those three. Phase 2 official PR stays blocked on notarize.
+
+**pm assumptions (veto any):**
+- **This release =  Usage core + E82 + E83 Phase 1 + plugins off.** T-HARNESS-SESSION, T-EXT-EASY, T-IAHP-SCRUB slice 4, T-E80-TAILS do not block it.
+- **Existing `plugins.json` `enabled: true` stays.** Only a first run (no consent row) starts off.
+- **Omit `auto_updates` on the cask** (Homebrew has no legal `false`). E82 stays off for Caskroom `minion/`.
+- **Do not open a Homebrew/homebrew-cask PR.** Do not reopen MAS. Reopen T-SHIP-SIGN only if the operator has Apple Developer and asks for Gatekeeper.
+
+**Readiness:** E82/E83 specs exist; plugin-off needs a one-line spec amend; then A#; then build.
+
 ## E82 — In-app update: offer a newer GitHub release, install only if the operator says yes
-**Asked 2026-12-28:** *"how can we implement a check to see if update is available and auto-install if user says yes?"* then *"ok come up with a plan for brew cask add, and aut-updates for non-brew installs"* · **Priority:** now · **Status:** spec amend · **Stream:** ship · **FROM:** T-APP-UPDATE.
+**Asked 2026-12-28:** *"how can we implement a check to see if update is available and auto-install if user says yes?"* then *"ok come up with a plan for brew cask add, and aut-updates for non-brew installs"* · **Priority:** now · **Status:** spec ready, A# then build · **Stream:** ship · **FROM:** T-APP-UPDATE. E84.
 
 **Intent.** A Minion that was dragged from a GitHub/website DMG (not Homebrew) can notice a newer GitHub release, ask, and if yes replace itself and relaunch. Homebrew-installed copies do not self-update — `brew upgrade --cask minion` is their path (E83). `just run` never updates itself.
 
@@ -5952,7 +5969,7 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 **Done means:** spec `docs/specs/minion-brew-cask.md` (token, url, livecheck, zap, brew-skip contract with E82), a cask recipe in-repo, a tap the operator can `brew tap`, then — only after notarized DMGs exist — a PR to Homebrew/homebrew-cask.
 
 **pm assumptions (veto any):**
-- **Phase 1 (no Apple).** Personal tap + `Casks/minion.rb` (or the path the spec names) pointing at GitHub `Minion-#{version}-#{arch}.dmg`. `depends_on macos: ">= :ventura"`. No `macos12` artifact. `auto_updates` false. `zap` names `minion-watch` and Minion logs. README one line: `brew tap …` / `brew install --cask minion`.
+- **Phase 1 (no Apple).** Personal tap + `Casks/minion.rb` pointing at GitHub `Minion-#{version}-#{arch}.dmg`. `depends_on macos: :ventura`. No `macos12` artifact. **Omit** `auto_updates` (never write `false`). `zap` names `minion-watch` and Minion logs. README: two-arg tap + `brew install --cask shaunsauve/minion/minion`.
 - **Phase 2 (Apple).** Notarize default 13+ DMGs (reopen T-SHIP-SIGN only for this), then PR to `Homebrew/homebrew-cask` (`minion <ver> (new cask)`). Until then do not open that PR — audit will fail Gatekeeper.
 - **Token `minion`** unless `brew search` shows a clash; then vendor-prefix. Not Salt’s minion service.
 - E82 and E83 share one GitHub latest. Dist recipe unchanged except later SIGN.
