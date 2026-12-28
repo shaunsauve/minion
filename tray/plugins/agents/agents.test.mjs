@@ -79,7 +79,7 @@ test("AG2: a failed host round keeps the last list, marked stale with the time i
 test("the manifest is valid and asks for read-only grants (AG1)", () => {
   const r = readPlugin(here, "agents");
   assert.equal(r.ok, true, r.reason);
-  assert.equal(r.manifest.defaultEnabled, true);
+  assert.equal(r.manifest.defaultEnabled, false);
   assert.deepEqual(r.manifest.permissions.exec, ["tmux"], "ps and lsof through `processes`, tmux (list-panes) through exec");
   assert.equal(r.manifest.permissions.processes, "read");
   assert.equal(r.manifest.title, "Activity");
@@ -97,7 +97,7 @@ test("AG1: through the real host, the plugin may run ps and lsof and nothing els
   const host = createPluginHost({ ...tree, bundledDir: path.dirname(here), shimPath: path.join(path.dirname(here), "shim.mjs"), fork: world.fork, services: { spawn, log() {} } });
   await host.start();
   try {
-    assert.notEqual(host.list().find((p) => p.id === "agents").status, "disabled", "ships on (defaultEnabled)");
+    await host.enable("agents", { consent: true });
     const proc = world.procs.find((p) => p.id === "agents");
     await proc.plugin.call("exec", { cmd: "ps", args: ["-U", "1"] });
     await proc.plugin.call("exec", { cmd: "lsof", args: ["-a", "-p", "1"] });

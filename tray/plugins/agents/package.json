@@ -8,7 +8,7 @@
     "apiVersion": 1,
     "title": "Activity",
     "description": "See the AI agents running on this Mac and what they are doing.",
-    "defaultEnabled": true,
+    "defaultEnabled": false,
     "activation": [
       "onStartup"
     ],

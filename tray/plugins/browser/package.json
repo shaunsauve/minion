@@ -3,7 +3,7 @@
   "minion": {
     "id": "browser", "apiVersion": 1, "title": "Browsers",
     "description": "Helps agents work in the right browser profile, with the Minion browser extension.",
-    "defaultEnabled": true,
+    "defaultEnabled": false,
     "activation": ["onStartup"],
     "tools": [
       { "id": "extension", "name": "Minion browser extension", "why": "Reports browser profiles and opens tabs. Load apps/chromium unpacked (Firefox: apps/firefox).", "install": { "reveal": "../../../extension/apps/chromium" } }
