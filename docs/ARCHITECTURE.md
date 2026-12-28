@@ -70,11 +70,13 @@ The Activity plugin (`tray/plugins/agents/`, id `agents`) lists agents. User-vis
 
 ## Packaging
 
-<!-- VERIFIED: 2026-12-20 against tray/package.json + tray/main.mjs + docs/specs/minion-packaging.md + docs/specs/minion-appstore.md -->
+<!-- VERIFIED: 2026-12-28 against tray/package.json + tray/main.mjs + docs/specs/minion-packaging.md + docs/specs/minion-app-update.md -->
 
-`electron-builder` from `tray/package.json`: still unsigned today (`identity: "-"`, `hardenedRuntime: false`). Tests, `bin/`, `start.mjs` and the lockfile are excluded; `extraResources` copies `extension/lib` and `extension/apps` to `Contents/Resources/extension/`. Recipes: `justfile`. Families: `docs/specs/minion-packaging.md`. **Ship path:** `docs/specs/minion-appstore.md` — notarize Developer ID DMGs first; Mac App Store is incompatible with glance/accounts/scheduler/hub as built.
+`electron-builder` from `tray/package.json`: still unsigned today (`identity: "-"`, `hardenedRuntime: false`). Tests, `bin/`, `start.mjs` and the lockfile are excluded; `extraResources` copies `extension/lib` and `extension/apps` to `Contents/Resources/extension/`. Recipes: `justfile`. Families: `docs/specs/minion-packaging.md`. **Ship path:** `docs/specs/minion-appstore.md` — notarize Developer ID DMGs first; Mac App Store is incompatible with glance/accounts/scheduler/hub as built. E53 closed: stay unsigned; T-SHIP-SIGN cancelled.
 
-Two DMGs, same app JS (T-MAC-FLOOR). Default `just dist` / `npm run dist` is Electron 45, macOS 13+, names `Minion-<ver>-<arch>.dmg`. A second recipe (`just dist-macos12`) is Electron 43.10.x from a side install `tray/packaging/macos12/` (never replacing `tray/node_modules` electron 45), macOS 12.0, names `Minion-<ver>-macos12-<arch>.dmg`. Floor is 12.0; 11 is off maintained Electron. After 2027-01-05 the 12 artifact is a freeze on the last 43 patch. `just run` stays Electron 45. CI does not run 12.x. Website and GitHub stay a channel. `appId` stays `com.iahp.minion.app`; userData is `minion-watch`.
+Two DMGs, same app JS (T-MAC-FLOOR). Default `just dist` / `npm run dist` is Electron 45, macOS 13+, names `Minion-<ver>-<arch>.dmg`. A second recipe (`just dist-macos12`) is Electron 43.10.x from a side install `tray/packaging/macos12/` (never replacing `tray/node_modules` electron 45), macOS 12.0, names `Minion-<ver>-macos12-<arch>.dmg`. Floor is 12.0; 11 is off maintained Electron. After 2027-01-05 the 12 artifact is a freeze on the last 43 patch. `just run` stays Electron 45. CI does not run 12.x. Website and GitHub stay a channel. `appId` is `com.snowcreeksoftware.minion`; userData is `minion-watch`. Dist is `--publish never`, dmg only; no `electron-updater`, no `latest.yml`.
+
+**In-app update (E82, specified not built):** packaged app checks GitHub Releases, asks, installs only on yes — matching family, fail closed, never `just run`. Spec: `docs/specs/minion-app-update.md`. Plugin catalog CT9 is plugin updates, not the app.
 
 ## Frozen names
 
