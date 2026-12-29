@@ -5923,7 +5923,7 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 
 **Intent.** A person can install Minion from a GitHub/website DMG or from this repo’s Homebrew tap, see a one-line offer when a newer GitHub release exists, and install it only if they say yes. Activity, Scheduler, Browsers and Phone ship **off**; Usage, Accounts, Projects and Skills stay. Official `Homebrew/homebrew-cask` is not this release.
 
-**Why-chain.** Why ship now: drag-installs have no upgrade path, and brew is how many Macs install GUI tools. Why plugins off: they are not the release; they remain in the tree and can be turned on in Settings. Why a personal tap, not an official PR: `homebrew/cask` requires Gatekeeper (notarized Developer ID); T-SHIP-SIGN is still cancelled. A tap of this repo is eligible today.
+**Why-chain.** Why ship now: drag-installs have no upgrade path, and brew is how many Macs install GUI tools. Why plugins off: they are not the release; they remain in the tree and can be turned on in Settings. Why an org tap, not an official PR: `homebrew/cask` requires Gatekeeper (notarized Developer ID); T-SHIP-SIGN is still cancelled. `snowcreeksoftware/homebrew-minion` is eligible today; the app stays `shaunsauve/minion`.
 
 **Done means:** E82 built (glance footer + Settings toggle + brew skip), E83 Phase 1 (`Casks/minion.rb` + README tap line), four bundled plugins `defaultEnabled: false` on a first run, A# covering those three. Phase 2 official PR stays blocked on notarize.
 
@@ -5964,12 +5964,12 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 
 **Intent.** `brew install --cask minion` installs the matching default (13+) DMG into Applications. Brew upgrades that copy. The in-app updater (E82) stays off for it. Monterey `macos12` DMGs are not this cask.
 
-**Why-chain.** Why brew: that is how many Macs already install GUI tools. Why a tap first: official `homebrew/cask` requires Gatekeeper (notarized Developer ID) and unsigned casks are being removed; we cancelled T-SHIP-SIGN with E53. A personal tap can ship the unsigned GitHub DMG today. Why not `auto_updates true`: brew owns brew installs.
+**Why-chain.** Why brew: that is how many Macs already install GUI tools. Why a tap first: official `homebrew/cask` requires Gatekeeper (notarized Developer ID) and unsigned casks are being removed; we cancelled T-SHIP-SIGN with E53. The org tap can ship the unsigned GitHub DMG today. Why not `auto_updates true`: brew owns brew installs.
 
 **Done means:** spec `docs/specs/minion-brew-cask.md` (token, url, livecheck, zap, brew-skip contract with E82), a cask recipe in-repo, a tap the operator can `brew tap`, then — only after notarized DMGs exist — a PR to Homebrew/homebrew-cask.
 
 **pm assumptions (veto any):**
-- **Phase 1 (no Apple).** Personal tap + `Casks/minion.rb` pointing at GitHub `Minion-#{version}-#{arch}.dmg`. `depends_on macos: :ventura`. No `macos12` artifact. **Omit** `auto_updates` (never write `false`). `zap` names `minion-watch` and Minion logs. README: two-arg tap + `brew install --cask shaunsauve/minion/minion`.
+- **Phase 1 (no Apple).** Org tap `snowcreeksoftware/homebrew-minion` (`brew tap snowcreeksoftware/minion`) + `Casks/minion.rb` in this repo as source, pointing at GitHub `shaunsauve/minion` `Minion-#{version}-#{arch}.dmg`. `depends_on macos: :ventura`. No `macos12` artifact. **Omit** `auto_updates` (never write `false`). `zap` names `minion-watch` and Minion logs. README: `brew tap snowcreeksoftware/minion` then `brew install --cask minion`. Do not transfer `shaunsauve/minion`.
 - **Phase 2 (Apple).** Notarize default 13+ DMGs (reopen T-SHIP-SIGN only for this), then PR to `Homebrew/homebrew-cask` (`minion <ver> (new cask)`). Until then do not open that PR — audit will fail Gatekeeper.
 - **Token `minion`** unless `brew search` shows a clash; then vendor-prefix. Not Salt’s minion service.
 - E82 and E83 share one GitHub latest. Dist recipe unchanged except later SIGN.

@@ -4,7 +4,7 @@
 
 **Why.** Two install paths must not fight. Homebrew upgrades the copy it installed. GitHub/website DMGs use the in-app updater (E82). A self-swap of `/Applications/Minion.app` while Caskroom still holds a receipt desyncs brew.
 
-**Decided (pm / this spec; do not reopen).** Phase 1 is a personal tap of *this* repo so unsigned GitHub 13+ arm64/x64 DMGs still install. Phase 2 is a PR to `Homebrew/homebrew-cask` only after notarized default DMGs pass Gatekeeper — an unsigned official PR is forbidden. Token `minion` unless a clash appears. `macos12` is not this cask. `homebrew/core` is not this cask. MAS is closed (E53). Do not add `electron-updater`. Dist stays `--publish never`, dmg-only. E82 stays off for brew copies (`docs/specs/minion-app-update.md` U13).
+**Decided (pm / this spec; do not reopen).** Phase 1 is the org tap `snowcreeksoftware/homebrew-minion` (`brew tap snowcreeksoftware/minion`) so unsigned GitHub 13+ arm64/x64 DMGs still install. The public app repo stays `shaunsauve/minion` (releases + homepage). This repo keeps `Casks/minion.rb` as the source copy. Phase 2 is a PR to `Homebrew/homebrew-cask` only after notarized default DMGs pass Gatekeeper — an unsigned official PR is forbidden. Token `minion` unless a clash appears. `macos12` is not this cask. `homebrew/core` is not this cask. MAS is closed (E53). Do not add `electron-updater`. Dist stays `--publish never`, dmg-only. E82 stays off for brew copies (`docs/specs/minion-app-update.md` U13). Do not transfer `shaunsauve/minion`.
 
 **Built in:** nothing. Design only. Do not add `Casks/minion.rb` in this spec pass.
 
@@ -18,16 +18,14 @@
 
 ## Two phases
 
-**Phase 1 (no Apple).** This repository *is* the tap. File: `Casks/minion.rb` at the repo root (Homebrew looks in tap-root `Casks/`, not `tray/packaging/`). Because the GitHub repo is `minion` and not `homebrew-minion`, the short `brew tap shaunsauve/minion` would clone a repo that does not exist. Install:
+**Phase 1 (no Apple).** Dedicated tap repo `https://github.com/snowcreeksoftware/homebrew-minion` (Homebrew clones that for `brew tap snowcreeksoftware/minion`). File there: tap-root `Casks/minion.rb`. Source copy also lives in this product repo at the same path. Cask `url` / `homepage` / livecheck stay `shaunsauve/minion` releases. Install:
 
 ```
-brew tap shaunsauve/minion https://github.com/shaunsauve/minion.git
-brew install --cask shaunsauve/minion/minion
+brew tap snowcreeksoftware/minion
+brew install --cask minion
 ```
 
-Fully-qualified `brew install --cask shaunsauve/minion/minion` without the URL still assumes `github.com/shaunsauve/homebrew-minion`. The two-argument tap is required. Homebrew 6+ trusts only that cask when the install name is fully qualified; `brew trust --cask shaunsauve/minion/minion` is the short-name path. Do not `brew trust` the whole tap unless we later add other casks.
-
-The tap clone is this whole tree (icebox included; `node_modules` is gitignored). One git remote, no second repo to drift. A dedicated `homebrew-minion` is Proposed, not built.
+Fully-qualified `brew install --cask snowcreeksoftware/minion/minion` is the fallback if the short token is refused. Homebrew 6+ may require `brew trust` of this tap. Bump both copies when a release ships (tap drift is the cost of a short tap name). Do not two-arg tap this product repo.
 
 **Phase 2 (Apple).** Reopen T-SHIP-SIGN *only* for Developer ID + Hardened Runtime + notarize of the default Electron 45 / macOS 13+ two-arch DMGs (`docs/specs/minion-appstore.md`). Then PR `minion <ver> (new cask)` to `Homebrew/homebrew-cask`, file at that tap's current token path (today `Casks/m/minion.rb`). `brew audit --cask --online --new minion` must pass Gatekeeper. Until it does, do not open the PR. After merge, README can drop the personal-tap URL; this repo keeps `Casks/minion.rb` as the Phase 1 source until we decide to retire the tap.
 
@@ -40,7 +38,7 @@ The tap clone is this whole tree (icebox included; `node_modules` is gitignored)
 - **C5. Brew owns brew copies.** Homebrew's `auto_updates` stanza is `true` or omitted — there is no legal `auto_updates false`. **Omit the stanza.** Never `auto_updates true` (that makes `brew upgrade` skip the cask). The decided policy is brew upgrade + E82 off; omitting the stanza is how Homebrew spells it. E82 must not show a working Check for Updates on a brew copy, or a later audit will want `auto_updates true`.
 - **C6. Zap userData and logs, not the shared usage-root.** `zap trash:` `~/Library/Application Support/minion-watch`, `~/Library/Application Support/Minion` (names-spec release dir, `docs/specs/minion-names.md`), `~/Library/Logs/Minion`. Do not zap `~/.config/iahp-usage` while a checkout still shares that frozen root — `brew uninstall --zap` would wipe `just run` data. After names slice 4, release data lives under Application Support/Minion and the zap already names it. Do not zap keychain `minion-plan`. Regular `brew uninstall` leaves zap paths.
 - **C7. Unsigned stays quarantined.** Phase 1 caveat: Gatekeeper Open Anyway, same as README (once per downloaded version). Do not `xattr` off `com.apple.quarantine` in `postflight` (E82 U9 does not strip it either). Phase 2 drops that caveat.
-- **C8. Official tap is Gatekeeper.** `homebrew/cask` requires artifacts that pass Gatekeeper on Homebrew-supported macOS (`docs.brew.sh/Acceptable-Casks`). Homebrew 5+ deprecates official casks that fail that check. Phase 1 is a personal tap because we are unsigned. Phase 2 is forbidden until T-SHIP-SIGN has stapled the default DMGs.
+- **C8. Official tap is Gatekeeper.** `homebrew/cask` requires artifacts that pass Gatekeeper on Homebrew-supported macOS (`docs.brew.sh/Acceptable-Casks`). Homebrew 5+ deprecates official casks that fail that check. Phase 1 is the org tap because we are unsigned. Phase 2 is forbidden until T-SHIP-SIGN has stapled the default DMGs.
 - **C9. Dist recipe unchanged in Phase 1.** No zip, no `latest.yml`, no `--publish`, no `electron-updater`. Version + both sha256 in `Casks/minion.rb` bump when a GitHub release ships (manual in Phase 1). `just run` is not a cask.
 
 ## Contract with E82
@@ -105,7 +103,7 @@ No `auto_updates` line. No `macos12`. No `postflight` that strips quarantine.
 - **Bad: cask URL pointing at `Minion-<ver>-macos12-arm64.dmg`.** C2.
 - **Bad: `depends_on macos: ">= :ventura"`** — deprecated string form; use `:ventura`.
 - **Bad: zap `~/.config/iahp-usage` while checkouts still share it.** C6.
-- **Bad: `brew tap shaunsauve/minion` with no URL**, cloning a missing `homebrew-minion`.
+- **Bad: `brew tap shaunsauve/minion`**, cloning a missing `shaunsauve/homebrew-minion`. The tap is `snowcreeksoftware/minion`.
 - **Bad: detecting brew via `PATH` and skipping E82 on a drag-install just because Homebrew is installed.** U13.
 
 ## Where the tree differs today
@@ -136,23 +134,23 @@ Do not edit `tray/**` product JS in the spec pass. When implementing the cask:
 |---|---|
 | `Casks/minion.rb` | New. Shape above. Real sha256 from v0.4.0 (or current latest) GitHub `digest`. |
 | `tray/packaging.test.mjs` | The pin in "The test that fails today". |
-| `README.md` Install | One line: two-arg tap + `brew install --cask shaunsauve/minion/minion`. Unsigned Open Anyway already there. |
+| `README.md` Install | `brew tap snowcreeksoftware/minion` then `brew install --cask minion`. Unsigned Open Anyway already there. |
 
 Do not open a Homebrew/homebrew-cask PR. Do not `npm i`. Do not change `identity`. Do not add A# (that is `/qa`). Do not add F#.
 
 ### Out of scope
 
-`minion@12` cask. `homebrew/core` formula. MAS. Linux cask. Sparkle. Stripping quarantine. A second `homebrew-minion` repo. Autobump CI for Phase 1.
+`minion@12` cask. `homebrew/core` formula. MAS. Linux cask. Sparkle. Stripping quarantine. Autobump CI for Phase 1. Transfer of `shaunsauve/minion`.
 
 ## Design decisions
 
 | Decision | Why | Rejected |
 |----------|-----|----------|
-| `Casks/minion.rb` in *this* repo; two-arg tap of `shaunsauve/minion` | Homebrew loads tap-root `Casks/`. Repo is not `homebrew-minion`, so the URL is required. One source of truth with E82's GitHub latest. Pattern: name the instance (`_patterns/deployment-group.md`) — this cask is the 13+ GitHub DMG, not "the Minion download". | Short `brew tap shaunsauve/minion` (wrong clone). `tray/packaging/homebrew/` (tap would not see it). A second git repo in Phase 1. |
+| Org tap `snowcreeksoftware/homebrew-minion`; recipe also in this repo | Short `brew tap snowcreeksoftware/minion`. Activity stays on `shaunsauve/minion`. Pattern: name the instance (`_patterns/deployment-group.md`) — this cask is the 13+ GitHub DMG, not "the Minion download". | Two-arg tap of this product repo. Transferring the app repo to the org. `tray/packaging/homebrew/` (tap would not see it). |
 | Omit `auto_updates` | Policy is brew upgrade. Homebrew only documents `auto_updates true`. `true` would skip `brew upgrade` and fight U13. | `auto_updates true`; writing `auto_updates false` (not a cookbook value) |
 | Personal tap while unsigned; official PR only after notarize | `homebrew/cask` Gatekeeper audit. E53 cancelled SIGN; Phase 2 reopens SIGN for default 13+ only. | Unsigned official PR; MAS; pinning everyone to 43 |
 | Zap minion-watch + Logs/Minion + Application Support/Minion; not iahp-usage | Epic named watch + logs. Names spec moves release data to Application Support/Minion. Shared `iahp-usage` still belongs to checkouts. | Zapping `~/.config/iahp-usage`; zapping keychain |
 
 ## Proposed, not built
 
-Dedicated `homebrew-minion` tap repo · `minion@12` · `homebrew/core` · Linux · autobump workflow on this repo · retiring the personal tap after Phase 2 merge · custom Homebrew prefix in E82 detection.
+`minion@12` · `homebrew/core` · Linux · autobump workflow · retiring the org tap after Phase 2 merge · custom Homebrew prefix in E82 detection.

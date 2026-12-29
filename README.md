@@ -55,9 +55,11 @@ The default DMGs will not launch on 12. The `macos12` builds use an older Electr
 **Homebrew:**
 
 ```
-brew tap shaunsauve/minion https://github.com/shaunsauve/minion.git
-brew install --cask shaunsauve/minion/minion
+brew tap snowcreeksoftware/minion
+brew install --cask minion
 ```
+
+Fully qualified if the short token is refused: `brew install --cask snowcreeksoftware/minion/minion`. Homebrew 6 may ask you to `brew trust` this tap first. The tap is [snowcreeksoftware/homebrew-minion](https://github.com/snowcreeksoftware/homebrew-minion); app releases stay on this repo.
 
 This copy is upgraded with `brew upgrade --cask minion`; it does not self-update.
 
