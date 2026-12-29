@@ -8,7 +8,7 @@ cask "minion" do
   url "https://github.com/snowcreeksoftware/minion/releases/download/v#{version}/Minion-#{version}-#{arch}.dmg"
   name "Minion"
   desc "Tracks your agentic workflow"
-  homepage "https://github.com/shaunsauve/minion"
+  homepage "https://snowcreeksoftware.com/minion"
 
   livecheck do
     url :url

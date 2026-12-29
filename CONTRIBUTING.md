@@ -6,7 +6,7 @@ issue first so we can agree on the shape before you spend the time.
 ## Set up
 
 ```
-git clone https://github.com/shaunsauve/minion.git
+git clone https://github.com/snowcreeksoftware/minion.git
 cd minion/tray
 npm ci
 node --test        # the test suite

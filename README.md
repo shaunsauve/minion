@@ -42,8 +42,10 @@ The screenshots use sample data.
 
 ## Install
 
+Official site: [snowcreeksoftware.com/minion](https://snowcreeksoftware.com/minion). Source and releases: [snowcreeksoftware/minion](https://github.com/snowcreeksoftware/minion).
+
 **From a release:** download the DMG for your Mac from
-[Releases](https://github.com/shaunsauve/minion/releases).
+[Releases](https://github.com/snowcreeksoftware/minion/releases).
 
 | Mac | Files |
 |---|---|
@@ -59,7 +61,7 @@ brew tap snowcreeksoftware/minion
 brew install --cask minion
 ```
 
-Fully qualified if the short token is refused: `brew install --cask snowcreeksoftware/minion/minion`. Homebrew 6 may ask you to `brew trust` this tap first. The tap is [snowcreeksoftware/homebrew-minion](https://github.com/snowcreeksoftware/homebrew-minion); app releases stay on this repo.
+Fully qualified if the short token is refused: `brew install --cask snowcreeksoftware/minion/minion`. Homebrew 6 may ask you to `brew trust` this tap first. The tap is [snowcreeksoftware/homebrew-minion](https://github.com/snowcreeksoftware/homebrew-minion); DMGs come from [snowcreeksoftware/minion](https://github.com/snowcreeksoftware/minion) releases.
 
 This copy is upgraded with `brew upgrade --cask minion`; it does not self-update.
 
@@ -71,7 +73,7 @@ only need to do this once per downloaded version.
 **From source:**
 
 ```
-git clone https://github.com/shaunsauve/minion.git
+git clone https://github.com/snowcreeksoftware/minion.git
 cd minion/tray
 npm ci
 npm start          # run the app
