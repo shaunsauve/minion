@@ -3,10 +3,12 @@
 Minion is early. Issues and small pull requests are welcome; for anything larger, open an
 issue first so we can agree on the shape before you spend the time.
 
+Development is [shaunsauve/minion](https://github.com/shaunsauve/minion): extra branches and in-flight changes live there. [snowcreeksoftware/minion](https://github.com/snowcreeksoftware/minion) is the advertised public snapshot (last release only). Open issues and PRs on `shaunsauve/minion`.
+
 ## Set up
 
 ```
-git clone https://github.com/snowcreeksoftware/minion.git
+git clone https://github.com/shaunsauve/minion.git
 cd minion/tray
 npm ci
 node --test        # the test suite

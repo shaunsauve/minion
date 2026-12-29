@@ -70,10 +70,12 @@ Minion in Applications and choose **Open**, then **Open** again in the dialog; o
 it once, then go to **System Settings > Privacy & Security** and click **Open Anyway**. You
 only need to do this once per downloaded version.
 
-**From source:**
+**From source:** last released tree is [snowcreeksoftware/minion](https://github.com/snowcreeksoftware/minion). Development (branches, PRs) is [shaunsauve/minion](https://github.com/shaunsauve/minion).
 
 ```
 git clone https://github.com/snowcreeksoftware/minion.git
+# or, to work on it:
+# git clone https://github.com/shaunsauve/minion.git
 cd minion/tray
 npm ci
 npm start          # run the app

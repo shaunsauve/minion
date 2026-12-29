@@ -5923,7 +5923,7 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 
 **Intent.** A person can install Minion from a GitHub/website DMG or from this repo’s Homebrew tap, see a one-line offer when a newer GitHub release exists, and install it only if they say yes. Activity, Scheduler, Browsers and Phone ship **off**; Usage, Accounts, Projects and Skills stay. Official `Homebrew/homebrew-cask` is not this release.
 
-**Why-chain.** Why ship now: drag-installs have no upgrade path, and brew is how many Macs install GUI tools. Why plugins off: they are not the release; they remain in the tree and can be turned on in Settings. Why an org tap, not an official PR: `homebrew/cask` requires Gatekeeper (notarized Developer ID); T-SHIP-SIGN is still cancelled. `snowcreeksoftware/homebrew-minion` is eligible today; advertised GitHub is `snowcreeksoftware/minion`, site snowcreeksoftware.com/minion.
+**Why-chain.** Why ship now: drag-installs have no upgrade path, and brew is how many Macs install GUI tools. Why plugins off: they are not the release; they remain in the tree and can be turned on in Settings. Why an org tap, not an official PR: `homebrew/cask` requires Gatekeeper (notarized Developer ID); T-SHIP-SIGN is still cancelled. `snowcreeksoftware/homebrew-minion` is eligible today; advertised GitHub is `snowcreeksoftware/minion` (release snapshot), site snowcreeksoftware.com/minion; working GitHub is `shaunsauve/minion`.
 
 **Done means:** E82 built (glance footer + Settings toggle + brew skip), E83 Phase 1 (`Casks/minion.rb` + README tap line), four bundled plugins `defaultEnabled: false` on a first run, A# covering those three. Phase 2 official PR stays blocked on notarize.
 

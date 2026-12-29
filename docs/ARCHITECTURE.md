@@ -78,6 +78,8 @@ Two DMGs, same app JS (T-MAC-FLOOR). Default `just dist` / `npm run dist` is Ele
 
 **In-app update (E82, specified not built):** packaged app that Homebrew did not install checks GitHub Releases when **Check for updates** is on (default on), offers each newer tag once in the glance footer and Settings → General, installs only on Install — matching family, fail closed, never `just run`, never a Caskroom `minion` receipt (`/opt/homebrew/Caskroom` and `/usr/local/Caskroom`, not `brew` on PATH). Spec: `docs/specs/minion-app-update.md`. Plugin catalog CT9 is plugin updates, not the app.
 
+**GitHub.** Advertised public repo is `snowcreeksoftware/minion` (last release, site, brew DMGs). Working GitHub is `shaunsauve/minion` (branches, PRs, in-flight). This checkout’s `public` remote is `shaunsauve/minion`; `origin` is `shaunsauve/minion-dev`. Org `main` is reset to the latest `shaunsauve` release tag; do not land WIP there.
+
 **Homebrew cask (E83):** Phase 1 org tap `snowcreeksoftware/homebrew-minion` (`brew tap snowcreeksoftware/minion`), source recipe `Casks/minion.rb` here, unsigned GitHub 13+ arm64/x64 DMGs from `snowcreeksoftware/minion` releases (copied from `shaunsauve/minion`), `auto_updates` omitted (brew upgrade; E82 off), `depends_on macos: :ventura`, no macos12. Phase 2 official `homebrew/cask` PR only after notarized default DMGs pass Gatekeeper. Spec: `docs/specs/minion-brew-cask.md`.
 
 ## Frozen names
