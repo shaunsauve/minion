@@ -4,7 +4,7 @@
 
 **Why.** Two install paths must not fight. Homebrew upgrades the copy it installed. GitHub/website DMGs use the in-app updater (E82). A self-swap of `/Applications/Minion.app` while Caskroom still holds a receipt desyncs brew.
 
-**Decided (pm / this spec; do not reopen).** Phase 1 is the org tap `snowcreeksoftware/homebrew-minion` (`brew tap snowcreeksoftware/minion`) so unsigned GitHub 13+ arm64/x64 DMGs still install. The public app repo stays `shaunsauve/minion` (releases + homepage). This repo keeps `Casks/minion.rb` as the source copy. Phase 2 is a PR to `Homebrew/homebrew-cask` only after notarized default DMGs pass Gatekeeper — an unsigned official PR is forbidden. Token `minion` unless a clash appears. `macos12` is not this cask. `homebrew/core` is not this cask. MAS is closed (E53). Do not add `electron-updater`. Dist stays `--publish never`, dmg-only. E82 stays off for brew copies (`docs/specs/minion-app-update.md` U13). Do not transfer `shaunsauve/minion`.
+**Decided (pm / this spec; do not reopen).** Phase 1 is the org tap `snowcreeksoftware/homebrew-minion` (`brew tap snowcreeksoftware/minion`) so unsigned GitHub 13+ arm64/x64 DMGs still install. Cask `url` / livecheck are `snowcreeksoftware/minion` **releases** (copied from `shaunsauve/minion` on each release). Homepage and drag-install stay `shaunsauve/minion`. This repo keeps `Casks/minion.rb` as the source copy. Phase 2 is a PR to `Homebrew/homebrew-cask` only after notarized default DMGs pass Gatekeeper — an unsigned official PR is forbidden. Token `minion` unless a clash appears. `macos12` is not this cask. `homebrew/core` is not this cask. MAS is closed (E53). Do not add `electron-updater`. Dist stays `--publish never`, dmg-only. E82 stays off for brew copies (`docs/specs/minion-app-update.md` U13). Do not transfer `shaunsauve/minion`.
 
 **Built in:** nothing. Design only. Do not add `Casks/minion.rb` in this spec pass.
 
@@ -18,7 +18,7 @@
 
 ## Two phases
 
-**Phase 1 (no Apple).** Dedicated tap repo `https://github.com/snowcreeksoftware/homebrew-minion` (Homebrew clones that for `brew tap snowcreeksoftware/minion`). File there: tap-root `Casks/minion.rb`. Source copy also lives in this product repo at the same path. Cask `url` / `homepage` / livecheck stay `shaunsauve/minion` releases. Install:
+**Phase 1 (no Apple).** Dedicated tap repo `https://github.com/snowcreeksoftware/homebrew-minion` (Homebrew clones that for `brew tap snowcreeksoftware/minion`). File there: tap-root `Casks/minion.rb`. Source copy also lives in this product repo at the same path. Cask `url` / livecheck are `snowcreeksoftware/minion` releases; `homepage` stays `shaunsauve/minion`. Install:
 
 ```
 brew tap snowcreeksoftware/minion
@@ -32,9 +32,9 @@ Fully-qualified `brew install --cask snowcreeksoftware/minion/minion` is the fal
 ## Rules that must always hold
 
 - **C1. Token `minion`.** Measured free on 2026-12-28. Not Salt, not `minio`. If a clash lands before Phase 1 ships, vendor-prefix (`snowcreeksoftware-minion`) and E82's Caskroom detector uses that same token. Do not name it `minion-watch`.
-- **C2. Default 13+ family only.** `url` is `https://github.com/shaunsauve/minion/releases/download/v#{version}/Minion-#{version}-#{arch}.dmg` with `arch arm: "arm64", intel: "x64"` (electron-builder's Intel name is `x64`, not `x86_64`). Two `sha256` values, one per arch, from that asset. No `macos12` in the token, URL, livecheck, or caveats. Monterey stays GitHub/website + E82 (`docs/specs/minion-packaging.md` R3).
+- **C2. Default 13+ family only.** `url` is `https://github.com/snowcreeksoftware/minion/releases/download/v#{version}/Minion-#{version}-#{arch}.dmg` with `arch arm: "arm64", intel: "x64"` (electron-builder's Intel name is `x64`, not `x86_64`). Two `sha256` values, one per arch, from that asset. No `macos12` in the token, URL, livecheck, or caveats. Monterey stays GitHub/website + E82 (`docs/specs/minion-packaging.md` R3). Org releases are a copy of `shaunsauve/minion` release assets.
 - **C3. `depends_on macos: :ventura`.** Floor is macOS 13, same as `">= :ventura"` (Homebrew deprecated the string-comparison form; both parse as `>=` 13). Do not set `:monterey`. Do not set a Linux `on_linux` block.
-- **C4. Livecheck is GitHub latest.** Same latest as E82 (`GET /repos/shaunsauve/minion/releases/latest`). `livecheck` `strategy :github_latest` on this repo. Skip prereleases the way `/latest` already does. Website is not a second source.
+- **C4. Livecheck is GitHub latest on the org.** `GET /repos/snowcreeksoftware/minion/releases/latest` (`livecheck` `strategy :github_latest` on the cask `url`). E82 still uses `shaunsauve/minion`. Skip prereleases the way `/latest` already does. Website is not a second source. The org release must exist (copied) before brew can see it.
 - **C5. Brew owns brew copies.** Homebrew's `auto_updates` stanza is `true` or omitted — there is no legal `auto_updates false`. **Omit the stanza.** Never `auto_updates true` (that makes `brew upgrade` skip the cask). The decided policy is brew upgrade + E82 off; omitting the stanza is how Homebrew spells it. E82 must not show a working Check for Updates on a brew copy, or a later audit will want `auto_updates true`.
 - **C6. Zap userData and logs, not the shared usage-root.** `zap trash:` `~/Library/Application Support/minion-watch`, `~/Library/Application Support/Minion` (names-spec release dir, `docs/specs/minion-names.md`), `~/Library/Logs/Minion`. Do not zap `~/.config/iahp-usage` while a checkout still shares that frozen root — `brew uninstall --zap` would wipe `just run` data. After names slice 4, release data lives under Application Support/Minion and the zap already names it. Do not zap keychain `minion-plan`. Regular `brew uninstall` leaves zap paths.
 - **C7. Unsigned stays quarantined.** Phase 1 caveat: Gatekeeper Open Anyway, same as README (once per downloaded version). Do not `xattr` off `com.apple.quarantine` in `postflight` (E82 U9 does not strip it either). Phase 2 drops that caveat.
@@ -63,7 +63,7 @@ cask "minion" do
   sha256 arm:   "<arm64 digest hex>",
          intel: "<x64 digest hex>"
 
-  url "https://github.com/shaunsauve/minion/releases/download/v#{version}/Minion-#{version}-#{arch}.dmg"
+  url "https://github.com/snowcreeksoftware/minion/releases/download/v#{version}/Minion-#{version}-#{arch}.dmg"
   name "Minion"
   desc "Tracks your agentic workflow"
   homepage "https://github.com/shaunsauve/minion"

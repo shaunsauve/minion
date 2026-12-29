@@ -5,7 +5,7 @@ cask "minion" do
   sha256 arm:   "7c923bfe5ce69e149b79a5c56b1ebbb959b03db89f76374366fbbe868d978bfe",
          intel: "59d049dfd80e30d6cdd562f5fa86b304ac3856f0e9961511634e4e1fb4601735"
 
-  url "https://github.com/shaunsauve/minion/releases/download/v#{version}/Minion-#{version}-#{arch}.dmg"
+  url "https://github.com/snowcreeksoftware/minion/releases/download/v#{version}/Minion-#{version}-#{arch}.dmg"
   name "Minion"
   desc "Tracks your agentic workflow"
   homepage "https://github.com/shaunsauve/minion"
