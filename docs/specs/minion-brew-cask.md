@@ -8,7 +8,7 @@
 
 **Built in:** nothing. Design only. Do not add `Casks/minion.rb` in this spec pass.
 
-**Measured on this tree (2026-12-28).** Public releases: `https://github.com/shaunsauve/minion` (this checkout's `public` remote; `origin` is `minion-dev` and is not the cask URL). Latest tag `v0.4.0`. Default artifacts `Minion-0.4.0-arm64.dmg` / `Minion-0.4.0-x64.dmg` (Electron 45, `LSMinimumSystemVersion` 13.0). `macos12` artifacts exist and are **out**. `identity: "-"`. `appId` `com.snowcreeksoftware.minion`; Electron userData folder is still `minion-watch`; logs `~/Library/Logs/Minion`. `brew info --cask minion` → unavailable; `brew search` has `minio` / `minicom` / …, not `minion`. No `Casks/` directory.
+**Measured on this tree (2026-12-28).** Public releases: `https://github.com/shaunsauve/minion` (this checkout's `public` remote). `minion-dev` is retired. Latest tag `v0.4.0`. Default artifacts `Minion-0.4.0-arm64.dmg` / `Minion-0.4.0-x64.dmg` (Electron 45, `LSMinimumSystemVersion` 13.0). `macos12` artifacts exist and are **out**. `identity: "-"`. `appId` `com.snowcreeksoftware.minion`; Electron userData folder is still `minion-watch`; logs `~/Library/Logs/Minion`. `brew info --cask minion` → unavailable; `brew search` has `minio` / `minicom` / …, not `minion`. No `Casks/` directory.
 
 ## The promises
 

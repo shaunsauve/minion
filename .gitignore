@@ -20,13 +20,11 @@ docs/captures/**/*.webm
 docs/captures/**/*.mp4
 docs/captures/**/*.mov
 
-# Private working material (skill library — see skills/baseline/references/project-files.md)
+# Private working material — this machine only, never GitHub (minion-dev retired)
 TOT.md
 TOT.archive.md
 docs/unversioned/
-docs/internal/transcript.md
-docs/internal/transcript.*.archive.md
-docs/internal/.transcript-state.json
+docs/internal/
 
 # Credentials. Half of a guard — the other half is the pre-commit hook in .git/hooks.
 .env
