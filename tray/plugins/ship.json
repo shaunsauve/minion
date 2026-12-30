@@ -1,0 +1,3 @@
+{
+  "bundled": ["agents", "scheduler"]
+}
