@@ -46,3 +46,13 @@ The native messaging host name is `com.snowcreeksoftware.minion`; the Firefox ad
 Test/isolation override, not a frozen name: `MINION_USER_DATA=<dir>` moves Electron's userData there; unset, it stays `~/Library/Application Support/minion-watch`. Pair it with a scratch `IAHP_USAGE_ROOT` for any launch that must not touch the operator's data.
 
 Never run anything against these with a swapped `HOME`; point tests at a scratch `IAHP_USAGE_ROOT` instead.
+
+## Uninstall
+
+`packaging/homebrew/minion.rb` is the clear-slate list. `brew uninstall --zap --cask minion` trashes every path in its `zap` stanza, including `~/.config/iahp-usage` and `~/.minion`. Plain `brew uninstall` removes the app and leaves that data; Homebrew will not run `zap` unless `--zap` is passed.
+
+Dragging the app onto AppCleaner finds `~/Library` folders named with `Minion` or `com.iahp.minion.app`, including `minion-watch` and `Logs/Minion`. It does not look in `~/.config` or `~/.minion`. Those two stay until `--zap`.
+
+A later install that finds those folders, and has no `previous-choice.json` in userData, asks once: keep the data, or move the listed folders to the Trash. Closing that window keeps the files for the session and asks again on the next launch.
+
+The `iahp-plan` keychain items are not in the list. Removing them calls `security`, which waits on a keychain prompt. Fill the cask `sha256` from the release DMGs before anyone installs from this file.

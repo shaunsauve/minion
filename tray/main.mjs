@@ -47,6 +47,7 @@ process.env.PATH = fullerPath(process.env.PATH, os.homedir());
 import { claimHub } from "./hub/socket.mjs";
 import { doubleClickWaitMs, hideDock, hubAddress, placeNearTray, prepareNotifier, revealLabel, trayIcon, waitsForDoubleClick } from "./platform.mjs";
 import { PROVIDERS, accountStatus, cliLogins, signInSpec, identityOf, loginOf, addAccount, defaultName, importLogins, importOffer, importPending, paneRows, readAccounts, reauthAccount, removeAccount, renameAccount, saveKey, setRenewal, clearRenewal, skipImport, usageRoot } from "./usage/sources.mjs";
+import { clearPrevious, hostManifests, legacyRoot, listPrevious, needsChoice, writeChoice } from "./usage/previous.mjs";
 
 const require = createRequire(import.meta.url);
 const { app, BrowserWindow, Tray, nativeImage, ipcMain, screen, shell, Menu, Notification, dialog, utilityProcess, WebContentsView, protocol, powerMonitor, net } = require("electron");
@@ -94,6 +95,10 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 // productName ("Minion") would move Electron's userData; keep the folder named minion-watch, where existing installs keep the operator's app state.
 // MINION_USER_DATA is a test/isolation override so a scratch launch never writes the operator's real userData.
 app.setPath("userData", process.env.MINION_USER_DATA || path.join(app.getPath("appData"), "minion-watch"));
+// Electron fills userData once it is ready. A folder that was not here at launch is this
+// process's own, so it is not "settings from the last install" and is not offered for clearing.
+const userDataAtLaunch = app.getPath("userData");
+const userDataWasThere = fs.existsSync(userDataAtLaunch);
 prepareNotifier(app); // Windows: AppUserModel id and the toast shortcut, before any Notification
 if (process.env.IAHP_SHOW_USERDATA) console.log("userData:", app.getPath("userData"));
 
@@ -236,6 +241,10 @@ let card = null;
 // The wizard runs in the app window on the launch that finds accounts.json absent. It ends on
 // "Open Accounts", on Set up later, or when the window is closed.
 let wizardActive = false;
+let previousActive = false;
+let previousBusy = false;
+let previousFound = [];
+let previousResolve = null;
 const WIZARD_SIZE = { width: 440, height: 560 };
 const ACCOUNTS_SIZE = { width: 720, height: 480 };
 const SETTINGS_SIZE = { width: 680, height: 560 };
@@ -433,9 +442,9 @@ export function showApp(opts = {}) {
     if (toHelp && !wizardActive) appWindow.webContents.send("app-show-topic", "help");
     return;
   }
-  wizardActive = importPending();
+  wizardActive = previousActive ? false : importPending();
   appWindow = new BrowserWindow({
-    ...(wizardActive
+    ...(wizardActive || previousActive
       ? { ...WIZARD_SIZE, resizable: false, title: "Set up Minion" }
       : { ...ACCOUNTS_SIZE, resizable: true, minWidth: ACCOUNTS_SIZE.width, minHeight: ACCOUNTS_SIZE.height }),
     webPreferences: {
@@ -455,6 +464,8 @@ export function showApp(opts = {}) {
     // Closing the window mid-wizard counts as Set up later: the wizard does not open again, Import… is still there.
     const unfinished = wizardActive && importPending();
     wizardActive = false;
+    // A click already in flight finishes that choice. Closing with none leaves the files and asks next launch.
+    if (previousResolve && !previousBusy) { const resume = previousResolve; previousResolve = null; previousActive = false; resume(null); }
     if (unfinished) skipImport().catch(() => {});
   });
 }
@@ -1120,7 +1131,41 @@ ipcMain.handle("app-signin-open", async (_event, id) => {
 
 // Import. The offer is rows of words and answers at any time; an import answers with the pane
 // state and the ids it made. The offer comes back only on an error, so the table can show what did import.
-ipcMain.handle("app-mode", (event) => ({ wizard: wizardActive && event.sender === appWindow?.webContents }));
+ipcMain.handle("app-mode", (event) => ({
+  wizard: wizardActive && event.sender === appWindow?.webContents,
+  previous: previousActive && event.sender === appWindow?.webContents,
+  found: previousActive && event.sender === appWindow?.webContents ? previousFound.map(({ label, shown }) => ({ label, shown })) : [],
+}));
+ipcMain.handle("app-previous-choice", async (event, choice) => {
+  if (event.sender !== appWindow?.webContents || !previousActive || previousBusy || (choice !== "keep" && choice !== "clear")) return { ok: false };
+  previousBusy = true;
+  try {
+    if (choice === "clear") clearPrevious(previousFound, path.join(os.homedir(), ".Trash"));
+    writeChoice(userDataAtLaunch, choice);
+  } catch {
+    // The window is already gone, so nobody can retry. Continue startup with whatever is still on disk.
+    if (!appWindow || appWindow.isDestroyed()) {
+      previousActive = false;
+      const resume = previousResolve;
+      previousResolve = null;
+      resume?.(null);
+    }
+    return { ok: false, error: choice === "clear" ? "Could not move the old files to the Trash." : "Could not save that choice." };
+  } finally {
+    previousBusy = false;
+  }
+  previousActive = false;
+  const resume = previousResolve;
+  previousResolve = null;
+  wizardActive = importPending();
+  if (wizardActive && appWindow && !appWindow.isDestroyed()) {
+    appWindow.setResizable(false);
+    appWindow.setSize(WIZARD_SIZE.width, WIZARD_SIZE.height);
+    appWindow.setTitle("Set up Minion");
+  }
+  resume?.(choice);
+  return { ok: true, wizard: wizardActive };
+});
 ipcMain.handle("app-import-offer", () => importOffer().catch(() => []));
 ipcMain.handle("app-import", async (_event, ticked) => {
   let error = "";
@@ -1540,7 +1585,20 @@ app.on("before-quit", () => { hubClaim?.close().catch(() => {}); });
 // A tray app outlives its popover, so closing the popover must not quit.
 app.on("window-all-closed", () => {});
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
+  // Leftover accounts, history, or an older folder: ask before any round reads or writes them.
+  // Closing the window keeps the files for this launch and asks again next time.
+  const found = listPrevious({
+    usage: usageRoot(),
+    legacy: legacyRoot(),
+    userData: userDataWasThere ? userDataAtLaunch : "",
+    hosts: hostManifests(),
+  });
+  if (needsChoice(userDataAtLaunch, found)) {
+    previousFound = found;
+    previousActive = true;
+    await new Promise((resolve) => { previousResolve = resolve; showApp(); });
+  }
   // Ask before the first round: a round may migrate plans.json and write accounts.json.
   const firstLaunch = importPending();
   refresher.refresh(true);
