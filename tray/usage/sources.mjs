@@ -8,6 +8,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { credentialAdd, credentialDel, credentialGet, credentialSet, trashDirectory } from "../platform.mjs";
 import { checkRenewal } from "./renewals.mjs";
+import { usageRoot } from "./root.mjs";
 import { usedRepos } from "../history/store.mjs";
 import { AGY_SIGN_IN, agyDir, agyVersion } from "./agy.mjs";
 
@@ -26,9 +27,7 @@ export const PROVIDERS = [
 ];
 
 // Tests and live checks point this at a scratch folder; never swap HOME.
-export function usageRoot() {
-  return process.env.IAHP_USAGE_ROOT || path.join(os.homedir(), ".config", "iahp-usage");
-}
+export { usageRoot };
 
 const accountsPath = () => path.join(usageRoot(), "accounts.json");
 const plansPath = () => path.join(usageRoot(), "plans.json");

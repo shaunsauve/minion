@@ -35,7 +35,7 @@ Without just: `cd tray && npm ci` (setup), `cd tray && node --test` (tests), `cd
 
 These keep their old `iahp` spelling on purpose. Renaming any of them orphans existing users' logins, history and browser pairing.
 
-- `~/.config/iahp-usage` (accounts, plans, history, `hub.sock`)
+- `~/.minion` (accounts, plans, history, `hub.sock`). `~/.config/iahp-usage` is not read, written, or offered on reinstall.
 - every `IAHP_*` environment variable (`IAHP_USAGE_ROOT`, `IAHP_FAKE_USAGE`, ...)
 - the `iahp-plan` keychain service
 - the extension `key` in `extension/apps/chromium/manifest.json` (fixes the Chromium extension id)
@@ -49,9 +49,9 @@ Never run anything against these with a swapped `HOME`; point tests at a scratch
 
 ## Uninstall
 
-`packaging/homebrew/minion.rb` is the clear-slate list. `brew uninstall --zap --cask minion` trashes every path in its `zap` stanza, including `~/.config/iahp-usage` and `~/.minion`. Plain `brew uninstall` removes the app and leaves that data; Homebrew will not run `zap` unless `--zap` is passed.
+`packaging/homebrew/minion.rb` is the clear-slate list. `brew uninstall --zap --cask minion` trashes every path in its `zap` stanza, including `~/.minion`. Plain `brew uninstall` removes the app and leaves that data; Homebrew will not run `zap` unless `--zap` is passed.
 
-Dragging the app onto AppCleaner finds `~/Library` folders named with `Minion` or `com.iahp.minion.app`, including `minion-watch` and `Logs/Minion`. It does not look in `~/.config` or `~/.minion`. Those two stay until `--zap`.
+Dragging the app onto AppCleaner finds `~/Library` folders named with `Minion` or `com.iahp.minion.app`, including `minion-watch` and `Logs/Minion`. It does not look in `~/.minion`. That folder stays until `--zap`.
 
 A later install that finds those folders, and has no `previous-choice.json` in userData, asks once: keep the data, or move the listed folders to the Trash. Closing that window keeps the files for the session and asks again on the next launch.
 

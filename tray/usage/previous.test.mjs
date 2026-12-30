@@ -11,7 +11,7 @@ function scratch() {
 
 test("previous data: a folder with files is offered, an empty one is not, and the same path is not listed twice", () => {
   const home = scratch();
-  const usage = path.join(home, ".config", "iahp-usage");
+  const usage = path.join(home, ".minion");
   const legacy = path.join(home, ".minion");
   const userData = path.join(home, "support");
   fs.mkdirSync(usage, { recursive: true });

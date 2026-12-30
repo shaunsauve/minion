@@ -2,7 +2,7 @@
 # `brew uninstall --zap` is the clear-slate pass: it trashes every path below.
 # Dragging Minion.app onto AppCleaner (or a tool like it) finds folders under
 # ~/Library whose names contain "Minion" or com.iahp.minion.app. It does not
-# scan ~/.config or other home dot-directories, so those two roots are here.
+# scan ~/.config or other home dot-directories, so ~/.minion is here.
 # The iahp-plan keychain items are not listed: deleting them calls `security`,
 # which waits on a keychain prompt.
 cask "minion" do
@@ -37,7 +37,6 @@ cask "minion" do
     "~/Library/Application Support/BraveSoftware/Brave-Browser/NativeMessagingHosts/com.snowcreeksoftware.minion.json",
     "~/Library/Application Support/Microsoft Edge/NativeMessagingHosts/com.snowcreeksoftware.minion.json",
     "~/Library/Application Support/Mozilla/NativeMessagingHosts/com.snowcreeksoftware.minion.json",
-    "~/.config/iahp-usage",
     "~/.minion",
   ]
 end
