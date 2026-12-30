@@ -6,7 +6,7 @@
     ]
   },
   "pm": {
-    "last_invoked": "2026-12-27",
+    "last_invoked": "2026-12-30",
     "brief_rules": [
       "Desktop work (tray/, icebox/): build only the feature the operator asked for (this repo's docs/EPICS.md E33). Before writing new code, search the desktop icebox (icebox/, see its README.md) and reuse what is there; code you reuse moves out of the icebox to the feature. Anything not asked for goes on 'Proposed, not built', not into code.",
       "Screenshots capture one window by id (`screencapture -x -l <windowid>`), never the whole screen: a full-screen capture records whatever the operator has open.",

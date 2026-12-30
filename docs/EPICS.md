@@ -5933,7 +5933,25 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 - **Omit `auto_updates` on the cask** (Homebrew has no legal `false`). E82 stays off for Caskroom `minion/`.
 - **Do not open a Homebrew/homebrew-cask PR.** Do not reopen MAS. Reopen T-SHIP-SIGN only if the operator has Apple Developer and asks for Gatekeeper.
 
-**Readiness:** done-means met. Official tap is E83 Phase 2, not this epic.
+**Readiness:** done-means met. Official tap is E83 Phase 2, not this epic. Pack list for 0.5.0 is E85 (omit Browser and Phone from the artifact).
+
+## E85 — Ship list: 0.5.0 packs only agents + scheduler
+**Asked 2026-12-29:** *"implement and exclude browsers and phone from the next release. Goal for 0.5.0 is to 1. have brew distribution, more recent updates detection, and all fixes since last release"* · **Priority:** now · **Status:** in progress · **Stream:** ship · **FROM:** T-PLUGIN-SHIP-LIST. E84 off ≠ omit.
+
+**Intent.** The next packaged Minion (0.5.0, not cut in this epic) contains only the bundled plugins on a ship list. 0.5.0’s list is **agents** and **scheduler**. Browser and Phone stay in the source tree and can ship later by adding their ids. A person who installs 0.5.0 does not see Browsers or Phone in Settings and does not get the browser extension copied into the app. Homebrew (E83 Phase 1) and in-app update (E82) are already in; this epic does not bump the version or cut the tag.
+
+**Why-chain.** Why omit, not just `defaultEnabled: false` (E84): off still packs the folders, the extension extraResources, and discover still lists them. Why a list rather than deleting folders: the next release can add an id without restoring a tree. Why agents + scheduler: those are the 0.5.0 product; Browser and Phone are not.
+
+**Done means:** `tray/plugins/ship.json` is the list; pack and discover omit ids not on it; user plugins unchanged; A# for omit-from-artifact (QA after the build).
+
+**pm assumptions (veto any):**
+- **0.5.0 list = agents, scheduler.** Browser and Phone out. Usage / Accounts / Projects / Skills are not plugins.
+- **Missing `ship.json` = every bundled folder** (host tests inject a fixture dir). `MINION_ALL_PLUGINS=1` discovers all bundled ids in a checkout.
+- **Do not delete** `tray/plugins/browser` or `phone`. Do not bump `tray/package.json` version. Do not cut 0.5.0. Do not push.
+- **No extraResources `extension/`** while browser is off the list.
+- E83 Phase 2 / notarize still blocked. T-HARNESS-SESSION, T-EXT-EASY, T-IAHP-SCRUB, T-E80-TAILS do not block 0.5.0.
+
+**Readiness:** drivable. Spec amend is P2 on `docs/specs/minion-plugins.md` (coder, wording in the brief).
 
 ## E82 — In-app update: offer a newer GitHub release, install only if the operator says yes
 **Asked 2026-12-28:** *"how can we implement a check to see if update is available and auto-install if user says yes?"* then *"ok come up with a plan for brew cask add, and aut-updates for non-brew installs"* · **Priority:** now · **Status:** done · **Stream:** ship · **FROM:** T-APP-UPDATE. E84. A423–A426 PASS `4bae5cc`.
