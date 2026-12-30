@@ -8,5 +8,5 @@ outside `pages/` on purpose: `freeloadr push` uploads every non-hidden file unde
   clean URL once with `freeloadr alias minion minion`.
 - The CLI finds `deploy.conf` beside its own binary or up from the current directory (the freeloadr clone has it).
 - Screenshots are synthetic (generic accounts and projects, a fake skills tree). Never use real data.
-- The page links to `snowcreeksoftware/minion` (GitHub), its releases and each release's DMGs. Product URL is https://snowcreeksoftware.com/minion/. Each new release replaces the Download line (only the latest is listed, with All releases linking to GitHub) and moves the hero buttons to its DMGs.
+- The page links to `snowcreeksoftware/minion` (GitHub), its releases and each release's DMGs. Product URL is https://snowcreeksoftware.com/minion/. Downloads live once, in the hero platform cards. Each new release updates those links and the version line under them.
 - The homepage tile and the more-apps entry live in the snowcreeksoftware workspace, not here.

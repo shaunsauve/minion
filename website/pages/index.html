@@ -6,7 +6,7 @@
   <title>Minion - reports on your agentic workflow</title>
   <meta name="description" content="Minion reports on your agentic workflow: how much of each AI plan you have left across Claude, ChatGPT, Gemini, Grok and MiniMax, where the tokens go, and which agents are working, on your computer, in your browser and on your phone.">
   <link rel="icon" type="image/svg+xml" href="assets/minion_logo.svg">
-  <link rel="stylesheet" href="style.css?v=2026-12-17">
+  <link rel="stylesheet" href="style.css?v=2026-12-30">
 </head>
 <body>
   <nav class="topbar" aria-label="Site">
@@ -19,7 +19,7 @@
         <h1>Minion reports on your agentic workflow.</h1>
         <p class="lede">How much of each AI plan you have left, where your tokens go, and which of your agents are working, across Claude, ChatGPT, Gemini, Grok and MiniMax. Your data stays on your own computer, with no cloud account, and the browser extension and phone app connect to it directly.</p>
                 <!-- One tile per platform (operator 2026-12-15: "it's not just macos … make the different releases nicer. Maybe an icon for each … a spot for the windows one"). -->
-        <div class="platforms" aria-label="Get Minion">
+        <div class="platforms" id="download" aria-label="Get Minion">
           <div class="pf pf-main">
             <div class="pf-head"><span class="pf-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/></svg></span><div><b>macOS</b><span>Desktop app &middot; the hub</span></div></div>
             <div class="pf-btns"><a class="cta" href="https://github.com/snowcreeksoftware/minion/releases/download/v0.4.0/Minion-0.4.0-arm64.dmg">Apple silicon</a><a class="cta alt" href="https://github.com/snowcreeksoftware/minion/releases/download/v0.4.0/Minion-0.4.0-x64.dmg">Intel</a></div>
@@ -38,7 +38,8 @@
             <span class="pf-tag">Google Play &middot; coming soon</span>
           </div>
         </div>
-        <p class="ctanote">Version 0.4.0 &middot; <a href="https://github.com/snowcreeksoftware/minion/releases">All releases</a> &middot; <a href="help.html">Help</a> &middot; <a href="https://github.com/snowcreeksoftware/minion">Source on GitHub</a></p>
+        <p class="ctanote">Version 0.4.0 &middot; <a href="https://github.com/snowcreeksoftware/minion/releases/tag/v0.4.0">What&rsquo;s new</a> &middot; <a href="https://github.com/snowcreeksoftware/minion/releases">All releases</a> &middot; <a href="help.html">Help</a> &middot; <a href="https://github.com/snowcreeksoftware/minion">Source on GitHub</a></p>
+        <p class="ctanote">Not notarized yet: first open, System Settings &rarr; Privacy &amp; Security &rarr; Open Anyway. <a href="https://github.com/snowcreeksoftware/minion/issues">Report a problem</a></p>
       </div>
     </header>
 
@@ -211,13 +212,6 @@
       <div class="wrap">
         <h2 id="priv-title" style="text-align:center">Local-first</h2>
         <p>Minion reads AI session logs on your own computer and keeps its history and project statistics there. Your phone talks to the desktop app directly, on your own network. To report plan percentages it asks each provider&rsquo;s own usage service, only for the logins you registered.</p>
-      </div>
-    </section>
-    <section class="download" id="download" aria-labelledby="dl-title">
-      <div class="wrap">
-        <h2 id="dl-title">Download</h2>
-        <p class="latest"><strong>Minion 0.4.0</strong> &middot; 17 Dec 2026 &middot; macOS 13+ <a href="https://github.com/snowcreeksoftware/minion/releases/download/v0.4.0/Minion-0.4.0-arm64.dmg">Apple silicon</a> &middot; <a href="https://github.com/snowcreeksoftware/minion/releases/download/v0.4.0/Minion-0.4.0-x64.dmg">Intel</a> &middot; macOS 12 Monterey <a href="https://github.com/snowcreeksoftware/minion/releases/download/v0.4.0/Minion-0.4.0-macos12-arm64.dmg">Apple silicon</a> &middot; <a href="https://github.com/snowcreeksoftware/minion/releases/download/v0.4.0/Minion-0.4.0-macos12-x64.dmg">Intel</a> &middot; Windows coming soon &middot; <a href="https://github.com/snowcreeksoftware/minion/releases/tag/v0.4.0">What&rsquo;s new</a> &middot; <a href="https://github.com/snowcreeksoftware/minion/releases">All releases &rsaquo;</a></p>
-        <p class="dlnote">The desktop app runs on macOS today; Windows is coming. Default DMGs need macOS 13+; Monterey uses the macos12 files. Minion is not notarized yet, so the first time, right-click the app and choose Open. <a href="https://github.com/snowcreeksoftware/minion">Source code</a> &middot; <a href="https://github.com/snowcreeksoftware/minion/issues">Report a problem</a></p>
       </div>
     </section>
   </main>
