@@ -2,9 +2,9 @@
 // { env, home, platform } so a test asks "where would this go?" without swapping HOME or setting process.env.
 // It imports nothing but node:os and node:path on purpose: the sandboxed plugins and bin/minion import it, and neither may pull in Electron or the
 // usage module.
-// Slice 1 of the names scrub (docs/specs/minion-names.md § Build slices): the names are final and every caller reads them here, but the defaults are still today's folders. Slice 4 switches
-// dataDir/userDataDir/cacheDir/injectablesDir to Application Support, Caches and the data dir together with the one-time move
-// (tray/places/migrate.mjs); changing a default here before that move would make a running install read an empty folder.
+// Slice 1 of the names scrub (docs/specs/minion-names.md § Build slices): the names are final and every caller reads them here. The folder
+// layout that slice 4 was going to switch to (a checkout's build/data, a release in Application Support) is superseded: the operator's 2026-12-30
+// decision keeps the data in ~/.minion, and the two-layout spec is parked on the branch feat/minion-names-e86 until it is decided again.
 // See also:
 //   tray/main.mjs - sets Electron's userData from userDataDir() and refuses a retired variable at start (retiredEnv).
 //   tray/bin/minion - the CLI's tripwire, and its host wrappers under binDir().
@@ -26,13 +26,15 @@ const at = ({ env = process.env, home = os.homedir(), platform = process.platfor
 export const overridden = (o) => Boolean(at(o).env.MINION_DATA_DIR);
 
 // Accounts, plans, levels, history, hub records, account homes, host wrappers.
+// The operator's decision (2026-12-30): the data lives in ~/.minion, and the old ~/.config/iahp-usage folder is no longer opened. An install
+// that still has its accounts and history in the old folder is asked once, and the offer is in tray/usage/previous.mjs.
 export function dataDir(o) {
   const { env, home } = at(o);
-  return env.MINION_DATA_DIR || path.join(home, ".config", "iahp-usage");
+  return env.MINION_DATA_DIR || path.join(home, ".minion");
 }
 
-// Electron's userData: settings, plugin state, projects, Chromium session data. Today it is a second folder named minion-watch; under the
-// override it is the data dir itself (the two share no names, spec § The folders, by kind).
+// Electron's userData: settings, plugin state, projects, Chromium session data. It stays in the folder existing installs have, so an upgrade
+// keeps its settings; under the override it is the data dir itself.
 export function userDataDir(o) {
   const { env, home, platform } = at(o);
   if (env.MINION_DATA_DIR) return env.MINION_DATA_DIR;
@@ -63,9 +65,9 @@ export function binDir(o) {
   return path.join(dataDir(o), "hub", "bin");
 }
 
-// Where an injectable's assets and logs go (`<injectablesDir>/<id>/`). Today ~/.minion; the data dir after slice 4.
+// Where an injectable's assets and logs go (`<injectablesDir>/<id>/`): the data folder's own sub-folder.
 export function injectablesDir(o) {
-  return path.join(at(o).home, ".minion");
+  return dataDir(o);
 }
 export const tallyDir = (o) => path.join(injectablesDir(o), "skill-tally");
 // The optional executable that prints a MiniMax key; MINION_MINIMAX_KEY_CMD names another.

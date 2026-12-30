@@ -49,9 +49,9 @@ Never run anything against these with a swapped `HOME`; point tests at a scratch
 
 ## Uninstall
 
-`packaging/homebrew/minion.rb` is the clear-slate list. `brew uninstall --zap --cask minion` trashes every path in its `zap` stanza, including `~/.minion`. Plain `brew uninstall` removes the app and leaves that data; Homebrew will not run `zap` unless `--zap` is passed.
+`Casks/minion.rb` is the clear-slate list. `brew uninstall --zap --cask minion` trashes every path in its `zap` stanza, including `~/.config/iahp-usage` and `~/.minion`. Plain `brew uninstall` removes the app and leaves that data; Homebrew will not run `zap` unless `--zap` is passed.
 
-Dragging the app onto AppCleaner finds `~/Library` folders named with `Minion` or `com.iahp.minion.app`, including `minion-watch` and `Logs/Minion`. It does not look in `~/.minion`. That folder stays until `--zap`.
+Dragging the app onto AppCleaner finds `~/Library` folders named with `Minion` or `com.iahp.minion.app`, including `minion-watch` and `Logs/Minion`. It does not look in `~/.config` or `~/.minion`. Those two stay until `--zap`.
 
 A later install that finds those folders, and has no `previous-choice.json` in userData, asks once: keep the data, or move the listed folders to the Trash. Closing that window keeps the files for the session and asks again on the next launch.
 

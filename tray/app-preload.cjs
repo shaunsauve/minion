@@ -56,6 +56,7 @@ contextBridge.exposeInMainWorld("app", {
   setAppearance: (settings) => ipcRenderer.invoke("app-appearance-set", settings),
   onAppearance: (fn) => ipcRenderer.on("appearance", (_event, a) => fn(a)),
   mode: () => ipcRenderer.invoke("app-mode"),
+  previousChoice: (choice) => ipcRenderer.invoke("app-previous-choice", choice),
   endWizard: () => ipcRenderer.invoke("app-wizard-end"),
   signInStart: (id) => ipcRenderer.invoke("app-signin-start", id),
   signInCancel: (id) => ipcRenderer.invoke("app-signin-cancel", id),

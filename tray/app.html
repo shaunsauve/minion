@@ -281,6 +281,10 @@
   .check svg { width: 26px; height: 26px; }
   .wizfoot { display: flex; justify-content: space-between; align-items: center; gap: var(--s2); }
   .wizfoot .right { display: flex; gap: var(--s2); margin-left: auto; }
+  .prev-found { list-style: none; margin: 0; padding: 0; width: 100%; display: flex; flex-direction: column; gap: 8px; text-align: left; }
+  .prev-found li { display: flex; flex-direction: column; gap: 2px; }
+  .prev-found b { font-weight: 600; color: var(--text); }
+  .prev-found span { color: var(--text-2); font-size: 12px; line-height: 16px; overflow-wrap: anywhere; }
   .cards { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; gap: var(--s2); }
   .card { flex: none; background: var(--surface); border: 0.5px solid var(--sep); border-radius: var(--r-box); padding: 10px 12px; min-width: 0; }
   .card .row1 { display: flex; align-items: center; gap: 8px; }
@@ -2302,6 +2306,60 @@
     [stepWelcome, stepChoose, stepSignIn, stepDone][n](wiz.body);
     const focus = wiz.body.querySelector(".btn.primary:not(:disabled)");
     if (n !== 1) focus?.focus();
+  }
+
+  // Leftover files from an earlier install. Keep continues with them. Move to Trash starts empty.
+  // Closing the window writes nothing, so the next launch asks again.
+  function showPrevious(found) {
+    document.title = "Set up Minion";
+    wiz.body.hidden = false;
+    wiz.body.textContent = "";
+    const hero = el("div", "hero");
+    const list = el("ul", "prev-found");
+    for (const row of found) {
+      const li = el("li");
+      li.append(el("b", null, row.label), el("span", null, row.shown));
+      list.append(li);
+    }
+    const note = el("p", "status-line");
+    hero.append(
+      el("h2", null, "Previous Minion data"),
+      el("p", null, "This Mac still has data from an earlier Minion. Keep it, or move it to the Trash and start empty."),
+      list,
+      note,
+    );
+    const clear = btn("Move to Trash");
+    const keep = btn("Keep", true);
+    const choose = async (choice) => {
+      keep.disabled = true;
+      clear.disabled = true;
+      note.textContent = "";
+      let res;
+      try { res = await window.app.previousChoice(choice); }
+      catch { res = { ok: false }; }
+      if (!res?.ok) {
+        keep.disabled = false;
+        clear.disabled = false;
+        note.textContent = res?.error || (choice === "clear" ? "Could not move the old files to the Trash." : "Could not save that choice.");
+        return;
+      }
+      if (res.wizard) {
+        wiz.active = true;
+        startOffer();
+        wiz.body.hidden = false;
+        showStep(0);
+        return;
+      }
+      wiz.body.hidden = true;
+      wiz.body.textContent = "";
+      $("shell").hidden = false;
+      selectTopic("usage");
+      refresh();
+    };
+    keep.addEventListener("click", () => choose("keep"));
+    clear.addEventListener("click", () => choose("clear"));
+    wiz.body.append(hero, footer(null, clear, keep));
+    keep.focus();
   }
 
   async function leaveWizard() {
@@ -5899,6 +5957,8 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
       const first = new URLSearchParams(location.search).get("tab");
       selectTopic(TOPICS.some((t) => t.settings && t.id === first) ? first : "general");
       window.app.onShowSettings((tab) => selectTopic(tab));
+    } else if (mode.previous) {
+      showPrevious(mode.found || []);
     } else if (mode.wizard) {
       wiz.active = true;
       startOffer(); // starts while the operator reads Welcome
