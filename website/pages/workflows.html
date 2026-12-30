@@ -33,6 +33,10 @@
         <h2 id="h-pattern">The pattern</h2>
         <p><strong>One agent per task, one pane per agent, one git worktree per task.</strong> A tmux session holds a project; each window or pane runs an agent CLI (Claude Code, Codex, Gemini CLI, Grok Build, opencode and others) in its own worktree, so agents never edit the same files. You glance across panes, answer the one that is waiting, and review each branch when it is done.</p>
         <p>The agents themselves now support it. Claude Code has <code>claude --worktree</code> (and <code>--tmux</code> to open it in its own tmux session), Codex has <code>--worktree</code>, and Grok Build isolates sub-agents in worktrees. Most agent CLIs also have a headless mode (<code>claude -p</code>, <code>codex exec</code>, <code>gemini -p</code>, <code>opencode run</code>) for scripts.</p>
+        <figure class="wf-shot">
+          <img class="shot" src="assets/minion-workflow.png" alt="An iTerm2 window with nine color-coded tmux tabs across separate projects and git worktrees, an active agent session running subagents in split panes, and the Minion menu-bar popover tracking every session's live status and remaining quota across Claude Max, ChatGPT Plus, Grok, Gemini Pro and MiniMax" width="1440" height="920" loading="lazy">
+          <figcaption>One tmux session per tab and worktree, multiple AI subscriptions running side by side, and Minion tracking which agents are working and how much of each plan is left.</figcaption>
+        </figure>
       </div>
     </section>
 
