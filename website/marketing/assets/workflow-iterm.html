@@ -1,0 +1,881 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Minion iTerm2 + tmux workflow</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 1440px;
+    height: 920px;
+    overflow: hidden;
+    background: #141820;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    color: #e5e5e7;
+  }
+
+  /* macOS menu bar */
+  .menubar {
+    height: 26px;
+    background: linear-gradient(180deg, #252a34 0%, #1d222b 100%);
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 14px;
+    font-size: 13px;
+    color: #eceef2;
+    user-select: none;
+  }
+  .mb-left, .mb-right {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  .mb-right { gap: 13px; }
+  .mb-app { font-weight: 600; }
+  .mb-item { opacity: 0.9; font-weight: 400; }
+  .mb-minion {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(255,255,255,0.22);
+    border-radius: 5px;
+    padding: 2px 9px;
+    height: 20px;
+  }
+  .mb-minion svg { width: 11px; height: 15px; display: block; }
+  .mb-clock { font-variant-numeric: tabular-nums; font-weight: 500; font-size: 12.5px; }
+
+  /* iTerm2 window */
+  .iterm {
+    width: 1440px;
+    height: 894px;
+    display: flex;
+    flex-direction: column;
+    background: #141414;
+    position: relative;
+  }
+
+  /* macOS light titlebar */
+  .titlebar {
+    height: 27px;
+    background: linear-gradient(180deg, #e5e5e7 0%, #d4d4d7 100%);
+    border-bottom: 1px solid #b5b5b8;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    flex: none;
+  }
+  .lights {
+    position: absolute;
+    left: 11px;
+    display: flex;
+    gap: 8px;
+  }
+  .light {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    border: 0.5px solid rgba(0,0,0,0.18);
+  }
+  .light.r { background: #ff5f56; }
+  .light.y { background: #ffbd2e; }
+  .light.g { background: #27c93f; }
+  .title-text {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #2c2c2e;
+    letter-spacing: 0.01em;
+  }
+
+  /* Color-coded iTerm2 tab bar */
+  .tabbar {
+    height: 25px;
+    display: grid;
+    grid-template-columns: repeat(9, 1fr);
+    background: #333;
+    border-bottom: 1px solid #0b0b0b;
+    flex: none;
+  }
+  .tab {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 7px 0 9px;
+    font-size: 11.5px;
+    font-weight: 500;
+    color: rgba(20, 20, 22, 0.8);
+    border-right: 1px solid rgba(0,0,0,0.28);
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .tab:last-child { border-right: none; }
+  .tab-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-align: center;
+    flex: 1;
+    padding-right: 4px;
+  }
+  .tab-right {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex: none;
+    font-size: 10.5px;
+    opacity: 0.74;
+  }
+  .tab.active {
+    color: #111;
+    font-weight: 700;
+  }
+  .tab.active .tab-right { opacity: 0.88; }
+  .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    border: 1.5px solid #2b6be6;
+    background: rgba(43, 107, 230, 0.25);
+  }
+  .dot.busy {
+    background: #2b6be6;
+    border-color: #2b6be6;
+  }
+
+  .t1 { background: #8c9096; }
+  .t2 { background: #969081; }
+  .t3 { background: #dfb800; } /* active gold */
+  .t4 { background: #b5838d; }
+  .t5 { background: #8b7b9e; }
+  .t6 { background: #9c6e73; }
+  .t7 { background: #adb1b7; }
+  .t8 { background: #877fa4; }
+  .t9 { background: #7aa36d; }
+
+  /* Split pane terminal area */
+  .panes {
+    flex: 1;
+    display: flex;
+    min-height: 0;
+    font-family: "Hack Nerd Font Mono", "HackNFM-Regular", "SF Mono", "Menlo", monospace;
+    font-size: 12.2px;
+    line-height: 1.48;
+  }
+
+  /* Left main pane: TUI with sidebar + conversation */
+  .pane-main {
+    flex: 1;
+    background: #131314;
+    display: flex;
+    min-width: 0;
+  }
+
+  /* TUI sidebar */
+  .tui-side {
+    width: 212px;
+    flex: none;
+    border-right: 1px solid #28282b;
+    padding: 14px 12px;
+    color: #9e9ea6;
+    font-size: 11.6px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .side-new { color: #d8d8de; font-weight: 500; }
+  .side-head {
+    display: flex;
+    justify-content: space-between;
+    color: #7c7c85;
+    font-size: 11px;
+    margin-bottom: 5px;
+  }
+  .side-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 2.5px 6px;
+    margin: 0 -6px;
+    border-radius: 3px;
+    gap: 6px;
+  }
+  .side-row .lbl {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .side-row .age { color: #66666e; font-size: 10.6px; flex: none; }
+  .side-row.selected {
+    background: #2b2b2f;
+    color: #f0f0f3;
+    font-weight: 600;
+  }
+  .side-row.selected .age { color: #9a9aa4; }
+  .sym { color: #7e7e88; margin-right: 4px; }
+  .sym.run { color: #8c7ae6; }
+
+  /* Center conversation column */
+  .tui-conv {
+    flex: 1;
+    min-width: 0;
+    padding: 14px 24px 12px 24px;
+    display: flex;
+    flex-direction: column;
+  }
+  .conv-top {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    font-size: 11.8px;
+    color: #8c8c94;
+    margin-bottom: 14px;
+  }
+  .conv-top .repo { color: #c4c4cc; }
+  .conv-top .ctx { color: #d89b44; font-variant-numeric: tabular-nums; }
+
+  /* Keep upper conversation cleanly clear of the floating Minion hover card */
+  .upper-safe { max-width: 685px; }
+
+  .prompt-box {
+    background: #212124;
+    border-radius: 4px;
+    padding: 10px 14px;
+    display: flex;
+    justify-content: space-between;
+    gap: 14px;
+    color: #e2e2e6;
+    margin-bottom: 16px;
+  }
+  .prompt-box .ts { color: #6c6c74; font-size: 11px; flex: none; }
+
+  .turn { margin-bottom: 15px; }
+  .meta { color: #6e6e76; font-size: 11.5px; margin-bottom: 4px; }
+  .thought { color: #7c7c85; font-size: 11.5px; margin-bottom: 6px; }
+  .msg-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    color: #dedee3;
+    margin-bottom: 7px;
+  }
+  .msg-row .ts { color: #6c6c74; font-size: 11px; flex: none; }
+  .code-hl { color: #66b2ff; }
+  .tools {
+    color: #8a8a93;
+    font-size: 11.5px;
+    padding-left: 2px;
+    margin-bottom: 5px;
+  }
+  .tools div { margin-bottom: 2px; }
+  .add { color: #4ec968; }
+  .del { color: #e05d5d; }
+  .sub-run { color: #b8a4ff; }
+
+  /* Compact diff preview in turn 2 */
+  .diff-box {
+    background: #1a1a1d;
+    border: 1px solid #2a2a2f;
+    border-radius: 4px;
+    padding: 7px 10px;
+    font-size: 11.2px;
+    line-height: 1.45;
+    margin: 7px 0 8px;
+    color: #9e9ea6;
+  }
+  .diff-file { color: #7c7c85; margin-bottom: 3px; font-size: 10.8px; }
+  .diff-add { color: #5bd675; }
+  .diff-del { color: #e86b6b; }
+
+  .spacer { flex: 1; }
+
+  /* Subagent status bar above input */
+  .sub-drawer {
+    margin-bottom: 10px;
+    font-size: 11.6px;
+  }
+  .sub-drawer-head { color: #8c8c94; margin-bottom: 3px; }
+  .sub-drawer-row {
+    display: flex;
+    justify-content: space-between;
+    color: #c8c8d0;
+  }
+  .sub-drawer-row .tag { color: #9c88ff; font-weight: 600; }
+  .sub-drawer-row .dur { color: #7e7e88; }
+
+  /* TUI input box */
+  .input-box {
+    border: 1px solid #3c3c42;
+    border-radius: 6px;
+    padding: 10px 14px;
+    position: relative;
+    margin-bottom: 10px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .cursor {
+    display: inline-block;
+    width: 7px;
+    height: 14px;
+    background: #e5e5ea;
+    vertical-align: middle;
+  }
+  .input-badge {
+    position: absolute;
+    right: 14px;
+    bottom: -9px;
+    background: #131314;
+    padding: 0 8px;
+    font-size: 11px;
+    color: #8a8a94;
+  }
+  .tui-foot {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11.2px;
+    color: #7c7c85;
+  }
+  .tui-foot b { color: #d0d0d8; font-weight: 600; }
+
+  /* Right pane: live worktree & status watcher */
+  .pane-right {
+    width: 390px;
+    flex: none;
+    background: #272729;
+    border-left: 1px solid #3b3b3f;
+    padding: 14px 16px;
+    color: #8b8b92;
+    font-size: 11.5px;
+    line-height: 1.44;
+    overflow: hidden;
+  }
+  .wt-block { margin-bottom: 15px; }
+  .wt-head {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 2px;
+  }
+  .wt-repo { color: #d8d8de; font-weight: 700; }
+  .wt-sha { color: #68a07a; }
+  .wt-branch { color: #a4a4ae; }
+  .wt-dirty { color: #c7a96b; font-weight: 600; }
+  .wt-clean { color: #68a07a; font-weight: 600; }
+  .wt-path { color: #6c6c73; font-size: 10.8px; margin-bottom: 2px; }
+  .wt-url { color: #8c93a0; }
+  .wt-note { color: #64646c; font-size: 10.8px; }
+
+  /* Bottom tmux gold status bar */
+  .tmux-bar {
+    height: 21px;
+    background: #dfb800;
+    color: #141414;
+    font-family: "Hack Nerd Font Mono", "HackNFM-Regular", "SF Mono", "Menlo", monospace;
+    font-size: 11.5px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 8px;
+    flex: none;
+  }
+
+  /* Floating Minion menu-bar overlay */
+  .minion-overlay {
+    position: absolute;
+    top: 4px;
+    right: 14px;
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    z-index: 20;
+    pointer-events: none;
+  }
+  .m-card {
+    background: #ffffff;
+    color: #1d1d1f;
+    border-radius: 11px;
+    box-shadow: 0 18px 46px rgba(0,0,0,0.6), 0 0 0 0.5px rgba(0,0,0,0.18);
+    overflow: hidden;
+  }
+
+  /* Right card: Minion Activity list */
+  .m-pop {
+    width: 262px;
+    padding: 9px 11px 8px;
+  }
+  .m-seg {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    background: #ececef;
+    border-radius: 7px;
+    padding: 2px;
+    margin-bottom: 8px;
+    font-size: 11.8px;
+    font-weight: 500;
+    text-align: center;
+    color: #555;
+  }
+  .m-seg .on {
+    background: #fff;
+    color: #111;
+    font-weight: 600;
+    border-radius: 5.5px;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.12);
+    padding: 3px 0;
+  }
+  .m-seg span { padding: 3px 0; }
+
+  .m-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 5px 7px;
+    margin: 0 -4px;
+    border-radius: 6px;
+    font-size: 12.2px;
+  }
+  .m-row.hi { background: #f2f2f5; }
+  .m-row-l {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 500;
+    color: #1d1d1f;
+  }
+  .m-row-r {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11.2px;
+    color: #6e6e73;
+    font-variant-numeric: tabular-nums;
+  }
+  .m-zzz { color: #8e8e93; font-style: italic; font-weight: 600; font-size: 10.2px; }
+  .m-ico { width: 15px; height: 15px; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+  .m-foot {
+    border-top: 1px solid #ececef;
+    margin-top: 6px;
+    padding-top: 6px;
+    display: flex;
+    justify-content: flex-end;
+    gap: 12px;
+    color: #6e6e73;
+  }
+
+  /* Left card: Hover detail + active plans */
+  .m-detail {
+    width: 232px;
+    padding: 11px 13px 11px;
+    margin-top: 22px;
+  }
+  .md-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 9px;
+  }
+  .md-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 700;
+    font-size: 13px;
+  }
+  .md-state {
+    font-size: 11.2px;
+    font-weight: 600;
+    color: #218838;
+  }
+  .md-kv {
+    display: grid;
+    grid-template-columns: 64px 1fr;
+    row-gap: 3.5px;
+    font-size: 11.2px;
+    padding-bottom: 9px;
+    border-bottom: 1px solid #ececef;
+    margin-bottom: 9px;
+  }
+  .md-k { color: #76767c; }
+  .md-v { color: #1d1d1f; font-weight: 500; }
+
+  .md-subhead {
+    font-size: 10.5px;
+    font-weight: 600;
+    color: #6e6e73;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    margin-bottom: 6px;
+  }
+  .plan-row {
+    display: grid;
+    grid-template-columns: 78px 1fr 32px;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    margin-bottom: 5.5px;
+  }
+  .plan-row:last-child { margin-bottom: 0; }
+  .plan-name { color: #2c2c2e; font-weight: 500; white-space: nowrap; }
+  .bar-bg {
+    height: 5.5px;
+    background: #e5e5ea;
+    border-radius: 99px;
+    overflow: hidden;
+  }
+  .bar-fg { height: 100%; border-radius: 99px; }
+  .bar-g { background: #269343; }
+  .bar-y { background: #c48a0c; }
+  .bar-r { background: #d12c2c; }
+  .plan-pct { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; color: #2c2c2e; }
+  .plan-pct.warn { color: #b57a00; }
+  .plan-pct.low { color: #c92525; }
+</style>
+</head>
+<body>
+  <!-- macOS Menu Bar -->
+  <div class="menubar">
+    <div class="mb-left">
+      <svg width="12" height="15" viewBox="0 0 14 17" fill="currentColor" aria-hidden="true"><path d="M11.6 9.1c0-1.9 1.5-2.8 1.6-2.9-.9-1.3-2.2-1.5-2.7-1.5-1.1-.1-2.2.7-2.8.7-.6 0-1.5-.7-2.4-.6-1.2 0-2.4.7-3 1.8-1.3 2.2-.3 5.5.9 7.3.6.9 1.3 1.9 2.3 1.8.9 0 1.3-.6 2.4-.6 1.1 0 1.4.6 2.4.6 1 0 1.6-.9 2.2-1.8.7-1 1-2 1-2.1-.1 0-1.9-.7-1.9-2.7zM9.7 3.4c.5-.6.9-1.5.8-2.4-.8 0-1.7.5-2.2 1.1-.5.6-.9 1.4-.8 2.3.9.1 1.7-.4 2.2-1z"/></svg>
+      <span class="mb-app">iTerm2</span>
+      <span class="mb-item">Shell</span>
+      <span class="mb-item">Edit</span>
+      <span class="mb-item">View</span>
+      <span class="mb-item">Session</span>
+      <span class="mb-item">Profiles</span>
+      <span class="mb-item">Window</span>
+      <span class="mb-item">Help</span>
+    </div>
+    <div class="mb-right">
+      <svg width="14" height="11" viewBox="0 0 16 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M1.5 4.2a9.5 9.5 0 0 1 13 0"/><path d="M4.2 7a5.7 5.7 0 0 1 7.6 0"/><circle cx="8" cy="10.2" r="1" fill="currentColor" stroke="none"/></svg>
+      <span class="mb-minion">
+        <svg viewBox="0 0 452 636"><path fill="#ffffff" fill-rule="evenodd" d="M0 237A226 226 0 0 1 452 237V387A226 249 0 0 1 0 387ZM134 261a92 92 0 1 0 184 0a92 92 0 1 0-184 0Z"/></svg>
+      </span>
+      <span class="mb-clock">Wed 9:41 AM</span>
+    </div>
+  </div>
+
+  <!-- iTerm2 Window -->
+  <div class="iterm">
+    <div class="titlebar">
+      <div class="lights">
+        <span class="light r"></span>
+        <span class="light y"></span>
+        <span class="light g"></span>
+      </div>
+      <div class="title-text">atlas</div>
+    </div>
+
+    <!-- 9 color-coded iTerm2 tabs (projects + git worktrees) -->
+    <div class="tabbar">
+      <div class="tab t1"><span class="tab-name">webapp — ~</span><span class="tab-right"><span class="dot"></span>⌘1</span></div>
+      <div class="tab t2"><span class="tab-name">api-wt2 — ~</span><span class="tab-right">⌘2</span></div>
+      <div class="tab t3 active"><span class="tab-name">atlas</span><span class="tab-right">⌘3</span></div>
+      <div class="tab t4"><span class="tab-name">billing — ~</span><span class="tab-right"><span class="dot"></span>⌘4</span></div>
+      <div class="tab t5"><span class="tab-name">mobile-wt — ~</span><span class="tab-right">⌘5</span></div>
+      <div class="tab t6"><span class="tab-name">docs-site — ~</span><span class="tab-right">⌘6</span></div>
+      <div class="tab t7"><span class="tab-name">infra — ~</span><span class="tab-right">⌘7</span></div>
+      <div class="tab t8"><span class="tab-name">design-sys — ~</span><span class="tab-right"><span class="dot busy"></span>⌘8</span></div>
+      <div class="tab t9"><span class="tab-name">cli-wt3 — ~</span><span class="tab-right"><span class="dot"></span>⌘9</span></div>
+    </div>
+
+    <!-- Split panes -->
+    <div class="panes">
+      <!-- Left: Agent TUI inside tmux -->
+      <div class="pane-main">
+        <div class="tui-side">
+          <div class="side-new">+ New Agent</div>
+          <div>
+            <div class="side-head"><span>Projects</span><span>[+]</span></div>
+            <div class="side-row"><span class="lbl"><span class="sym">◇</span>atlas</span><span class="age">2m</span></div>
+            <div class="side-row"><span class="lbl"><span class="sym">◇</span>api-wt2</span><span class="age">14m</span></div>
+          </div>
+          <div>
+            <div class="side-head"><span>Sessions</span><span></span></div>
+            <div class="side-row selected"><span class="lbl"><span class="sym run">::</span>Webhook rate-limit.. bg</span><span class="age">2m</span></div>
+            <div class="side-row"><span class="lbl"><span class="sym">◇</span>GraphQL cache invalidat..</span><span class="age">11m</span></div>
+            <div class="side-row"><span class="lbl"><span class="sym">◇</span>Billing idempotency key..</span><span class="age">24m</span></div>
+            <div class="side-row"><span class="lbl"><span class="sym">◇</span>Mobile offline sync log..</span><span class="age">41m</span></div>
+            <div class="side-row"><span class="lbl"><span class="sym">◇</span>Worktree merge gate CI..</span><span class="age">2h</span></div>
+            <div class="side-row"><span class="lbl"><span class="sym">◇</span>Docs search index build..</span><span class="age">3h</span></div>
+            <div class="side-row"><span class="lbl"><span class="sym">◇</span>Design tokens dark pass..</span><span class="age">1d</span></div>
+            <div class="side-row"><span class="lbl"><span class="sym">◇</span>CLI release checksums..</span><span class="age">2d</span></div>
+            <div class="side-row"><span class="lbl"><span class="sym">◇</span>Terraform state lock fix..</span><span class="age">4d</span></div>
+          </div>
+        </div>
+
+        <div class="tui-conv">
+          <div class="conv-top upper-safe">
+            <span class="repo">[Sidebar] feat/rate-limit ~/src/atlas</span>
+            <span class="ctx">148k / 256k</span>
+          </div>
+
+          <div class="prompt-box upper-safe">
+            <span>❯ Add sliding-window rate limiting to /v2/webhooks with per-tenant overrides and verify burst handling in the integration suite.</span>
+            <span class="ts">9:34 AM</span>
+          </div>
+
+          <div class="turn upper-safe">
+            <div class="meta">Worked for 11.4s</div>
+            <div class="thought">✦ Thought for 1.6s</div>
+            <div class="msg-row">
+              <span>Implemented the token-bucket limiter in <span class="code-hl">src/middleware/rateLimit.ts</span> and wired tenant overrides from config. Starting the burst suite now.</span>
+              <span class="ts">9:36 AM</span>
+            </div>
+            <div class="tools">
+              <div>✦ Edited 3 files, explored 2 directories, 7 files, ran 2 commands <span class="add">+84</span> <span class="del">-12</span></div>
+              <div>✦ Subagent completed in 18s: "Burst concurrency tests" (Claude Sonnet 4.6)</div>
+            </div>
+          </div>
+
+          <div class="turn">
+            <div class="meta">Worked for 24s</div>
+            <div class="tools">
+              <div>✦ Edited rateLimit.test.ts, ran vitest — 42 passed, 0 failed <span class="add">+61</span> <span class="del">-4</span></div>
+            </div>
+            <div class="diff-box">
+              <div class="diff-file">src/middleware/rateLimit.ts</div>
+              <div class="diff-del">- const limit = cfg.defaultRpm;</div>
+              <div class="diff-add">+ const limit = cfg.tenants[req.tenantId]?.rpm ?? cfg.defaultRpm;</div>
+              <div class="diff-add">+ if (!bucket.allow(req.tenantId, limit)) return res.status(429).json({ retryAfter });</div>
+            </div>
+            <div class="msg-row">
+              <span>All 42 unit and burst tests pass on <span class="code-hl">feat/rate-limit</span> (a9f3c1e). Launching a subagent to verify Redis fallback under 500 req/s.</span>
+              <span class="ts">9:39 AM</span>
+            </div>
+          </div>
+
+          <div class="turn">
+            <div class="meta">Worked for 38s</div>
+            <div class="tools">
+              <div>✦ Explored 1 directory, 5 files, 12 searches <span class="add">+9</span> <span class="del">-2</span></div>
+              <div class="sub-run">✦ Subagent running: "Verify Redis fallback at 500 req/s" · Running load harness on :4100… (Claude Opus 4.6)</div>
+            </div>
+            <div class="msg-row">
+              <span><span class="code-hl">/v2/webhooks</span> stays under 14ms p99 with Redis up; testing failover to in-memory ring buffer now.</span>
+              <span class="ts">9:41 AM</span>
+            </div>
+          </div>
+
+          <div class="spacer"></div>
+
+          <div class="sub-drawer">
+            <div class="sub-drawer-head">▾ Subagents 1</div>
+            <div class="sub-drawer-row">
+              <span><span class="tag">:: Subagent</span> Verify Redis fallback at 500 req/s</span>
+              <span class="dur">Claude Opus 4.6  1m42s</span>
+            </div>
+          </div>
+
+          <div class="input-box">
+            <span>❯</span><span class="cursor"></span>
+            <span class="input-badge">Claude Opus 4.6 (Max) · auto-approve</span>
+          </div>
+
+          <div class="tui-foot">
+            <span><b>Shift+Tab</b>:mode &nbsp;│&nbsp; <b>Ctrl+.</b>:shortcuts</span>
+            <span>[worktree]</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: Live worktree & local server watcher pane -->
+      <div class="pane-right">
+        <div class="wt-block" style="opacity:0.25">
+          <div class="wt-head"><span class="wt-repo">atlas</span><span class="wt-sha">8d12a0f</span><span class="wt-branch">feat/rate-limit</span><span class="wt-dirty">DIRTY 2</span></div>
+          <div class="wt-path">~/src/atlas</div>
+          <div class="wt-url">http://localhost:4100/v2/webhooks</div>
+          <div class="wt-note">vitest: 42 passed (1.8s)</div>
+        </div>
+        <div class="wt-block" style="opacity:0.25">
+          <div class="wt-head"><span class="wt-repo">api-wt2</span><span class="wt-sha">4c81b09</span><span class="wt-branch">wt/graphql-cache</span><span class="wt-dirty">DIRTY 3</span></div>
+          <div class="wt-path">~/src/api-wt2</div>
+          <div class="wt-url">http://localhost:4200/graphql</div>
+          <div class="wt-note">codex: cache key tests running</div>
+        </div>
+        <div class="wt-block" style="opacity:0.25">
+          <div class="wt-head"><span class="wt-repo">mobile-wt</span><span class="wt-sha">1b59f88</span><span class="wt-branch">wt/offline-sync</span><span class="wt-dirty">DIRTY 6</span></div>
+          <div class="wt-path">~/src/mobile-wt</div>
+          <div class="wt-url">http://localhost:8081/status</div>
+          <div class="wt-note">gemini: syncing queue fixtures</div>
+        </div>
+        <div class="wt-block" style="margin-top: 72px;">
+          <div class="wt-head"><span class="wt-repo">atlas</span><span class="wt-sha">a9f3c1e</span><span class="wt-branch">feat/rate-limit</span><span class="wt-dirty">DIRTY 4</span></div>
+          <div class="wt-path">~/src/atlas</div>
+          <div class="wt-url">http://localhost:4100/v2/webhooks</div>
+          <div class="wt-url">http://localhost:4100/healthz</div>
+          <div class="wt-note">load-test: 500 req/s · p99 13.4ms</div>
+        </div>
+        <div class="wt-block">
+          <div class="wt-head"><span class="wt-repo">api-wt2</span><span class="wt-sha">4c81b09</span><span class="wt-branch">wt/graphql-cache</span><span class="wt-dirty">DIRTY 3</span></div>
+          <div class="wt-path">~/src/api-wt2</div>
+          <div class="wt-url">http://localhost:4200/graphql</div>
+          <div class="wt-note">codex: cache invalidation pass 19/19</div>
+        </div>
+        <div class="wt-block">
+          <div class="wt-head"><span class="wt-repo">billing</span><span class="wt-sha">7e20d4a</span><span class="wt-branch">main</span><span class="wt-clean">CLEAN</span></div>
+          <div class="wt-path">~/src/billing</div>
+          <div class="wt-url">http://localhost:4300/invoices</div>
+          <div class="wt-note">idle · ready for review</div>
+        </div>
+        <div class="wt-block">
+          <div class="wt-head"><span class="wt-repo">design-sys</span><span class="wt-sha">c301e72</span><span class="wt-branch">wt/dark-tokens</span><span class="wt-dirty">DIRTY 5</span></div>
+          <div class="wt-path">~/src/design-sys</div>
+          <div class="wt-url">http://localhost:6006/storybook</div>
+          <div class="wt-note">storybook: 18 stories updated</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom tmux gold status bar -->
+    <div class="tmux-bar">
+      <span>[atlas] 0:atlas*</span>
+      <span>detach: C-b d | switch: C-b s | kill: tmux kill-session -t atlas | list: tmux ls</span>
+    </div>
+
+    <!-- Floating Minion Menu-Bar Popover (Activity + Plan Quotas) -->
+    <div class="minion-overlay">
+      <div class="m-card m-detail">
+        <div class="md-head">
+          <div class="md-title">
+            <svg width="15" height="15" viewBox="0 0 20 20" stroke="#22863a" stroke-width="1.8" stroke-linecap="round"><line x1="10" y1="2" x2="10" y2="18"/><line x1="2" y1="10" x2="18" y2="10"/><line x1="4.3" y1="4.3" x2="15.7" y2="15.7"/><line x1="15.7" y1="4.3" x2="4.3" y2="15.7"/></svg>
+            <span>atlas</span>
+          </div>
+          <span class="md-state">working</span>
+        </div>
+        <div class="md-kv">
+          <span class="md-k">Harness</span><span class="md-v">Claude Code</span>
+          <span class="md-k">tmux</span><span class="md-v">atlas:0.0</span>
+          <span class="md-k">Account</span><span class="md-v">Claude Max</span>
+          <span class="md-k">Model</span><span class="md-v">claude-opus-4.6</span>
+          <span class="md-k">Folder</span><span class="md-v">~/src/atlas</span>
+        </div>
+        <div class="md-subhead">Active plans (5h window)</div>
+        <div class="plan-row">
+          <span class="plan-name">Claude Max</span>
+          <div class="bar-bg"><div class="bar-fg bar-g" style="width:64%"></div></div>
+          <span class="plan-pct">64%</span>
+        </div>
+        <div class="plan-row">
+          <span class="plan-name">ChatGPT Plus</span>
+          <div class="bar-bg"><div class="bar-fg bar-y" style="width:17%"></div></div>
+          <span class="plan-pct warn">17%</span>
+        </div>
+        <div class="plan-row">
+          <span class="plan-name">Grok default</span>
+          <div class="bar-bg"><div class="bar-fg bar-g" style="width:45%"></div></div>
+          <span class="plan-pct">45%</span>
+        </div>
+        <div class="plan-row">
+          <span class="plan-name">Gemini Pro</span>
+          <div class="bar-bg"><div class="bar-fg bar-g" style="width:78%"></div></div>
+          <span class="plan-pct">78%</span>
+        </div>
+        <div class="plan-row">
+          <span class="plan-name">MiniMax</span>
+          <div class="bar-bg"><div class="bar-fg bar-r" style="width:8%"></div></div>
+          <span class="plan-pct low">8%</span>
+        </div>
+      </div>
+
+      <div class="m-card m-pop">
+        <div class="m-seg">
+          <span>Usage</span>
+          <span class="on">Activity</span>
+        </div>
+
+        <div class="m-row hi">
+          <span class="m-row-l">
+            <span class="m-ico"><svg width="14" height="14" viewBox="0 0 20 20" stroke="#22863a" stroke-width="1.9" stroke-linecap="round"><line x1="10" y1="2" x2="10" y2="18"/><line x1="2" y1="10" x2="18" y2="10"/><line x1="4.3" y1="4.3" x2="15.7" y2="15.7"/><line x1="15.7" y1="4.3" x2="4.3" y2="15.7"/></svg></span>
+            atlas
+          </span>
+          <span class="m-row-r">
+            <svg width="18" height="14" viewBox="0 0 20 14" fill="none" stroke="#22863a" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M1 7h4l2-5 3 10 2-6 2 1h5"/></svg>
+            <span style="color:#9a9aa2">&rsaquo;</span>
+          </span>
+        </div>
+
+        <div class="m-row">
+          <span class="m-row-l">
+            <span class="m-ico"><svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="#6e6e73" stroke-width="1.8"><circle cx="10" cy="10" r="6.5"/><line x1="4" y1="16" x2="16" y2="4"/></svg></span>
+            webapp
+          </span>
+          <span class="m-row-r"><span class="m-zzz">Zzz</span> 1 min</span>
+        </div>
+
+        <div class="m-row">
+          <span class="m-row-l">
+            <span class="m-ico"><svg width="14" height="14" viewBox="0 0 20 20"><circle cx="10" cy="10" r="8" fill="#22863a"/><path d="M6.5 7.5L9.5 10l-3 2.5M10.5 12.5h3" stroke="#fff" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            api-wt2
+          </span>
+          <span class="m-row-r">
+            <svg width="18" height="14" viewBox="0 0 20 14" fill="none" stroke="#22863a" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M1 7h4l2-5 3 10 2-6 2 1h5"/></svg>
+          </span>
+        </div>
+
+        <div class="m-row">
+          <span class="m-row-l">
+            <span class="m-ico"><svg width="14" height="14" viewBox="0 0 20 20" stroke="#7c7c82" stroke-width="1.9" stroke-linecap="round"><line x1="10" y1="2" x2="10" y2="18"/><line x1="2" y1="10" x2="18" y2="10"/><line x1="4.3" y1="4.3" x2="15.7" y2="15.7"/><line x1="15.7" y1="4.3" x2="4.3" y2="15.7"/></svg></span>
+            billing
+          </span>
+          <span class="m-row-r"><span class="m-zzz">Zzz</span> 12 min</span>
+        </div>
+
+        <div class="m-row">
+          <span class="m-row-l">
+            <span class="m-ico"><svg width="14" height="14" viewBox="0 0 20 20" fill="#22863a"><path d="M10 1.5C10.8 6.5 13.5 9.2 18.5 10c-5 .8-7.7 3.5-8.5 8.5-.8-5-3.5-7.7-8.5-8.5 5-.8 7.7-3.5 8.5-8.5z"/></svg></span>
+            mobile-wt
+          </span>
+          <span class="m-row-r">
+            <svg width="18" height="14" viewBox="0 0 20 14" fill="none" stroke="#22863a" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M1 7h4l2-5 3 10 2-6 2 1h5"/></svg>
+          </span>
+        </div>
+
+        <div class="m-row">
+          <span class="m-row-l">
+            <span class="m-ico"><svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="#7c7c82" stroke-width="1.7" stroke-linecap="round"><line x1="3" y1="8" x2="3" y2="12"/><line x1="6.5" y1="5" x2="6.5" y2="15"/><line x1="10" y1="3" x2="10" y2="17"/><line x1="13.5" y1="6" x2="13.5" y2="14"/><line x1="17" y1="8.5" x2="17" y2="11.5"/></svg></span>
+            docs-site
+          </span>
+          <span class="m-row-r"><span class="m-zzz">Zzz</span> 4 min</span>
+        </div>
+
+        <div class="m-row">
+          <span class="m-row-l">
+            <span class="m-ico"><svg width="14" height="14" viewBox="0 0 20 20"><circle cx="10" cy="10" r="8" fill="#7c7c82"/><path d="M6.5 7.5L9.5 10l-3 2.5M10.5 12.5h3" stroke="#fff" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            infra
+          </span>
+          <span class="m-row-r"><span class="m-zzz">Zzz</span> 27 min</span>
+        </div>
+
+        <div class="m-row">
+          <span class="m-row-l">
+            <span class="m-ico"><svg width="14" height="14" viewBox="0 0 20 20" stroke="#22863a" stroke-width="1.9" stroke-linecap="round"><line x1="10" y1="2" x2="10" y2="18"/><line x1="2" y1="10" x2="18" y2="10"/><line x1="4.3" y1="4.3" x2="15.7" y2="15.7"/><line x1="15.7" y1="4.3" x2="4.3" y2="15.7"/></svg></span>
+            design-sys
+          </span>
+          <span class="m-row-r">
+            <svg width="18" height="14" viewBox="0 0 20 14" fill="none" stroke="#22863a" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M1 7h4l2-5 3 10 2-6 2 1h5"/></svg>
+          </span>
+        </div>
+
+        <div class="m-row">
+          <span class="m-row-l">
+            <span class="m-ico"><svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="#6e6e73" stroke-width="1.8"><circle cx="10" cy="10" r="6.5"/><line x1="4" y1="16" x2="16" y2="4"/></svg></span>
+            cli-wt3
+          </span>
+          <span class="m-row-r"><span class="m-zzz">Zzz</span> 3 min</span>
+        </div>
+
+        <div class="m-foot">
+          <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2.5" y="4" width="15" height="12" rx="2"/><line x1="2.5" y1="8" x2="17.5" y2="8"/></svg>
+          <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="10" cy="10" r="3"/><path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M15.3 4.7l-1.4 1.4M6.1 13.9l-1.4 1.4"/></svg>
+          <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="10" cy="10" r="7.5"/><path d="M7.8 7.8a2.3 2.3 0 1 1 3.2 2.1c-.7.3-1 .8-1 1.6"/><circle cx="10" cy="14.3" r="0.8" fill="currentColor" stroke="none"/></svg>
+          <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M6 5.5a6.5 6.5 0 1 0 8 0"/><line x1="10" y1="2.5" x2="10" y2="9"/></svg>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

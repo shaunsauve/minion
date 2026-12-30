@@ -19,6 +19,10 @@ agent has available, and alerts when a plan runs low.
 | <img src="website/pages/assets/minion-account.png" alt="One account: plan left over time and the repos using it" width="360"> | <img src="website/pages/assets/minion-project.png" alt="One project: which accounts it used, tokens and code stats" width="360"> |
 | <img src="website/pages/assets/minion-skills.png" alt="Skills across models: which are shared and which belong to one" width="360"> | <img src="website/pages/assets/minion-glance.png" alt="The menu-bar glance" width="360"> |
 
+<p align="center">
+  <img src="website/pages/assets/minion-workflow.png" alt="Multi-tab iTerm2 and tmux agent workflow across projects and worktrees with Minion tracking live session activity and remaining quotas across Claude, ChatGPT, Grok, Gemini and MiniMax" width="720">
+</p>
+
 The screenshots use sample data.
 
 ## What it does
