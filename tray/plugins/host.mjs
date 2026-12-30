@@ -49,12 +49,20 @@ export function createPluginHost({
   const changed = () => { try { onChange(); } catch { /* a listener must not break the host */ } };
 
   // ---- discovery (P1, P2, P3): bundled first, then user; a bundled id wins ----
+  // P2: when bundledDir has ship.json, skip bundled folder names not in `bundled`. Missing file = every folder (host tests). MINION_ALL_PLUGINS=1 skips the filter. User plugins are never filtered.
+  function bundledShip(root) {
+    if (process.env.MINION_ALL_PLUGINS === "1") return null;
+    const data = readJson(path.join(root, "ship.json"), null);
+    return data && Array.isArray(data.bundled) ? new Set(data.bundled) : null;
+  }
   function discover() {
     const found = new Map();
     for (const [root, bundled] of [[bundledDir, true], [userDir, false]]) {
       let names = [];
       try { names = fs.readdirSync(root, { withFileTypes: true }).filter((d) => d.isDirectory() && !/^[_.]/.test(d.name)).map((d) => d.name).sort(); } catch { /* no such folder is no plugins */ }
+      const ship = bundled ? bundledShip(root) : null;
       for (const name of names) {
+        if (ship && !ship.has(name)) continue;
         const r = { ...readPlugin(path.join(root, name), name), bundled };
         if (found.has(name)) {
           // The same id twice: the user's copy is listed as shadowed and never runs; its slot keeps the bundled one.

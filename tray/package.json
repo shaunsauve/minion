@@ -45,18 +45,11 @@
       "!start.mjs",
       "!scripts/**",
       "!packaging/**",
-      "!package-lock.json"
+      "!package-lock.json",
+      "!plugins/browser/**",
+      "!plugins/phone/**"
     ],
-    "extraResources": [
-      {
-        "from": "../extension/lib",
-        "to": "extension/lib"
-      },
-      {
-        "from": "../extension/apps",
-        "to": "extension/apps"
-      }
-    ],
+    "extraResources": [],
     "mac": {
       "target": "dmg",
       "minimumSystemVersion": "13.0",
