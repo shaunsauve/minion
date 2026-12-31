@@ -291,8 +291,8 @@ export function devLauncher(here) {
   if (shipped() === "win32") {
     return {
       binary: path.join(here, "node_modules", "electron", "dist", "electron.exe"),
-      // %TEMP%\minion.log. The Darwin recipe keeps /tmp/minion.log in the justfile.
-      log: path.join(process.env.TEMP || os.tmpdir(), "minion.log"),
+      // The development layout's logs folder (docs/specs/minion-names.md § The folders, by kind), beside the justfile recipe's own log.
+      log: path.join(path.resolve(here, ".."), "build", "logs", "dev.log"),
       stopOwn: true,
     };
   }

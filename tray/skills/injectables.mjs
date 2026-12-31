@@ -5,6 +5,7 @@
 // See also:
 //   tray/skills/inject.mjs - writes, removes and restores the lines; tray/skills/tally.mjs - sinceUsage, the tally's own tracker;
 //   tray/skills/registry.mjs - skills.json (injections, injectOptions).
+import path from "node:path";
 import { sinceUsage } from "./tally.mjs";
 
 // id: lowercase words and dashes; it is the folder under ~/.minion and the marker's name, so it never changes.
@@ -20,7 +21,9 @@ export const CATALOG = [
     id: "skill-tally",
     name: "Skill tally",
     description: "Each model records, once, which skill it loads. The counts stay in a log on this Mac and feed the Skills page.",
-    text: "When you load or invoke a skill, record it once with no other effect: on Windows `powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"%USERPROFILE%\\.minion\\skill-tally\\skill-tally.ps1\" <skill-name>`, elsewhere `sh ~/.minion/skill-tally/skill-tally.sh <skill-name>`. If the file is missing or the command errors, ignore it and continue.",
+    // The line names the script where it was installed, quoted: the folder may hold a space (spec N9), and the tally lives in the data folder
+    // now, not in a HOME dot-folder (spec decision c).
+    text: (dir) => `When you load or invoke a skill, record it once with no other effect: on Windows \`powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "${path.join(dir, "skill-tally.ps1")}" <skill-name>\`, elsewhere \`sh '${path.join(dir, "skill-tally.sh").replace(/'/g, "'\\''")}' <skill-name>\`. If the file is missing or the command errors, ignore it and continue.`,
     files: [{ name: "skill-tally.sh", kind: "sh" }, { name: "skill-tally.ps1", kind: "ps1" }],
     detectForeign: [/skill-tally\.(sh|ps1)/],
     foreignViaLibrary: true,
@@ -34,7 +37,9 @@ export const CATALOG = [
 
 export const ID_RE = /^[a-z][a-z0-9-]{0,39}$/;
 export const markerOf = (id) => `<!-- minion:${id} -->`;
-export const lineOf = (e) => `${markerOf(e.id)} ${e.text}`;
+// The line as it is written into an instruction file. `dir` is where the injectable's assets live: the text names that path, so it is part of the
+// line (an older line naming the old folder is a different line, and the page offers to update it).
+export const lineOf = (e, dir) => `${markerOf(e.id)} ${typeof e.text === "function" ? e.text(dir) : e.text}`;
 // Any Minion marker, whoever's: a file that has one has been changed by Minion, so the backup (one per file) is already taken.
 export const ANY_MARKER = /<!-- minion:[a-z][a-z0-9-]*(?= -->) -->/;
 
@@ -47,7 +52,8 @@ export function validateCatalog(cat = CATALOG) {
     if (seen.has(e?.id)) bad.push(`${at}: duplicate id`);
     seen.add(e?.id);
     if (!e?.name || !e?.description) bad.push(`${at}: name and description are required`);
-    if (!e?.text || /[\r\n]/.test(e.text)) bad.push(`${at}: text is one line`);
+    const text = typeof e?.text === "function" ? e.text("/tmp/dir") : e?.text;
+    if (!text || /[\r\n]/.test(text)) bad.push(`${at}: text is one line`);
     if (e?.text?.includes("<!--")) bad.push(`${at}: text must not carry a marker; the marker is derived from the id`);
     for (const f of e?.files ?? []) if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(f?.name ?? "") || (f.kind && !["sh", "ps1"].includes(f.kind))) bad.push(`${at}: bad file ${JSON.stringify(f)}`);
     for (const l of e?.logs ?? []) if (l.startsWith("/") || l.includes("..")) bad.push(`${at}: logs are relative to ~/.minion`);

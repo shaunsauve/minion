@@ -15,7 +15,6 @@ import { AGY_SIGN_IN, agyDir, agyVersion } from "./agy.mjs";
 
 const exec = promisify(execFile);
 const SERVICE = "minion-plan";
-const LEGACY_SERVICE = "iahp-plan"; // leftover MiniMax items until remove/re-auth
 
 // icons/: claude and googlegemini (as gemini) from simple-icons@14.0.0 (CC0); grok from @lobehub/icons-static-svg@1.107.0 (MIT); minimax from the same @lobehub/icons-static-svg@1.107.0 (MIT); codex (for the chatgpt id) from the same @lobehub/icons-static-svg@1.107.0 (MIT). openai is no longer used.
 // The type list is the bundled catalog (usage/catalog.mjs, providers.json); a missing or invalid file stops the boot.
@@ -160,7 +159,6 @@ async function clearAccount(account) {
   if (account.provider === "claude") await keychain.del(claudeService(home), "");
   const name = secretName(account);
   await keychain.del(SERVICE, name);
-  await keychain.del(LEGACY_SERVICE, name);
   if (fs.existsSync(home)) trashDirectory(home);
 }
 
@@ -204,19 +202,12 @@ export function saveKey(accountId, secret) {
   return keychainAdd(secretName(account), trimmed);
 }
 
-// MiniMax: live service first; leftover iahp-plan is copied, not deleted, until remove/re-auth.
+// MiniMax: the live service only. The leftover iahp-plan items are copied by the one-time move (tray/places/migrate.mjs, step 1) and deleted by it at
+// the last step; nothing here reads the old name.
 async function planKey(kc, account) {
   const name = secretName(account);
   const live = await kc.get(SERVICE, name);
-  if (live) return live;
-  const legacy = await kc.get(LEGACY_SERVICE, name);
-  if (!legacy) return "";
-  try {
-    if (typeof kc.add === "function") await kc.add(name, legacy);
-  } catch {
-    /* still return the found key */
-  }
-  return legacy;
+  return live || "";
 }
 
 // Vendors store expiry as ms, seconds or ISO text. 0 means unknown, which is never "expired".

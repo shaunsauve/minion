@@ -1,10 +1,11 @@
 # Minion: the menu-bar usage app. `just run` installs dependencies if missing, then starts it (restarting a running copy).
 
 app := justfile_directory() / "tray/node_modules/electron/dist/Electron.app"
-log := "/tmp/minion.log"
+# The dev launch's own log lives in the development layout's logs folder (docs/specs/minion-names.md § The folders, by kind), not in /tmp.
+log := justfile_directory() / "build" / "logs" / "dev.log"
 
 # Start the app, or restart it if it is already running. Detached; output goes to the log.
-# Same as run, with the detailed debug log (~/Library/Logs/Minion/debug.log) on.
+# Same as run, with the detailed debug log (build/logs/debug.log) on.
 run-debug:
     MINION_DEBUG=1 just run
 
@@ -12,6 +13,7 @@ run:
     #!/usr/bin/env bash
     set -euo pipefail
     [ -d tray/node_modules ] || (cd tray && npm ci)
+    mkdir -p "$(dirname "{{log}}")"
     if pgrep -f "{{app}}" >/dev/null; then
         echo "minion running; restarting"
         pkill -f "{{app}}" || true
@@ -23,7 +25,7 @@ run:
     disown
     echo "minion started (log: {{log}})"
 
-# Windows has no Electron.app. The dev launch is this checkout's electron.exe; the log is %TEMP%\minion.log.
+# Windows has no Electron.app. The dev launch is this checkout's electron.exe; the log is %LOCALAPPDATA%\Minion\Logs\dev.log.
 [windows]
 run:
     if not exist tray\node_modules (cd tray && npm ci)

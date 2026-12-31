@@ -1,6 +1,15 @@
 node_modules/
 tray/dist/
 
+# The development layout's run-time data and logs (docs/specs/minion-names.md § Two places). Anchored to the repo root on purpose: an
+# unanchored `build/` would also hide `tray/build/`, electron-builder's buildResources folder. This folder holds the operator's accounts, history
+# and settings, so `git clean -fdx` deletes them.
+/build/
+
+# Agent worktree pools (linked seats). Never tracked: each is a checkout of its own branch.
+.claude/worktrees/
+.pi/worktrees/
+
 # Icebox console build output. `dist/` is tsc output, `.pin/` the packed @tswb/core tarball,
 # and node_modules/@tswb/core npm's extracted copy of it, not portable.
 icebox/console/dist/

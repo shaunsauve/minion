@@ -49,8 +49,10 @@ import { claimHub } from "./hub/socket.mjs";
 import { STORE_ID } from "./hub/host.mjs";
 import { connectCard, inLinkedWorktree, installed as installedBrowsers, refreshPacks, registerBrowserHosts } from "./hub/register.mjs";
 import { doubleClickWaitMs, hideDock, hubAddress, placeNearTray, prepareNotifier, revealLabel, trayIcon, waitsForDoubleClick } from "./platform.mjs";
+import { credentialAdd, credentialDel, credentialGet, credentialSet } from "./platform.mjs";
 import { PROVIDERS, accountStatus, cliLogins, signInSpec, identityOf, loginOf, addAccount, defaultName, importLogins, importOffer, importPending, paneRows, readAccounts, reauthAccount, removeAccount, renameAccount, saveKey, setRenewal, clearRenewal, skipImport } from "./usage/sources.mjs";
-import { cacheDir, dataDir, injectablesDir, logsDir, overridden, retiredEnv, tallyDir, userDataDir } from "./places.mjs";
+import { dataDir, injectablesDir, layout, logsDir, overridden, retiredEnv, setSessionPaths, tallyDir, userDataDir } from "./places.mjs";
+import { agentsOnOldHomes, defaultPaths, migrate, realProbes } from "./places/migrate.mjs";
 
 // N5: a retired variable (tray/places.mjs retiredEnv) stops the launch before anything is read or written, so a stale isolation line never falls
 // through to the operator's real folders.
@@ -99,8 +101,30 @@ setInterval(() => { const m = process.memoryUsage(); const mb = (x) => Math.roun
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
-// productName ("Minion") would move Electron's userData; tray/places.mjs pins it, still to the folder existing installs keep their app state in.
+// productName ("Minion") would move Electron's userData; tray/places.mjs pins it, to the layout in use.
 // MINION_DATA_DIR puts it inside the isolated data folder, so a scratch launch never writes the operator's real userData.
+//
+// N6: while an agent still holds an old account home, the move waits and this session runs on the old folders — the two the install has today,
+// which is one home (spec § The gate). This is read before the userData path is set, because that path decides which folder this session reads.
+const inWorktree = inLinkedWorktree(here);
+if (!overridden() && !inWorktree) {
+  const paths = defaultPaths(os.homedir(), dataDir());
+  const waiting = agentsOnOldHomes(path.join(paths.oldData, "homes"));
+  if (waiting.length) {
+    setSessionPaths({ data: paths.oldData, userData: paths.oldUserData });
+    dlog.info("migration", "waiting for agents on an old account home", { pids: waiting });
+  }
+}
+// N11: the layout is decided by tray/places.mjs from its own path; a packaged build that read a checkout's data (or the reverse) is refused
+// before it touches anything, with one line naming both.
+{
+  const kind = layout().kind;
+  const packaged = app.isPackaged === true;
+  if ((kind === "release") !== packaged && kind !== "override") {
+    process.stderr.write(`minion: this build is ${packaged ? "packaged" : "unpackaged"} but its layout is ${kind}; they must agree.\n`);
+    process.exit(1);
+  }
+}
 app.setPath("userData", userDataDir());
 prepareNotifier(app); // Windows: AppUserModel id and the toast shortcut, before any Notification
 if (process.env.MINION_SHOW_DATA_DIR) console.log("data:", dataDir(), "userData:", app.getPath("userData"));
@@ -1751,7 +1775,7 @@ import { parseReadme } from "./plugins/readme.mjs";
 const bundledIdsNow = () => plugins.list().filter((p) => p.bundled).map((p) => p.id);
 const catalogFetcher = httpsFetcher((url, init) => net.fetch(url, init), { userAgent: `Minion/${app.getVersion()}` });
 const catalog = createCatalog({
-  fetcher: catalogFetcher, cacheFile: path.join(cacheDir(), "catalog-cache.json"), readmeDir: path.join(cacheDir(), "catalog-readmes"),
+  fetcher: catalogFetcher, cacheFile: path.join(dataDir(), "catalog-cache.json"), readmeDir: path.join(dataDir(), "catalog-readmes"),
   bundledIds: bundledIdsNow, log: (...a) => console.log("minion:", ...a),
 });
 setInterval(() => { catalog.tick().catch(() => {}); }, 3_600_000).unref();
@@ -1775,7 +1799,7 @@ ipcMain.handle("app-catalog-install", async (_event, id, mode) => {
     if (!entry) throw new Error("That plugin is not in the catalog");
     hidePluginPage();
     await installFromCatalog({
-      entry, mode: mode === "update" ? "update" : "install", fetcher: catalogFetcher, downloadsDir: path.join(cacheDir(), "plugin-downloads"),
+      entry, mode: mode === "update" ? "update" : "install", fetcher: catalogFetcher, downloadsDir: path.join(dataDir(), "plugin-downloads"),
       host: plugins, bundledIds: bundledIdsNow(), appVersion: app.getVersion(),
     });
     return { ok: true };
@@ -1982,7 +2006,28 @@ app.on("before-quit", () => { hubClaim?.close().catch(() => {}); });
 // A tray app outlives its popover, so closing the popover must not quit.
 app.on("window-all-closed", () => {});
 
-app.whenReady().then(() => {
+// The one-time move of the old folders into the data folder of the layout in use (docs/specs/minion-names.md § Migration). It runs before anything
+// reads the data: the hub, the history, the accounts, the plugins and the browser registration all come after it. The gate is inside the engine —
+// an older Minion answers and this start quits; agents still holding an old account home and the move waits for the next start.
+async function runMigration() {
+  const paths = defaultPaths(os.homedir(), dataDir(), { inWorktree });
+  // The keychain edge, the same one the app uses: an empty account is the OS user's item (how a Claude login is written today), a named one is the
+  // plan item. The home is never swapped, so the keychain is the operator's own.
+  const keychain = {
+    get: (service, account) => credentialGet(service, account),
+    put: (service, account, secret) => (account ? credentialAdd(service, account, secret) : credentialSet(service, secret)),
+    del: (service, account) => credentialDel(service, account),
+  };
+  const r = await migrate({ paths, env: process.env, keychain, probes: realProbes, now: () => Date.now(), log: (line) => dlog.info("migration", line) });
+  if (r.state === "error") dlog.error("migration", "the move did not finish", { step: r.step, error: r.error });
+  if (r.state === "conflict") dlog.warn("migration", "data in two places; nothing was moved", { folders: r.folders });
+  if (r.state === "pending") dlog.info("migration", "waiting for agents on an old account home", { pids: r.pids });
+  return r.state;
+}
+
+app.whenReady().then(async () => {
+  // The move comes first: every other thing here reads the data folder.
+  if ((await runMigration()) === "quit") { app.quit(); return; }
   // Ask before the first round: a round may migrate plans.json and write accounts.json.
   const firstLaunch = importPending();
   refresher.refresh(true);
