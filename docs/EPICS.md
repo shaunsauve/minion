@@ -5995,3 +5995,40 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 **Proposed, not built:** formula in homebrew/core · `minion@12` cask · MAS · Linux cask.
 
 **Readiness:** Phase 1 done. Phase 2 is blocked on notarize (operator Apple Developer).
+
+## E86 — Minion's own names and folders: retire `iahp`, two layouts
+**Asked 2026-12-20 / 2026-12-27:** *"we scrubbed iahp term from the project"* · *"just get rid of iahp, and also reconsider the directories we're using. a build or dist is typical dir for keeping stuff to run, why is .config beinfg used for non-config stuff"* · *"i don't like the use of library caches … we're in development mode here … So there ar etwo locations to consider here"* · **Priority:** now · **Status:** slices 1–3 landed (`04d6729`, `bd5cf71`); slices 4–6 open · **Stream:** names · **FROM:** T-IAHP-SCRUB, T-NAMES-SLICE4 · **STOPS WHEN:** slices 4–6 landed and their criteria graded, or a slice's criteria prove un-passable (the reason is recorded on the part), or the operator answers the `icebox/` + `docs/captures/` fork (slice 7).
+
+**Intent.** Minion names itself Minion: code, tests, docs, folder names, environment variables, bundle id, host name. Its data lives in one of two places, chosen by how it runs — a checkout's `build/data` and `build/logs` in development, `~/Library/Application Support/Minion` and `~/Library/Logs/Minion` in a release — and an existing install keeps everything through a one-time move at the first start of the new build.
+
+**Why-chain.** Why now: the operator said it three times, and the last word was *"just get rid of iahp"*; the 2026-12-20 decision had been written as T-KEYCHAIN-NAME, the keychain only, so the data root, the env vars, the appId and the Windows host name all survived and new work kept adding to them. Why the folders with it: `~/.config` is for hand-edited config, not for a macOS app's data, and a development checkout wants its artifacts inside the checkout. Why two layouts: a release install and a checkout must not share a data folder, and every checkout and worktree needs its own.
+
+**Done means:** spec `docs/specs/minion-names.md` (two-layout amendment `7a5a6e5`) · criteria A404–A422, restamped to the two layouts · the per-slice grep `G` (`git grep -n -i iahp -- tray extension README.md docs/specs website`) · A404–A421 PASS, A422 PENDING operator (the one criterion no sandbox can discharge).
+
+**pm assumptions (veto any):**
+- **The two layouts are settled.** Development = `<checkout>/build/{data,logs}`; release = Application Support/`Minion` + Logs/`Minion`; no separate caches folder; `MINION_DATA_DIR` overrides both. The single-home amendment was reverted (`b79f116`) and is not reopened here.
+- **`icebox/` and `docs/captures/` leave the tree** (git history keeps them). Slice 7 waits on the operator's answer and is not on this drive's path.
+- **`docs/ACCEPTANCE.md` may name the old paths** for as long as `migrate.mjs` exists.
+- **No unit suite runs** — the operator has not approved unit runs (asked 2026-12-27, unanswered). Verification is the criteria's own sandbox harness and the running product.
+- **`~/Library/Application Support/iahp-tray` is the operator's to trash.** Minion never deletes a folder it did not write.
+- **The publish fork is not this epic's business.** `main` and `public/main` share no merge base (the published branch is the export chain); which lineage is published is the operator's call, recorded on this epic's status, not settled here.
+
+**Proposed, not built:** delete `migrate.mjs` and the N5 tripwire in the release after every known install has started once · Chromium's HTTP disk cache to `~/Library/Caches/Minion` · a Settings field for the MiniMax key command · renaming the skill library's `.git/iahp-*`.
+
+**Readiness:** spec closed (`7a5a6e5`); slices 1–3 landed; slices 4–6 open; A404–A422 written but A404/A405 still describe the reverted Application Support + Caches layout, so the restamp is the first part.
+
+### E86.1 — Restamp A404–A422 against the two layouts
+**STOPS WHEN:** every criterion in the block names a path or layout that the two-layout spec settles, and `/qa audit` finds no narrative criterion in it — or the restamp needs a decision the spec does not settle (recorded, and the drive moves on).
+**Track:** start=2026-12-31T17:08:04Z sha=1a571265ef98d9a7f27be558893d76dd32c1a00b end= fc= lc= tested=
+
+### E86.2 — Slice 4: wire the migration and switch the defaults to the two layouts
+**STOPS WHEN:** `tray/places.mjs` resolves the layout by its own path (N11), the app wires the migration first, the CLI and relay never create the home (N7), the retired variables stop every entry point (N5), and A404–A421 are graded — or a criterion proves un-passable (the reason is recorded and the drive moves on).
+**Track:**
+
+### E86.3 — Slice 5: README and the living specs
+**STOPS WHEN:** `G` prints only `tray/places/migrate.mjs`, the tripwire line, `docs/specs/minion.md` and `docs/specs/desktop-icebox.md`.
+**Track:**
+
+### E86.4 — Slice 6: the historical specs and the rest of the repo's docs
+**STOPS WHEN:** `G` prints only `tray/places/migrate.mjs`, the tripwire line and this spec's record sections, and the wider grep adds nothing.
+**Track:**
