@@ -9,15 +9,17 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { tilde, under } from "../tilde.mjs";
+
+export { tilde };
 
 export const LIMITS = { folders: 50, ignored: 500, ignoredSuggestions: 500, splits: 500, primary: 500, foundProjects: 3000 };
 
 const abs = (p) => typeof p === "string" && path.isAbsolute(p);
 export const idOf = (p) => crypto.createHash("sha1").update(p).digest("hex").slice(0, 12);
-export const tilde = (p, home) => (p === home ? "~" : p.startsWith(home + path.sep) ? "~" + p.slice(home.length) : p);
 export const realOrSame = (p) => { try { return fs.realpathSync(p); } catch { return p; } };
 const isDirSync = (p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } };
-export const inside = (p, dir) => p === dir || p.startsWith(dir.endsWith(path.sep) ? dir : dir + path.sep);
+export const inside = under;
 
 export const EMPTY = () => ({ version: 2, folders: [], ignored: [], ignoredSuggestions: [], primary: {}, splits: [], found: {} });
 

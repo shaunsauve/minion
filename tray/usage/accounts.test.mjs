@@ -5,6 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { assertMode } from "../testkit.mjs";
 import { createRefresher, glanceRows } from "../refresh.mjs";
 import { record } from "../history/store.mjs";
 import { snapshot } from "./fetch-usage.mjs";
@@ -120,7 +121,7 @@ test("add, rename: random ids, default names, unique and never empty, mode 0600"
     assert.match(one.id, /^[0-9a-f]{8}$/);
     assert.notEqual(one.id, two.id);
     assert.ok(fs.statSync(sources.homeOf(one)).isDirectory());
-    assert.equal(fs.statSync(path.join(root, "accounts.json")).mode & 0o777, 0o600);
+    assertMode(assert, path.join(root, "accounts.json"), 0o600);
     const file = JSON.parse(fs.readFileSync(path.join(root, "accounts.json"), "utf8"));
     assert.equal(file.version, 2);
     assert.deepEqual(file.accounts.map((a) => a.name), ["Claude 1", "Claude 2"]);
@@ -177,7 +178,7 @@ test("re-auth deletes exactly its two keychain items, trashes and remakes its ho
     assert.deepEqual(deleted, [["minion-plan", mine.id], ["iahp-plan", mine.id]]);
     assert.deepEqual(fs.readdirSync(home), ["config.toml"]);
     assert.match(fs.readFileSync(path.join(home, "config.toml"), "utf8"), /cli_auth_credentials_store = "file"/);
-    assert.equal(fs.statSync(home).mode & 0o777, 0o700);
+    assertMode(assert, home, 0o700);
     const trashed = fs.readdirSync(process.env.MINION_TRASH);
     assert.equal(trashed.length, 1);
     assert.ok(fs.existsSync(path.join(process.env.MINION_TRASH, trashed[0], "auth.json")));

@@ -110,7 +110,7 @@ export function buildProjects(reg, used, identities, { home, real = realOrSame, 
   const projects = groups.map(({ key, members }) => {
     const rows = members.map((m) => {
       const u = usage.get(m.path) ?? { tokens30: 0, tokens3m: 0, tokens13: 0, accounts: {}, last: 0 };
-      return { path: m.path, id: idOf(m.path), why: m.why, tokens30: u.tokens30, tokens3m: u.tokens3m, tokens13: u.tokens13, accounts: u.accounts, last: u.last, lastCommit: m.git.lastCommit || 0, primary: false, main: !!m.git.commonDir && path.join(m.git.commonDir, "..") === m.path };
+      return { path: m.path, id: idOf(m.path), why: m.why, tokens30: u.tokens30, tokens3m: u.tokens3m, tokens13: u.tokens13, accounts: u.accounts, last: u.last, lastCommit: m.git.lastCommit || 0, primary: false, main: !!m.git.commonDir && path.resolve(m.git.commonDir, "..") === path.resolve(m.path) }; // resolved on both sides: path.join leaves a rooted "/s/app" as "\s\app" on Windows
     });
     const want = reg.primary[key];
     const pri = rows.find((r) => r.path === want) ?? rows.slice().sort((a, b) => b.last - a.last || b.lastCommit - a.lastCommit || a.path.length - b.path.length || a.path.localeCompare(b.path))[0];

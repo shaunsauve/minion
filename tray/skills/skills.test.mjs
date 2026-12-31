@@ -5,6 +5,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { assertMode } from "../testkit.mjs";
 import { addRoot, cleanInjectOptions, cleanSkillsRegistry, dropInjection, ignoreRoot, mergeRoots, recordInjection, removeRoot, restoreRoot } from "./registry.mjs";
 import { foundRoots, MODEL_IDS, ROOTS, INSTRUCTIONS } from "./roots.mjs";
 import { classify, coverage, parseFrontmatter, scanSkills, summarize } from "./scan.mjs";
@@ -15,8 +17,8 @@ import { injectionsState } from "./injections.mjs";
 import { linkAccounts } from "./accounts.mjs";
 import { sinceUsage } from "./tally.mjs";
 
-const here = path.dirname(new URL(import.meta.url).pathname);
-const scratch = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "minion-skills-")));
+const here = path.dirname(fileURLToPath(import.meta.url));
+const scratch = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mw-skills-")));
 let n = 0;
 const fresh = () => { const d = path.join(scratch, `t${n++}`); fs.mkdirSync(d, { recursive: true }); return d; };
 const skill = (root, name, body = `---\nname: ${name}\ndescription: does ${name}\n---\nbody`, extra = {}) => {
@@ -125,7 +127,8 @@ test("roots table: every model has a root; patterns expand to existing folders; 
   fs.mkdirSync(path.join(home, ".claude-domains", ".hidden", "skills"), { recursive: true });
   fs.mkdirSync(path.join(proj, ".grok/skills"), { recursive: true });
   const f = await foundRoots({ home, projectPaths: [proj] });
-  assert.equal(f.find((r) => r.path.endsWith("*/skills") && r.path.includes("claude-domains")).dirs.length, 2, "dotfolders never match *");
+  const named = (p) => p.replace(/\\/g, "/"); // the roots are real paths; the table names them with "/"
+  assert.equal(f.find((r) => named(r.path).endsWith("*/skills") && named(r.path).includes("claude-domains")).dirs.length, 2, "dotfolders never match *");
   assert.equal(f.find((r) => r.source === "project").path, path.join(proj, ".grok/skills"));
   assert.equal(f.filter((r) => r.source === "project").length, 1);
 });
@@ -215,7 +218,7 @@ test("inject: append, idempotent, one backup, remove restores the original bytes
     assert.equal((await injectFile(f, TALLY, ctx)).result, "written");
     const text = fs.readFileSync(f, "utf8");
     assert.ok(text.endsWith(LINE + "\n") && text.startsWith(orig));
-    assert.equal(fs.statSync(f).mode & 0o777, 0o640, "mode kept");
+    assertMode(assert, f, 0o640, "mode kept");
     assert.equal(fs.readFileSync(f + ".minion-bak", "utf8"), orig);
     assert.equal((await injectFile(f, TALLY, ctx)).result, "present");
     assert.equal(fs.readFileSync(f, "utf8"), text, "no second line");
@@ -380,8 +383,10 @@ test("inject targets: one file per model rule, deduped; built-in and plugin libr
     root("/h/.agents/skills", ["chatgpt", "grok"]), root("/h/.grok/bundled/skills", ["grok"], { source: "built-in" }),
     root("/p/.claude/skills", ["claude"], { source: "project", projectPath: "/p" }),
   ], "/h");
-  assert.deepEqual(t.map((x) => x.file).sort(), ["/h/.claude-domains/a/CLAUDE.md", "/h/.claude-domains/b/CLAUDE.md", "/h/.claude/CLAUDE.md", "/h/.codex/AGENTS.md", "/h/.grok/AGENTS.md", "/p/CLAUDE.md"]);
-  assert.deepEqual(t.find((x) => x.file === "/h/.grok/AGENTS.md").models, ["grok"]);
+  // the files are real paths, so they carry this platform's separator; the fixture names them with "/"
+  const named = (f) => f.replace(/\\/g, "/");
+  assert.deepEqual(t.map((x) => named(x.file)).sort(), ["/h/.claude-domains/a/CLAUDE.md", "/h/.claude-domains/b/CLAUDE.md", "/h/.claude/CLAUDE.md", "/h/.codex/AGENTS.md", "/h/.grok/AGENTS.md", "/p/CLAUDE.md"]);
+  assert.deepEqual(t.find((x) => named(x.file) === "/h/.grok/AGENTS.md").models, ["grok"]);
 });
 
 // ---- the portable scripts ----
@@ -403,7 +408,7 @@ test("skill-tally.sh: dash -n clean; increments and creates only its log; bad na
   }
 });
 
-test("skill-tally.sh: a held lock skips fast and exits 0; a read-only folder exits 0; the cap skips the write", () => {
+test("skill-tally.sh: a held lock skips fast and exits 0; a read-only folder exits 0; the cap skips the write", { skip: !shells.length && "no /bin/sh on this machine" }, () => {
   const home = fresh(), run = (h, ...a) => { const t = Date.now(); const r = spawnSync("/bin/sh", [path.join(scripts, "skill-tally.sh"), ...a], { env: { PATH: process.env.PATH, HOME: h }, encoding: "utf8" }); return { r, ms: Date.now() - t }; };
   fs.mkdirSync(path.join(home, ".minion/skill-tally/.skill-tally.lock"), { recursive: true });
   const held = run(home, "coder", "p");

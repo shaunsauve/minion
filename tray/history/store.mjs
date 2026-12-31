@@ -5,6 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { dataDir } from "../places.mjs";
+import { tilde } from "../tilde.mjs";
 
 const GAP_MS = 15 * 60_000; // R2: two samples further apart than this are not joined
 const MAX_POINTS = 300;
@@ -281,8 +282,6 @@ function bucketsFor(range, now, first = now) {
   if (range === "13mo") end = addDays(end, -((new Date(end).getDay() + 6) % 7));
   return Array.from({ length: count }, (_, i) => addDays(end, -(count - 1 - i) * step));
 }
-
-const tilde = (p, home) => (p === home ? "~" : p.startsWith(home + path.sep) ? "~" + p.slice(home.length) : p);
 
 // A line's time: its hour, or for an R12 day line noon UTC, which stays on its date in any time zone within 12 h.
 const lineMs = (e) => (typeof e.h === "string" ? Date.parse(e.h.slice(0, 13) + ":00:00Z") : Date.parse(`${e.d}T12:00:00Z`));

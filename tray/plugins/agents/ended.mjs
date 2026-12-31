@@ -9,6 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { readTail } from "./logs.mjs";
 import { aiSessionId, projectOf, shortId, worktreeOf } from "./match.mjs";
+import { tilde } from "../../tilde.mjs";
 
 export const TAIL_BYTES = 64 * 1024;
 export const WINDOW_MS = 24 * 3_600_000;
@@ -42,12 +43,13 @@ export function classifyTail(text) {
   return { class: klass, cwd, model };
 }
 
-const quote = (s) => (/^[A-Za-z0-9_\-./:@%+=,~]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`);
+// A backslash is an escape in a POSIX shell and a path separator on Windows, so it is only quoted where it escapes.
+const SAFE = process.platform === "win32" ? /^[A-Za-z0-9_\-./:@%+=,~\\]+$/ : /^[A-Za-z0-9_\-./:@%+=,~]+$/;
+const quote = (s) => (SAFE.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`);
 // The AI session lives in its login folder; Claude Code only finds it there, so a folder other than ~/.claude is named in the command.
 export const resumeCommand = (cwd, id, configDir = null, home = os.homedir()) =>
-  `cd ${quote(cwd)} && ${configDir && path.resolve(configDir) !== path.join(home, ".claude") ? `CLAUDE_CONFIG_DIR=${quote(configDir)} ` : ""}claude --resume ${id}`;
+  `cd ${quote(cwd)} && ${configDir && path.resolve(configDir) !== path.resolve(home, ".claude") ? `CLAUDE_CONFIG_DIR=${quote(configDir)} ` : ""}claude --resume ${id}`; // both sides resolved: a rooted "/h/.claude" and path.join(home, ".claude") differ on Windows
 
-const tilde = (p, home) => (p === home ? "~" : p.startsWith(home + path.sep) ? "~" + p.slice(home.length) : p);
 
 // A seat removed after its AI session ended still names its project: <repo>/.claude/worktrees/<name>.
 function whereIs(cwd, projects, home, wt) {

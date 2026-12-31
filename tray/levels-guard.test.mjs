@@ -6,8 +6,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const root = new URL(".", import.meta.url).pathname;
+const root = fileURLToPath(new URL(".", import.meta.url));
 const SKIP_DIRS = new Set(["node_modules", "dist", "brand", "icons", "bin"]);
 function walk(dir) {
   return readdirSync(dir).flatMap((n) => {

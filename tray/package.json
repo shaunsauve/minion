@@ -42,6 +42,7 @@
       "!bin/**",
       "!plugins/__fixtures__/**",
       "!plugins/testkit.mjs",
+      "!testkit.mjs",
       "!start.mjs",
       "!scripts/**",
       "!packaging/**",

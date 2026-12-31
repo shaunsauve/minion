@@ -7,11 +7,12 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { assertMode } from "../testkit.mjs";
 
 const bin = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "bin", "minion");
 const scratch = () => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "minion-inst-")));
 
-test("install --browser replaces a symlink at the manifest and at the wrapper instead of writing through it", () => {
+test("install --browser replaces a symlink at the manifest and at the wrapper instead of writing through it", { skip: process.platform === "win32" && "the manifest and wrapper this asserts are the darwin ones; Windows registers under HKCU (docs/specs/minion-platform.md P6)" }, () => {
   const home = scratch(), root = path.join(scratch(), "usage"), victim = path.join(scratch(), "victim.txt");
   fs.writeFileSync(victim, "precious\n", { mode: 0o644 });
   const mdir = path.join(home, "Library", "Application Support", "Google", "Chrome", "NativeMessagingHosts");
@@ -22,9 +23,9 @@ test("install --browser replaces a symlink at the manifest and at the wrapper in
   const r = spawnSync(process.execPath, [bin, "install", "--browser", "chrome"], { env: { ...process.env, HOME: home, MINION_DATA_DIR: root }, encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
   assert.equal(fs.readFileSync(victim, "utf8"), "precious\n");
-  assert.equal(fs.statSync(victim).mode & 0o777, 0o644, "the target was not chmodded");
+  assertMode(assert, victim, 0o644, "the target was not chmodded");
   for (const f of [path.join(mdir, "com.snowcreeksoftware.minion.json"), path.join(bdir, "host-chrome")]) assert.equal(fs.lstatSync(f).isSymbolicLink(), false, f);
-  assert.equal(fs.statSync(path.join(bdir, "host-chrome")).mode & 0o777, 0o700);
+  assertMode(assert, path.join(bdir, "host-chrome"), 0o700);
   assert.equal(JSON.parse(fs.readFileSync(path.join(mdir, "com.snowcreeksoftware.minion.json"), "utf8")).path, path.join(bdir, "host-chrome"));
 });
 

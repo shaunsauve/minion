@@ -8,6 +8,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { createEngine, sessionsForProject } from "./engine.mjs";
 import { makeClock } from "../testkit.mjs";
+import { assertMode } from "../../testkit.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -91,7 +92,7 @@ test("SC1: enabling needs the command to have been shown; the preview is exactly
   assert.deepEqual({ cmd: w.execs[0].cmd, args: w.execs[0].args, env: w.execs[0].opts.env, cwd: w.execs[0].opts.cwd }, { cmd: p.cmd, args: p.args, env: p.env, cwd: p.cwd });
   w.execs[0].exit(0); await settle();
   const file = path.join(w.dataDir, "jobs.json");
-  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+  assertMode(assert, file, 0o600);
 });
 
 test("SC1: a schedule never shown cannot be run now either", async () => {
@@ -252,7 +253,7 @@ test("SC9: output is logged 0600 under runs/<schedule>/; the log never repeats t
   assert.ok(!text.includes("Review yesterday"), "prompts live only in jobs.json");
   assert.match(text, /\/usr\/local\/bin\/claude/, "the resolved absolute path is logged (SC8)");
   const f = path.join(w.dataDir, "runs", s.id, `${r.id}.log`);
-  assert.equal(fs.statSync(f).mode & 0o777, 0o600);
+  assertMode(assert, f, 0o600);
   assert.ok(w.notes.includes("nightly-review failed: exit 1"));
 
   await w.eng.runNow(s.id); await settle();

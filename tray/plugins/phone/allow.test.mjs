@@ -42,7 +42,8 @@ test("events are built from an allow list too; a seq and the pairing-time cursor
 });
 
 test("addresses: numeric IPs first, the .local name last, loopback and IPv6 left out", () => {
-  const nets = { lo0: [{ family: "IPv4", address: "127.0.0.1", internal: true }], en0: [{ family: "IPv6", address: "fe80::1", internal: false }, { family: "IPv4", address: "192.168.1.20", internal: false }], utun3: [{ family: "IPv4", address: "100.101.7.3", internal: false }] };
+  const nets = { lo0: [{ family: "IPv4", address: "127.0.0.1", internal: true }], en0: [{ family: "IPv6", address: "fe80::1", internal: false }, { family: "IPv4", address: "192.168.1.20", internal: false }], utun3: [{ family: "IPv4", address: "100.101.7.3", internal: false }],
+    "vEthernet (WSL)": [{ family: "IPv4", address: "172.25.144.1", internal: false }], "VMware Network Adapter VMnet8": [{ family: "IPv4", address: "192.168.71.1", internal: false }] };
   assert.deepEqual(addressesOf({ nets, host: "Studio.local" }), ["192.168.1.20", "100.101.7.3", "Studio.local"]);
   assert.deepEqual(addressesOf({ nets: {}, host: "box" }), ["box.local"]);
 });

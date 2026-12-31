@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { assertMode } from "../testkit.mjs";
 import { createRefresher } from "../refresh.mjs";
 import { knownRepoNames, query, record, recordNames, repos, trim, usageOverview, usedRepos } from "./store.mjs";
 
@@ -36,7 +37,7 @@ test("a stub round records one plan line; a held round records none (R1)", async
   assert.equal(got[0].a, "k3f9a2c1");
   assert.equal(got[0].t, "2026-12-06T10:00:00.000Z");
   assert.deepEqual(got[0].w, { "5h": [42, "2026-12-06T15:00:00Z"] });
-  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+  assertMode(assert, file, 0o600);
   // not due: a click-sized round holds the answer
   clock.t += 60_000;
   await refresher.refresh(false);

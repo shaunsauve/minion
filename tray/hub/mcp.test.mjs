@@ -7,6 +7,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { makeFixture } from "./fixture.mjs";
+import { hubAddress } from "../platform.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const fx = makeFixture();
@@ -116,7 +117,7 @@ test("bad args and unknown tools are isError results, not crashes", async () => 
 
 // E39 slice B, spec test (b): a stub hub on the socket.
 test("note relays one socket line (src mcp:claude) and returns the app's id; with no hub it errors and writes no file", async () => {
-  const sock = path.join(fxShort.root, "hub.sock");
+  const sock = hubAddress(fxShort.root);
   const got = [];
   const stub = net.createServer((c) => {
     let b = "";

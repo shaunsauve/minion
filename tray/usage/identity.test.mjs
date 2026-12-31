@@ -70,7 +70,7 @@ test("label: a non-Claude CLI is just `global`, popover names its folder", async
   put(path.join(sources.homeOf(acct), "auth.json"), { k: { key: "x", user_id: "g-1", team_id: "t" } });
   const row = (await sources.paneRows(roots, { keychain: { get: async () => "" } })).find((r) => r.id === acct.id);
   assert.equal(row.label, "Used by `global`");
-  assert.deepEqual(row.labelUsers, [{ name: "global", paths: [path.join(scratch, "grok").replace(os.homedir(), "~")] }]);
+  assert.deepEqual(row.labelUsers, [{ name: "global", paths: [path.join(scratch, "grok").replace(os.homedir(), "~").replace(/\\/g, "/")] }]);
 });
 
 test("label: MiniMax keys match by hash; minimax-key is a script, never a Used-by session; an unsigned account has no label", async () => {

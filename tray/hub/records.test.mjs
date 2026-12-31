@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { assertMode } from "../testkit.mjs";
 import { createRecords, queryRecords } from "./records.mjs";
 
 const T0 = Date.parse("2026-12-07T12:00:00Z");
@@ -23,7 +24,7 @@ test("a note and an event from mcp are stamped, given a ULID, appended 0600, and
   assert.match(a.id, /^[0-9A-HJKMNP-TV-Z]{26}$/);
   assert.notEqual(a.id, b.id);
   const file = path.join(dir, "records-2026-12.jsonl");
-  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+  assertMode(assert, file, 0o600);
   const stored = lines(file);
   assert.equal(stored.length, 2);
   assert.equal(stored[0].t, "2026-12-07T12:00:00.000Z", "t is the app's clock");

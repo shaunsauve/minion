@@ -157,10 +157,11 @@ const geminiLabel = (hash) => `Gemini folder ${hash.slice(0, 6)}`;
 const sha256 = (s) => createHash("sha256").update(s).digest("hex");
 
 // GEMINI-NAME-1: hash -> folder over the candidates (and their sibling folders, one level), built once per scan.
+const ROOTED = /^(?:\/|\\\\|[A-Za-z]:[\\/])/;
 export function geminiHashIndex(candidates) {
   const all = new Set();
   for (const c of candidates) {
-    if (typeof c !== "string" || !c.startsWith("/")) continue;
+    if (typeof c !== "string" || !ROOTED.test(c)) continue; // a candidate is an absolute folder, on either platform
     all.add(c);
     const parent = path.dirname(c);
     if (all.has(`\0${parent}`)) continue;

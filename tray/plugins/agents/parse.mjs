@@ -32,13 +32,15 @@ export function parsePs(text) {
 }
 
 // `lsof -Fn` prints p<pid>, then f<fd> and n<name> per file. Only the cwd's name is wanted. -> Map(pid -> path)
+// A cwd is a rooted POSIX path, a drive-letter path or a UNC path; anything else on an `n` line is not a folder and is dropped.
+const IS_PATH = /^(?:\/|\\\\|[A-Za-z]:[\\/])/;
 export function parseLsof(text) {
   const out = new Map();
   let pid = null, fd = null;
   for (const line of String(text).split("\n")) {
     const tag = line[0], v = line.slice(1);
     if (tag === "p") { pid = Number(v); fd = null; } else if (tag === "f") fd = v;
-    else if (tag === "n" && pid !== null && fd === "cwd" && v.startsWith("/")) out.set(pid, v);
+    else if (tag === "n" && pid !== null && fd === "cwd" && IS_PATH.test(v)) out.set(pid, v);
   }
   return out;
 }

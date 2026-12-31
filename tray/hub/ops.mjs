@@ -5,6 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { historyDir, hubDir, newestWeb, query, repos as repoRows } from "../history/store.mjs";
+import { tilde } from "../tilde.mjs";
 import { cleanAppearance, levelOf, levelsOf } from "../appearance.mjs";
 import { queryRecords } from "./records.mjs";
 import { identityFromFile, identityOf, readAccounts } from "../usage/sources.mjs";
@@ -115,7 +116,6 @@ function fetchedUsageOf(accounts, live, now, levels) {
   return { out, asOf };
 }
 
-const tilde = (p, home) => (p === home ? "~" : p.startsWith(home + path.sep) ? "~" + p.slice(home.length) : p);
 
 // Phone's event log lives in Electron userData (tray/places.mjs userDataDir). The caller's MINION_DATA_DIR wins over this process's, as before.
 function userDataDir({ userData, env, home }) {
