@@ -1,5 +1,5 @@
 // E49 (docs/specs/minion-skills.md S32-S38): the catalog of built-in skills Minion can inject into the instruction files models read.
-// The tally is the first; adding another is one entry here plus its assets under tray/skills/injectables/<id>/ (installed to ~/.minion/<id>/).
+// The tally is the first; adding another is one entry here plus its assets under tray/skills/injectables/<id>/ (installed into the data folder's own sub-folder).
 // Pure data and small pure functions: nothing here touches a disk (inject.mjs does, and only on a click).
 //
 // See also:
@@ -8,11 +8,11 @@
 import path from "node:path";
 import { sinceUsage } from "./tally.mjs";
 
-// id: lowercase words and dashes; it is the folder under ~/.minion and the marker's name, so it never changes.
+// id: lowercase words and dashes; it is the folder under the data folder and the marker's name, so it never changes.
 // text: what follows the marker on the line. files: [{name, kind?}], kind "sh" or "ps1" lets the options pick (no kind always installs).
 // detectForeign: patterns meaning "already there through something Minion does not own" (not removable here).
 // foreignViaLibrary: a skills library that itself names the tally counts as foreign (scan.mjs `tallies`).
-// logs: where the injectable writes, relative to ~/.minion, first is the current one; the rest are older paths still read.
+// logs: where the injectable writes, relative to the data folder, first is the current one; the rest are older paths still read.
 // foreignWord: the status when a foreign mention is found. foreignName / foreignLogs: the other tool that does the same job and the logs it writes, relative to home (the page says whether it was found).
 // track(rows, since): optional reader over the parsed rows of `logs` -> {uses, last, top, projects, machines}; absent = no tracking.
 // requires: per-OS notes shown on the card.
@@ -56,7 +56,7 @@ export function validateCatalog(cat = CATALOG) {
     if (!text || /[\r\n]/.test(text)) bad.push(`${at}: text is one line`);
     if (e?.text?.includes("<!--")) bad.push(`${at}: text must not carry a marker; the marker is derived from the id`);
     for (const f of e?.files ?? []) if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(f?.name ?? "") || (f.kind && !["sh", "ps1"].includes(f.kind))) bad.push(`${at}: bad file ${JSON.stringify(f)}`);
-    for (const l of e?.logs ?? []) if (l.startsWith("/") || l.includes("..")) bad.push(`${at}: logs are relative to ~/.minion`);
+    for (const l of e?.logs ?? []) if (l.startsWith("/") || l.includes("..")) bad.push(`${at}: logs are relative to the data folder`);
     if (e?.track && !(e.logs?.length)) bad.push(`${at}: track needs logs`);
   }
   return bad;

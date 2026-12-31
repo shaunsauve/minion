@@ -1071,7 +1071,7 @@ ipcMain.handle("app-skills-add-root", async (_event, paths, models) => { let reg
 ipcMain.handle("app-skills-remove-root", async (_event, id) => { let reg = skillsRegNow(); for (const p of rootIndex.get(String(id)) ?? []) reg = removeSkillRoot(reg, p); saveSkillsReg(reg); return afterRootChange(); });
 ipcMain.handle("app-skills-ignore-root", async (_event, id) => { let reg = skillsRegNow(); for (const p of rootIndex.get(String(id)) ?? []) reg = ignoreSkillRoot(reg, p); saveSkillsReg(reg); return afterRootChange(); });
 ipcMain.handle("app-skills-restore-root", async (_event, id) => { let reg = skillsRegNow(); for (const p of rootIndex.get(String(id)) ?? []) reg = restoreSkillRoot(reg, p); saveSkillsReg(reg); return afterRootChange(); });
-// S32-S42. The only writers of instruction files, and of ~/.minion/<id>/. Each acts only on target ids and injectable ids the last listing
+// S32-S42. The only writers of instruction files, and of the data folder's own sub-folders. Each acts only on target ids and injectable ids the last listing
 // named, only for the state that allows it, only on a click; anything else writes nothing and says why.
 ipcMain.handle("app-skill-injections", () => injectionsNow());
 const reasonFor = { unknown: "Unknown injectable.", gone: "Not in the list." };

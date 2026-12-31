@@ -33,7 +33,7 @@ export async function injectionsState(ctx) {
 
   const byReal = new Map();
   for (const t of raw) {
-    const st = await fileState(t.file, catalog, home);
+    const st = await fileState(t.file, catalog, home, ctx.dataDir ?? null);
     const e = byReal.get(st.real) ?? { file: t.file, real: st.real, st, models: new Set(), libraries: new Set(), libraryTallies: false, accounts: new Set(), paths: new Set(), global: false };
     t.models.forEach((m) => e.models.add(m)); t.libraries.forEach((l) => e.libraries.add(l)); (t.accounts ?? []).forEach((a) => e.accounts.add(a));
     if (t.libraryTallies) e.libraryTallies = true;
@@ -72,8 +72,8 @@ export async function injectionsState(ctx) {
     const opts = optionsFor(reg.injectOptions, c.id);
     const injected = targets.filter((t) => t.marks[c.id].state === "injected");
     const item = {
-      id: c.id, name: c.name, description: c.description, line: lineOf(c, dirFor(c, home)), requires: c.requires ?? {}, foreignWord: c.foreignWord ?? "", hasFiles: (c.files ?? []).length > 0, tracks: !!c.track,
-      options: opts, own: reg.injectOptions[c.id] ?? {}, assets: await assetStatus(home, c, assetsDir, opts),
+      id: c.id, name: c.name, description: c.description, line: lineOf(c, dirFor(c, home, ctx.dataDir ?? null)), requires: c.requires ?? {}, foreignWord: c.foreignWord ?? "", hasFiles: (c.files ?? []).length > 0, tracks: !!c.track,
+      options: opts, own: reg.injectOptions[c.id] ?? {}, assets: await assetStatus(home, c, assetsDir, opts, ctx.dataDir ?? null),
       counts: { injected: injected.length, foreign: targets.filter((t) => t.marks[c.id].state === "foreign").length, total: targets.length },
       log: c.logs?.length ? tilde(ctx.logFiles(c)[0], home) : "", scriptsDir: (c.files ?? []).length ? tilde(path.join(injectablesDir({ home }), c.id), home) : "",
       foreign: c.foreignLogs ? { name: c.foreignName ?? "another tool", found: false, uses: 0 } : null,

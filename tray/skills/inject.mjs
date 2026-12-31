@@ -5,7 +5,7 @@
 //
 // See also:
 //   tray/skills/injectables.mjs - the catalog (line, marker, assets, options); tray/skills/roots.mjs - INSTRUCTIONS (which file each model reads);
-//   tray/skills/injectables/<id>/ - the assets installed to ~/.minion/<id>/; tray/skills/tally.mjs - reads the tally's log back.
+//   tray/skills/injectables/<id>/ - the assets installed into the data folder's own sub-folder; tray/skills/tally.mjs - reads the tally's log back.
 import fsp from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -17,12 +17,12 @@ const MAX_READ = 2_000_000;
 export const BAK = ".minion-bak";
 
 // Where an injectable's assets live: the data folder of the layout in use (spec § The folders, by kind). The line names that path, so the two
-// always agree.
-export const dirFor = (entry, home) => path.join(injectablesDir({ home }), entry.id);
+// always agree. `dataDir` stands in for the data folder where a test needs its own (the same idea as deps.keychain).
+export const dirFor = (entry, home, dataDir = null) => path.join(dataDir ?? injectablesDir({ home }), entry.id);
 
-// Copies an injectable's assets into <home>/.minion/<id>/, writing a file only when its bytes differ (idempotent).
-export async function installAssets(home, entry, assetsDir, opts = optionsFor(null, entry.id)) {
-  const dest = dirFor(entry, home), files = filesFor(entry, opts);
+// Copies an injectable's assets into the data folder's own sub-folder, writing a file only when its bytes differ (idempotent).
+export async function installAssets(home, entry, assetsDir, opts = optionsFor(null, entry.id), dataDir = null) {
+  const dest = dirFor(entry, home, dataDir), files = filesFor(entry, opts);
   if (!files.length) return [];
   await fsp.mkdir(dest, { recursive: true });
   const done = [];
@@ -40,12 +40,12 @@ export async function installAssets(home, entry, assetsDir, opts = optionsFor(nu
 }
 
 // {files: [{name, state: "current"|"stale"|"missing"}], state: "none"|"current"|"stale"|"missing"}; read only. "none" = no assets.
-export async function assetStatus(home, entry, assetsDir, opts = optionsFor(null, entry.id)) {
+export async function assetStatus(home, entry, assetsDir, opts = optionsFor(null, entry.id), dataDir = null) {
   const files = [];
   for (const f of filesFor(entry, opts)) {
     let src = null, cur = null;
     try { src = await fsp.readFile(path.join(assetsDir, entry.id, f.name)); } catch { /* the app ships without it: reported stale */ }
-    try { cur = await fsp.readFile(path.join(injectablesDir({ home }), entry.id, f.name)); } catch { /* not installed */ }
+    try { cur = await fsp.readFile(path.join(dirFor(entry, home, dataDir), f.name)); } catch { /* not installed */ }
     files.push({ name: f.name, state: !cur ? "missing" : src && cur.equals(src) ? "current" : "stale" });
   }
   const state = !files.length ? "none" : files.every((f) => f.state === "current") ? "current" : files.some((f) => f.state === "current" || f.state === "stale") ? "stale" : "missing";
@@ -55,7 +55,7 @@ export async function assetStatus(home, entry, assetsDir, opts = optionsFor(null
 // -> {exists, real, link, mtimeMs, backup, marks: {<id>: {injected, foreign, stale}}, notFile?, error?}
 // injected = this injectable's marker is there; foreign = it is not, but something Minion does not own already does the job;
 // stale = injected, but the line is not the current one (an older Minion wrote it).
-export async function fileState(file, catalog = CATALOG, home = os.homedir()) {
+export async function fileState(file, catalog = CATALOG, home = os.homedir(), dataDir = null) {
   let real = file, link = null;
   try {
     if ((await fsp.lstat(file)).isSymbolicLink()) { real = await fsp.realpath(file); link = real; }
@@ -68,7 +68,7 @@ export async function fileState(file, catalog = CATALOG, home = os.homedir()) {
     const marks = {};
     for (const e of catalog) {
       const injected = text.includes(markerOf(e.id));
-      marks[e.id] = { injected, foreign: !injected && (e.detectForeign ?? []).some((re) => re.test(text)), stale: injected && !lines.includes(lineOf(e, dirFor(e, home))) };
+      marks[e.id] = { injected, foreign: !injected && (e.detectForeign ?? []).some((re) => re.test(text)), stale: injected && !lines.includes(lineOf(e, dirFor(e, home, dataDir))) };
     }
     let backup = false;
     try { backup = (await fsp.stat(real + BAK)).isFile(); } catch { /* none */ }
@@ -105,14 +105,14 @@ export async function injectFile(file, id, ctx) {
   const catalog = ctx.catalog ?? CATALOG, entry = byId(id, catalog);
   if (!entry) return { file, id, result: "failed", reason: "Unknown injectable." };
   const opts = optionsFor(ctx.options, id);
-  try { await installAssets(ctx.home, entry, ctx.assetsDir, opts); } catch (e) { return { file, id, result: "failed", reason: `Could not install the files: ${e.code ?? e.message}` }; }
+  try { await installAssets(ctx.home, entry, ctx.assetsDir, opts, ctx.dataDir ?? null); } catch (e) { return { file, id, result: "failed", reason: `Could not install the files: ${e.code ?? e.message}` }; }
   try {
-    const st = await fileState(file, catalog, ctx.home);
+    const st = await fileState(file, catalog, ctx.home, ctx.dataDir ?? null);
     if (st.notFile) return { file, id, result: "failed", reason: "Not a file." };
     if (st.error) return { file, id, result: "failed", reason: reason({ code: st.error }) };
     const target = st.real, mark = st.marks[id];
     if (mark?.injected || mark?.foreign) return { file, id, result: "present", target, via: mark.injected ? "minion" : "other" };
-    const line = lineOf(entry, dirFor(entry, ctx.home));
+    const line = lineOf(entry, dirFor(entry, ctx.home, ctx.dataDir ?? null));
     if (!st.exists) {
       await fsp.access(path.dirname(target));
       await atomicWrite(target, line + "\n", 0o644);
@@ -138,7 +138,7 @@ export async function updateFile(file, id, ctx = {}) {
   try {
     const catalog = ctx.catalog ?? CATALOG, entry = byId(id, catalog);
     if (!entry) return { file, id, result: "failed", reason: "Unknown injectable." };
-    const st = await fileState(file, catalog, ctx.home);
+    const st = await fileState(file, catalog, ctx.home, ctx.dataDir ?? null);
     if (!st.exists) return { file, id, result: "absent" };
     const target = st.real, marker = markerOf(id);
     const text = await fsp.readFile(target, "utf8");
@@ -146,7 +146,7 @@ export async function updateFile(file, id, ctx = {}) {
     if (i < 0) return { file, id, result: "absent", target };
     if (text.lastIndexOf("\n", i - 1) + 1 !== i) return { file, id, result: "failed", reason: "The marker is not at the start of a line; left alone." };
     const end = text.indexOf("\n", i);
-    const line = lineOf(entry, dirFor(entry, ctx.home));
+    const line = lineOf(entry, dirFor(entry, ctx.home, ctx.dataDir ?? null));
     const out = text.slice(0, i) + line + "\n" + text.slice(end < 0 ? text.length : end + 1);
     if (out === text) return { file, id, result: "current", target };
     await atomicWrite(target, out, (await fsp.stat(target)).mode & 0o7777);
