@@ -59,7 +59,7 @@ export function claudeLastAt(tail, fallback) {
 
 // Every place a family's logs can be: [{family, dir, login}]. `accounts` is minion.accounts.list() ({id, name, provider, launchEnv}); a root belonging to
 // one of them is shown under its name, the way the Usage page names it. A home that is not an account's is shown by its folder name.
-export function logRoots({ home = os.homedir(), usageRoot = path.join(home, ".config", "iahp-usage"), accounts = [], env = process.env } = {}) {
+export function logRoots({ home = os.homedir(), usageRoot = path.join(home, ".minion"), accounts = [], env = process.env } = {}) {
   const out = [];
   const seen = new Set();
   // Minion tells us which login folders are each account's (accounts[].dirs, matched by identity in core); a CLAUDE_CONFIG_DIR an account

@@ -8,6 +8,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { credentialAdd, credentialDel, credentialGet, credentialSet, trashDirectory } from "../platform.mjs";
 import { checkRenewal } from "./renewals.mjs";
+import { usageRoot } from "./root.mjs";
 import { usedRepos } from "../history/store.mjs";
 import { AGY_SIGN_IN, agyDir, agyVersion } from "./agy.mjs";
 
@@ -26,9 +27,7 @@ export const PROVIDERS = [
 ];
 
 // Tests and live checks point this at a scratch folder; never swap HOME.
-export function usageRoot() {
-  return process.env.IAHP_USAGE_ROOT || path.join(os.homedir(), ".config", "iahp-usage");
-}
+export { usageRoot };
 
 const accountsPath = () => path.join(usageRoot(), "accounts.json");
 const plansPath = () => path.join(usageRoot(), "plans.json");
@@ -754,7 +753,8 @@ export function importPending() {
   return pending.get(root);
 }
 
-// Reads only loggedIn and loginExpiresAt: the rest of the output carries the email. Never logged.
+// loggedIn and loginExpiresAt decide liveness. email and orgId are the account that is signed in now.
+// They group import rows and are never logged, and never copied onto a row the page receives.
 async function claudeStatus(dir) {
   let stdout = "";
   try {
@@ -764,7 +764,7 @@ async function claudeStatus(dir) {
   }
   try {
     const parsed = JSON.parse(stdout);
-    return { loggedIn: parsed.loggedIn, loginExpiresAt: parsed.loginExpiresAt };
+    return { loggedIn: parsed.loggedIn, loginExpiresAt: parsed.loginExpiresAt, email: parsed.email, orgId: parsed.orgId };
   } catch {
     return { loggedIn: false };
   }
@@ -780,11 +780,20 @@ const isFuture = (value) => expiryMs(value) > Date.now();
 
 // ChatGPT: `codex login status` hung past 20 s on this Mac, so it is not used. Live is an access token whose
 // exp is in the future, or a refresh token present (the CLI renews it itself on its next run).
+// A missing Claude expiry is not a lapse: current `claude auth status` omits loginExpiresAt while logged in.
+const claudeLive = (st) => st?.loggedIn === true && !isPast(st.loginExpiresAt);
+// The signed-in account. Empty when status did not name one, so the snapshot identity stays.
+const liveIdentity = (st) => {
+  const org = String(st?.orgId || "").trim();
+  const email = String(st?.email || "").trim().toLowerCase();
+  return org && email ? `live:${email}/${org}` : "";
+};
+
 async function cliLiveness(login, roots, deps = {}) {
   switch (login.provider) {
     case "claude": {
       const st = await (deps.claudeStatus ?? claudeStatus)(login.dir);
-      return st?.loggedIn === true && isFuture(st.loginExpiresAt);
+      return claudeLive(st);
     }
     case "chatgpt": {
       const t = readJsonFile(path.join(roots.codex, "auth.json"))?.tokens;
@@ -831,11 +840,26 @@ export function groupLogins(logins) {
 // Rows for the Import list: words only (R9). `id` is the group id, enough to find the account again.
 export async function importOffer(roots = defaultCliRoots(), deps = {}) {
   const logins = await cliLogins(roots);
-  const lives = await pooled(logins, 4, (l) => cliLiveness(l, roots, deps).catch(() => false));
+  // One status read per Claude folder: liveness and the live account. Other providers keep cliLiveness.
+  const probe = await pooled(logins, 4, async (l) => {
+    if (l.provider !== "claude") return null;
+    try { return await (deps.claudeStatus ?? claudeStatus)(l.dir); } catch { return { loggedIn: false }; }
+  });
+  const lives = await Promise.all(logins.map(async (l, i) => {
+    if (l.provider === "claude") return claudeLive(probe[i]);
+    try { return await cliLiveness(l, roots, deps); } catch { return false; }
+  }));
+  // A signed-in folder is grouped by who is signed in, not by the .claude.json snapshot. A Claude
+  // identity with no signed-in folder is not an account: the snapshot can name a login that is gone.
+  const grouped = logins.map((l, i) => {
+    if (l.provider !== "claude" || !lives[i]) return l;
+    const liveId = liveIdentity(probe[i]);
+    return liveId ? { ...l, identity: liveId } : l;
+  });
   const hasGemini = deps.hasGemini ?? onPath("gemini");
   const imported = new Set(readAccounts().map((a) => a.importedFrom).filter(Boolean));
   const taken = new Set(); // R4: two rows may not propose one name (case-insensitive); the later one uses its folder name
-  return groupLogins(logins).map((g) => {
+  return groupLogins(grouped).filter((g) => g.provider !== "claude" || g.members.some((m) => lives[m.index])).map((g) => {
     const first = g.members[0];
     const noCli = g.provider === "gemini" && !hasGemini;
     const live = g.members.some((m) => lives[m.index]); // live if any folder in the group is live

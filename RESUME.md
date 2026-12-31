@@ -1,4 +1,6 @@
-# Resume — minion (pm session, 2026-12-24)
+# RESUME
+
+## Last session — pm, 2026-12-24
 
 ## Last Activity
 pm first run. Seeded the backlog and criteria; dispatched M1 (docs/code reconciliation).
@@ -20,3 +22,26 @@ pm first run. Seeded the backlog and criteria; dispatched M1 (docs/code reconcil
 
 ## Related
 docs/EPICS.md · docs/ACCEPTANCE.md · docs/specs/minion-plans.md
+
+---
+
+## Earlier parked state — kept for the decisions it records
+
+Superseded by the 2026-12-24 pm session above where the two disagree.
+
+## Next Up
+- T-REMOTE: operator's yes to push `main` to `origin` (github.com/shaunsauve/minion, PUBLIC, empty). Not pushed.
+- T-E41-BUILD: waits on the operator's look at the E41 mockup (gauge tiles per login).
+- Operator live check: `just run`, `tray/bin/minion install --browser <name>`, load `extension/` unpacked.
+- T-ACCEPTANCE-TITLE (/qa).
+
+## WHY NOW
+Parked holding two operator decisions: the public push and the E41 design go-ahead.
+
+## Notes for Next Session
+- Project renamed Minion and moved to ~/src/minion 2026-12-09; launch sessions from there.
+- Frozen names (developer notes): userData folder `minion-watch`, `IAHP_*`, keychain `iahp-plan`. Usage data lives in `~/.minion`.
+- Library defect: `pm/track.py` resolves ROOT to the skill library, so goals here are untracked.
+
+## Related
+docs/EPICS.md E41 · docs/specs/minion-glance.md · docs/TODO.md

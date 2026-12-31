@@ -1,0 +1,76 @@
+{
+  "landing": {
+    "branch": "main",
+    "durable": [
+      "main"
+    ]
+  },
+  "pm": {
+    "brief_rules": [
+      "Desktop work (tray/): build only the feature the operator asked for (this repo's docs/EPICS.md E33). Anything not asked for goes on 'Proposed, not built', not into code.",
+      "Screenshots capture one window by id (`screencapture -x -l <windowid>`), never the whole screen: a full-screen capture records whatever the operator has open.",
+      "`pkill -f` patterns name the agent's own launcher path only; never a pattern that can match an operator process (e.g. `iahp-plan`).",
+      "Never run `security` (keychain) with a swapped `HOME`: it waits on a keychain prompt and hangs. Keychain checks use the real HOME and a throwaway account name, deleted after."
+    ],
+    "init": {
+      "done": true,
+      "version": 2,
+      "at": "2026-12-09",
+      "projectMode": "existing",
+      "discovered": {
+        "vision": "docs/VISION.md",
+        "requirements": "docs/REQUIREMENTS.md",
+        "todos": "docs/TODO.md: T-E41-BUILD open",
+        "epics": "docs/EPICS.md: live set E33 onward",
+        "journeys": "docs/USER-JOURNEY.md",
+        "features": "docs/FEATURES.md"
+      },
+      "created": []
+    }
+  },
+  "harness": {
+    "init": {
+      "done": true,
+      "version": 1,
+      "at": "2026-10-10"
+    },
+    "projectType": "desktop-app",
+    "note": "An Electron menu-bar tray app (tray/) with a browser extension (extension/). No HTTP server and no web page: nothing here is driven by a browser rung.",
+    "unitSuite": "cd tray && node --test",
+    "build": "cd tray && npm run build",
+    "isolatedLaunch": "mkdir -p /tmp/<short> && IAHP_USAGE_ROOT=/tmp/<short>/root MINION_USER_DATA=/tmp/<short>/ud \"tray/dist/mac/Minion.app/Contents/MacOS/Minion\" > /tmp/<short>/app.log 2>&1 &",
+    "isolatedLaunchNote": "IAHP_USAGE_ROOT must stay under 104 bytes in total (<root>/hub.sock is a unix socket path), so use a short /tmp dir, never a scratchpad path. MINION_USER_DATA keeps Electron's userData off the operator's real appData/minion. Remove /tmp/<short> afterwards.",
+    "stop": "pkill -f \"$HOME/src/minion/tray/dist\""
+  },
+  "setup": {
+    "init": {
+      "done": true,
+      "version": 7,
+      "at": "2026-12-08",
+      "projectMode": "existing",
+      "discovered": {
+        "archetype": "Tech",
+        "subVariant": "single",
+        "generation": 0,
+        "existed": [
+          "AGENTS.md",
+          "CLAUDE.md",
+          "CODEX.md",
+          "README.md",
+          "docs/VISION.md",
+          "docs/REQUIREMENTS.md",
+          "docs/ARCHITECTURE.md",
+          "docs/TODO.md",
+          "landing"
+        ]
+      },
+      "created": [
+        "ONTOLOGY.md",
+        "docs/PROJECT.md",
+        "docs/CONCEPTS.md",
+        "GEMINI.md",
+        "docs/unversioned/"
+      ]
+    }
+  }
+}
