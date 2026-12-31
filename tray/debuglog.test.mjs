@@ -51,10 +51,10 @@ test("info level by default keeps start, warnings and errors; setLevel debug tur
   const fsImpl = { mkdirSync() {}, statSync() { throw new Error("none"); }, renameSync() {}, appendFileSync(f, t) { files.set(f, (files.get(f) ?? "") + t); } };
   const log = createDebugLog({ dir: "/d", fsImpl, level: "info", setTimer: () => 0 });
   log.debug("ipc", "x"); log.span("a", "b").end(); log.info("app", "start"); log.span("a", "c").fail(new Error("boom")); log.flush();
-  const text = files.get("/d/debug.log");
+  const text = files.get(log.file);
   assert.ok(!/ipc x|b\.start|b\.done/.test(text), "no debug lines at info");
   assert.match(text, /app start/); assert.match(text, /c\.failed/);
   assert.equal(log.debugOn(), false);
   log.setLevel("debug"); log.debug("ipc", "y"); log.flush();
-  assert.match(files.get("/d/debug.log"), /ipc y/);
+  assert.match(files.get(log.file), /ipc y/);
 });

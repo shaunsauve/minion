@@ -19,9 +19,14 @@ const FAST_MS = 30_000, SLOW_MS = 60_000, RECENT_POLL_MS = 120_000, STALE_ACTIVI
 const PORT_MIN = 49152, PORT_MAX = 65535;
 const randomPort = () => PORT_MIN + Math.floor(Math.random() * (PORT_MAX - PORT_MIN + 1));
 
+// A host-only virtual bridge (WSL, Hyper-V, VMware, VirtualBox, Docker) is not reachable from a phone, and a machine with a few of
+// them carries more addresses than the pairing link's QR code holds (287 bytes, tray/plugins/phone/qr.mjs), so they are not advertised.
+const VIRTUAL_ADAPTER = /^(?:vEthernet|VMware|VirtualBox|Hyper-V|Docker|Loopback|Bluetooth)/i;
+
 // The Mac's non-loopback IPv4 addresses (a Tailscale 100.x among them) and <host>.local.
 export function addressesOf({ nets = os.networkInterfaces(), host = os.hostname() } = {}) {
-  const ips = Object.values(nets).flat().filter((i) => i && i.family === "IPv4" && !i.internal).map((i) => i.address);
+  const ips = Object.entries(nets).filter(([name]) => !VIRTUAL_ADAPTER.test(name)).flatMap(([, list]) => list ?? [])
+    .filter((i) => i && i.family === "IPv4" && !i.internal).map((i) => i.address);
   return [...new Set([...ips, `${String(host).replace(/\.local$/i, "")}.local`])];
 }
 export const macNameOf = (host = os.hostname()) => String(host).replace(/\.local$/i, "") || "Mac";
@@ -99,7 +104,9 @@ export async function createPhone(minion, deps = {}) {
   minion.handle("status", () => ({ on: true, port, addresses: addresses(), devices: devices.list(), pairing: { open: pairing.isOpen(), expiresAt: pairing.expiresAt() } }));
   minion.handle("pairOpen", () => {
     const { secret, expiresAt } = pairing.open();
-    const text = link(secret), q = encode(text);
+    const text = link(secret);
+    let q;
+    try { q = encode(text); } catch { throw new Error(`the pairing link is too long for a QR code (${addresses().length} addresses, ${text.length} bytes; the code holds 287)`); }
     return { link: text, size: q.size, rows: q.modules.map((r) => r.map((d) => (d ? "1" : "0")).join("")), expiresAt };
   });
   minion.handle("pairClose", () => { pairing.close(); return null; });

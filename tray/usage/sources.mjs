@@ -10,6 +10,7 @@ import { credentialAdd, credentialDel, credentialGet, credentialSet, trashDirect
 import { checkRenewal } from "./renewals.mjs";
 import { usageRoot } from "./root.mjs";
 import { usedRepos } from "../history/store.mjs";
+import { tilde } from "../tilde.mjs";
 import { AGY_SIGN_IN, agyDir, agyVersion } from "./agy.mjs";
 
 const exec = promisify(execFile);
@@ -602,11 +603,10 @@ export async function cliLogins(roots = defaultCliRoots()) {
   const out = [];
   // `source` is where the login was found, `~`-shortened: a path, never a token. roots.home lets a test pick the home.
   const home = roots.home || os.homedir();
-  const tilde = (p) => (p === home || p.startsWith(home + path.sep) ? "~" + p.slice(home.length) : p);
-  const add = (provider, label, identity, srcDir) => identity && out.push({ provider, label, identity, source: tilde(srcDir) });
+  const add = (provider, label, identity, srcDir) => identity && out.push({ provider, label, identity, source: tilde(srcDir, home) });
   // `dir` is the CLI's config folder: the liveness check, and the join that tells a plugin which login folders are an account's
   // (main.mjs accountsForPlugins); it never crosses to a page.
-  const add2 = (provider, label, identity, dir) => identity && out.push({ provider, label, identity, dir, source: tilde(dir) });
+  const add2 = (provider, label, identity, dir) => identity && out.push({ provider, label, identity, dir, source: tilde(dir, home) });
   add2("claude", "default", identityFromFile("claude", readJsonFile(roots.claudeDefault)), path.join(path.dirname(roots.claudeDefault), ".claude"));
   let dirs = [];
   try { dirs = fs.readdirSync(roots.claudeDomains).sort(); } catch { /* none */ }

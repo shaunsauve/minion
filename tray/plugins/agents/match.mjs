@@ -7,10 +7,10 @@ import os from "node:os";
 import path from "node:path";
 import { agentOf, harnessById, redactArgs } from "./parse.mjs";
 import { candidates } from "./logs.mjs";
+import { slash, tilde, under } from "../../tilde.mjs";
 
 const SLACK = 10_000; // AG4: a log's first entry may be up to 10 s before the process start
 const realOr = (p) => { try { return fs.realpathSync(p); } catch { return p; } };
-const tilde = (p, home) => (p === home ? "~" : p.startsWith(home + path.sep) ? "~" + p.slice(home.length) : p);
 
 // AG3: the agent processes among `procs`, each with its nearest agent ancestor (walking through any process between, such as a wrapper).
 export function findAgents(procs) {
@@ -30,7 +30,7 @@ export function projectOf(cwd, projects) {
   let best = null;
   for (const p of projects) {
     const pp = realOr(p.path);
-    if ((real === pp || real.startsWith(pp + path.sep)) && (!best || pp.length > best.len)) best = { p, len: pp.length };
+    if (under(real, pp) && (!best || pp.length > best.len)) best = { p, len: pp.length };
   }
   return best?.p ?? null;
 }
@@ -38,14 +38,16 @@ export function projectOf(cwd, projects) {
 // A linked git worktree holding `cwd`, or null: the nearest folder up whose `.git` is a file ("gitdir: <repo>/.git/worktrees/<name>").
 // -> {dir, name, short, repo}. `short` is a few characters that tell sibling worktrees apart: "agent-a7e7df39…" -> "a7e7", "fix-login" -> "fix-login".
 export function worktreeOf(cwd, readGit = (f) => fs.readFileSync(f, "utf8")) {
-  for (let dir = cwd, n = 0; dir && n < 40; n++) {
+  // The walk and the gitdir line are read with "/" throughout: a cwd from a log line and a `gitdir:` written by git are not
+  // guaranteed to carry this platform's separator, and Windows accepts "/" in both fs calls and path.dirname.
+  for (let dir = slash(cwd), n = 0; dir && n < 40; n++) {
     let text = null;
-    try { text = readGit(path.join(dir, ".git")); } catch (e) { if (e?.code === "EISDIR") return null; } // a .git folder: the main checkout
+    try { text = readGit(`${dir}/.git`); } catch (e) { if (e?.code === "EISDIR") return null; } // a .git folder: the main checkout
     if (text !== null) {
       const m = /^gitdir:\s*(.+?)\s*$/m.exec(text);
       if (!m) return null;
-      const gitdir = path.resolve(dir, m[1]);
-      const i = gitdir.lastIndexOf(`${path.sep}.git${path.sep}worktrees${path.sep}`);
+      const gitdir = slash(path.isAbsolute(m[1]) ? m[1] : path.resolve(dir, m[1])); // resolve() would graft a drive letter onto a rooted path
+      const i = gitdir.lastIndexOf("/.git/worktrees/");
       const repo = i > 0 ? gitdir.slice(0, i) : null;
       const name = path.basename(dir);
       return { dir, name, short: shortId(name), repo };

@@ -5,6 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { assertMode } from "../testkit.mjs";
 import { hubDir, historyDir } from "../history/store.mjs";
 import { createLinks } from "./links.mjs";
 import { createRecords } from "./records.mjs";
@@ -43,7 +44,7 @@ test("several accounts: kept unlinked and asked once; link() is checked and save
   assert.throws(() => links.link("web:claude.ai", "0123456789ab", "zz"), /account/);
   links.link("web:claude.ai", "0123456789ab", "a2");
   const file = path.join(hubDir(), "links.json");
-  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+  assertMode(assert, file, 0o600);
   assert.deepEqual(links.pending(), []);
   rec.write("ext:chrome", usage("claude.ai", 12, "0123456789ab"));
   rec.write("ext:chrome", usage("claude.ai", 13, "ffffffffffff")); // another user on the same site is its own question

@@ -8,12 +8,13 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { skipDir } from "./codestats.mjs";
+import { under } from "../tilde.mjs";
 
 export const CAPS = { dirs: 200_000, projects: 3000, ms: 30_000 };
 const MANIFESTS = new Set(["package.json", "pyproject.toml", "setup.py", "requirements.txt", "Cargo.toml", "go.mod", "Gemfile", "pom.xml", "build.gradle", "build.gradle.kts", "Package.swift", "pubspec.yaml", "composer.json", "mix.exs"]);
 const isManifest = (name) => MANIFESTS.has(name) || /\.(sln|csproj)$/.test(name);
 const realOrSame = (p) => { try { return fs.realpathSync(p); } catch { return p; } };
-const inside = (p, dir) => p === dir || p.startsWith(dir + path.sep);
+const inside = under;
 
 const git = (cwd, args, timeout = 5000) => {
   try { return execFileSync("git", args, { cwd, timeout, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 4 << 20 }).trim(); } catch { return null; }

@@ -11,6 +11,8 @@ import { addFolders, addSplit, cleanRegistry, idOf, ignorePaths, ignoreSuggestio
 import { projectUsage } from "../history/store.mjs";
 
 const scratch = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mw-folders-")));
+// a relative path for comparison, written with "/" whatever the platform joined it with
+const rel = (root, p) => path.relative(root, p).replace(/\\/g, "/");
 const mk = (rel, text = "x") => { const f = path.join(scratch, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); return f; };
 const git = (cwd, ...a) => execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...a], { cwd, stdio: "ignore" });
 const same = (x) => x;
@@ -76,7 +78,7 @@ test("search: deep nesting is found, node_modules and hidden folders are skipped
   fs.symlinkSync(path.join(scratch, "elsewhere"), path.join(scratch, "s1/link"));
   const root = path.join(scratch, "s1");
   const r = searchFolder(root);
-  assert.deepEqual(r.projects.map((p) => path.relative(root, p)), ["a/b/c/d/e/deep", "csharp", "mono", "top"]);
+  assert.deepEqual(r.projects.map((p) => rel(root, p)), ["a/b/c/d/e/deep", "csharp", "mono", "top"]);
   assert.equal(r.partial, false);
   assert.deepEqual(searchFolder(path.join(root, "mono")).projects, [path.join(root, "mono")], "an approved folder that is itself a project is one");
 });
@@ -99,7 +101,7 @@ test("search finds git worktrees of a found repo even in hidden folders, via git
   const root = path.join(scratch, "s3");
   assert.deepEqual(worktreesOf(path.join(scratch, "s2/p0")), [], "no process for a folder without linked worktrees");
   const r = searchFolder(root);
-  assert.deepEqual(r.projects.map((p) => path.relative(root, p)), ["main", "main/.claude/worktrees/wt1"]);
+  assert.deepEqual(r.projects.map((p) => rel(root, p)), ["main", "main/.claude/worktrees/wt1"]);
   git(repo, "remote", "add", "origin", "git@GitHub.com:Org/Repo.git");
   const a = identityOf(repo), b = identityOf(path.join(repo, ".claude/worktrees/wt1"));
   assert.equal(a.commonDir, b.commonDir);

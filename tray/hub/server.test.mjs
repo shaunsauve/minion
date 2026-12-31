@@ -10,6 +10,7 @@ import { makeFixture } from "./fixture.mjs";
 import { createRecords } from "./records.mjs";
 import { createHub } from "./server.mjs";
 import { askHub, claimHub } from "./socket.mjs";
+import { hubAddress } from "../platform.mjs";
 
 const short = () => fs.realpathSync(fs.mkdtempSync("/tmp/mwh-"));
 
@@ -23,7 +24,7 @@ async function boot() {
     notBefore: () => null,
   };
   const hub = createHub({ records: createRecords({ dir }), live, env: { CLAUDE_CONFIG_DIR: fx.claudeDir } });
-  const sock = path.join(fx.root, "hub.sock");
+  const sock = hubAddress(fx.root);
   const claim = await claimHub(sock, hub.handle);
   return { fx, dir, sock, claim, hub };
 }
@@ -45,7 +46,7 @@ test("activity and events over the socket: off/silent are not errors; events is 
     services,
     userData,
   });
-  const sock = path.join(fx.root, "hub.sock");
+  const sock = hubAddress(fx.root);
   const claim = await claimHub(sock, hub.handle);
   const off = await askHub(sock, { op: "activity", args: {}, src: "mcp:claude" });
   assert.equal(off.live, true);
@@ -63,7 +64,7 @@ test("activity and events over the socket: off/silent are not errors; events is 
 test("socket is 0600; usage is live from the held answers; note then records round-trips wrapped (spec (b))", async () => {
   const { sock, claim, dir } = await boot();
   assert.equal(claim.role, "primary");
-  assert.equal(fs.statSync(sock).mode & 0o777, 0o600);
+  assertMode(assert, sock, 0o600);
 
   const usage = await askHub(sock, { op: "usage", args: {}, src: "mcp:claude" });
   assert.equal(usage.live, true);
@@ -79,7 +80,7 @@ test("socket is 0600; usage is live from the held answers; note then records rou
   assert.equal(r.records[0].p.text, "hi");
   assert.ok(fs.readdirSync(dir).some((f) => /^records-\d{4}-\d{2}\.jsonl$/.test(f)));
   await claim.close();
-  assert.equal(fs.existsSync(sock), false, "close unlinks the socket");
+  if (!onWindows) assert.equal(fs.existsSync(sock), false, "close unlinks the socket"); // a pipe has no file to unlink
 });
 
 test("refusals arrive as errors: kind usage over the mcp door, a cookie key, an unknown op, a bad line (spec (c) part, (d))", async () => {
@@ -93,7 +94,9 @@ test("refusals arrive as errors: kind usage over the mcp door, a cookie key, an 
   const got = [];
   conn.on("data", (d) => got.push(...String(d).split("\n").filter(Boolean).map((l) => JSON.parse(l))));
   conn.write("not json\n" + JSON.stringify({ id: 7, op: "usage", args: {}, src: "mcp:x" }) + "\n");
-  await new Promise((r) => setTimeout(r, 200));
+  // Wait for both answers rather than a fixed pause: on Windows every connection tightens the pipe's ACL with a helper process
+  // before it serves (tray/platform.mjs restrictHubPipe), which can take longer than a sleep under a loaded machine.
+  for (const end = Date.now() + 5000; got.length < 2 && Date.now() < end;) await new Promise((r) => setTimeout(r, 20));
   conn.destroy();
   assert.equal(got[0].ok, false);
   assert.equal(got.find((g) => g.id === 7).ok, true);
@@ -104,13 +107,15 @@ test("two copies: a second claim finds the socket answering and runs without the
   const { sock, claim, hub } = await boot();
   const second = await claimHub(sock, hub.handle);
   assert.equal(second.role, "second");
-  assert.equal(fs.existsSync(sock), true, "the second copy does not unlink the first's socket");
+  if (!onWindows) assert.equal(fs.existsSync(sock), true, "the second copy does not unlink the first's socket");
   await claim.close();
-  // a stale file nobody listens on
-  fs.writeFileSync(sock, "");
-  const third = await claimHub(sock, hub.handle);
-  assert.equal(third.role, "primary");
-  await third.close();
+  // a stale file nobody listens on. A pipe has no file and a dead holder releases the name itself, so this half is darwin's.
+  if (!onWindows) {
+    fs.writeFileSync(sock, "");
+    const third = await claimHub(sock, hub.handle);
+    assert.equal(third.role, "primary");
+    await third.close();
+  }
 });
 
 test("a socket path over 104 bytes is refused with a clear message", async () => {
@@ -124,6 +129,7 @@ test("askHub on a dead socket says it is unreachable", async () => {
 
 // ---- E50 (BR9, BR11): plugin ops and the standing browser link ----
 import { makeClock } from "../plugins/testkit.mjs";
+import { assertMode, onWindows } from "../testkit.mjs";
 import { createBrowserLinks, createOpTable } from "./server.mjs";
 
 const ID1 = "a".repeat(26);
@@ -150,7 +156,7 @@ async function bootOps() {
   });
   ops.register("browser_profiles", "browser"); ops.register("browser_open", "browser");
   const hub = createHub({ records: createRecords({ dir: path.join(fx.root, "hub") }), live: { windows: () => ({}), checkedAt: () => null, notBefore: () => null }, ops, links });
-  const sock = path.join(fx.root, "hub.sock");
+  const sock = hubAddress(fx.root);
   const claim = await claimHub(sock, hub.handle, { onClose: hub.closed });
   return { sock, claim, seen, ops, links };
 }

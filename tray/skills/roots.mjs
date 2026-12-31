@@ -53,8 +53,11 @@ const isDir = async (p) => { try { return (await fsp.stat(p)).isDirectory(); } c
 
 // Concrete folders a pattern names that exist now. Hidden names never match `*` (bucket and staging folders in synced plugins).
 export async function expandPattern(pattern) {
-  const segs = pattern.split(path.sep).filter(Boolean);
-  let level = [path.sep];
+  // Segments come from a table written with "/" and from path.join, so both separators are split on; the walk starts at the
+  // pattern's own root, because joining a drive letter onto path.sep gives "\C:" and matches nothing.
+  const root = path.parse(pattern).root || path.sep;
+  const segs = pattern.slice(root.length).split(/[\\/]/).filter(Boolean);
+  let level = [root];
   for (const seg of segs) {
     const next = [];
     for (const base of level) {

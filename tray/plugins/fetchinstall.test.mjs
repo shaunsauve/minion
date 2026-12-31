@@ -6,11 +6,12 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import zlib from "node:zlib";
+import { fileURLToPath } from "node:url";
 import { httpsFetcher, installFromCatalog, LIMITS, readTgz } from "./fetchinstall.mjs";
 import { createPluginHost } from "./host.mjs";
 import { makeClock, makeTree, makeWorld, pkg } from "./testkit.mjs";
 
-const here = path.dirname(new URL(import.meta.url).pathname);
+const here = path.dirname(fileURLToPath(import.meta.url));
 
 // A ustar writer: enough to craft hostile entries. type "0" file, "5" dir, "2" symlink, "1" hard link.
 function tar(entries) {

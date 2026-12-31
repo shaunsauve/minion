@@ -34,7 +34,7 @@ async function stub() {
       }
     });
   });
-  await new Promise((r) => server.listen(path.join(root, "hub.sock"), r));
+  await new Promise((r) => server.listen(hubAddress(root), r));
   server.unref(); // a failed assertion must fail the file, not hang it on an open listener
   return { root, got, close: () => new Promise((r) => server.close(r)) };
 }
@@ -110,6 +110,7 @@ import { callers, LINK_RETRY_MS, runHost } from "./host.mjs";
 import { createRecords } from "./records.mjs";
 import { askHub, claimHub } from "./socket.mjs";
 import { createBrowserLinks, createHub, createOpTable } from "./server.mjs";
+import { hubAddress } from "../platform.mjs";
 
 test("BR9: a port that says hello gets a link; an open from the hub reaches the extension, its answer reaches the hub caller, and a record on the same port still relays", async () => {
   const root = fs.realpathSync(fs.mkdtempSync("/tmp/mwl-"));
@@ -119,7 +120,7 @@ test("BR9: a port that says hello gets a link; an open from the hub reaches the 
   ops.register("browser_open", "browser");
   const records = createRecords({ dir: path.join(root, "hub") });
   const hub = createHub({ records, live: { windows: () => ({}), checkedAt: () => null, notBefore: () => null }, ops, links });
-  const sock = path.join(root, "hub.sock");
+  const sock = hubAddress(root);
   let claim = await claimHub(sock, hub.handle, { onClose: hub.closed });
 
   const input = new PassThrough();

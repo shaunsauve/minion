@@ -11,6 +11,7 @@ import { nodeFork } from "./launch.mjs";
 import { readPlugin } from "./manifest.mjs";
 import { CSP, resolveRequest } from "./protocol.mjs";
 import { makeClock, makeTree, makeWorld, pkg } from "./testkit.mjs";
+import { assertMode } from "../testkit.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const shimPath = path.join(here, "shim.mjs");
@@ -241,7 +242,7 @@ test("the real round trip: the fixture plugin through the shim in a forked node 
     assert.deepEqual(host.sections()[0].rows, [{ label: "greeted", value: "hi", level: "ok" }]);
     await host.onRecord("hello", "hello.ping", { p: { n: 1 } });
     assert.deepEqual((await host.answer("hello", "hello.ping", {}))[0].p, { n: 1 }, "hub.onRecord stored it, hub.answer read it");
-    assert.equal(fs.statSync(path.join(tree.dataRoot, "hello")).mode & 0o777, 0o700);
+    assertMode(assert, path.join(tree.dataRoot, "hello"), 0o700);
     assert.equal(JSON.parse(fs.readFileSync(path.join(tree.dataRoot, "hello", "store.json"), "utf8")).last.n, 1);
     // A busy loop stops the shim answering pings: killed, dispose list run, restarted with backoff.
     host.callPlugin("hello", "hang", []).catch(() => {});
