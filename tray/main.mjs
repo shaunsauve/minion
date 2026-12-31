@@ -28,7 +28,7 @@ import { MODELS } from "./skills/roots.mjs";
 import { detailShape, listShape } from "./skills/shape.mjs";
 import { joinNames, projectKeys, skillsUsedBy } from "./skills/tally.mjs";
 import { activeModels, aggregateRows, dailyByModel, loadRows, readActivity, topSkills, TOP_DAYS } from "./skills/uses.mjs";
-import { injectFile, installAssets, removeFile as removeInjected, restoreBackup } from "./skills/inject.mjs";
+import { injectFile, installAssets, removeFile as removeInjected, restoreBackup, updateFile as updateInjected } from "./skills/inject.mjs";
 import { byId as injectableById, optionsFor as injectOptionsFor } from "./skills/injectables.mjs";
 import { injectionsState } from "./skills/injections.mjs";
 import { sameLogin, scan as scanLogs } from "./history/logs.mjs";
@@ -52,7 +52,8 @@ import { doubleClickWaitMs, hideDock, hubAddress, placeNearTray, prepareNotifier
 import { credentialAdd, credentialDel, credentialGet, credentialSet } from "./platform.mjs";
 import { PROVIDERS, accountStatus, cliLogins, signInSpec, identityOf, loginOf, addAccount, defaultName, importLogins, importOffer, importPending, paneRows, readAccounts, reauthAccount, removeAccount, renameAccount, saveKey, setRenewal, clearRenewal, skipImport } from "./usage/sources.mjs";
 import { dataDir, injectablesDir, layout, logsDir, overridden, retiredEnv, setSessionPaths, tallyDir, userDataDir } from "./places.mjs";
-import { agentsOnOldHomes, defaultPaths, migrate, realProbes } from "./places/migrate.mjs";
+import { agentsOnOldHomes, defaultPaths, keepNew, migrate, realProbes } from "./places/migrate.mjs";
+import { conflictCard } from "./places/card.mjs";
 
 // N5: a retired variable (tray/places.mjs retiredEnv) stops the launch before anything is read or written, so a stale isolation line never falls
 // through to the operator's real folders.
@@ -1101,6 +1102,11 @@ ipcMain.handle("app-skills-injections-run", async (_event, op, pairs) => {
       const r = await removeInjected(t.file, id);
       if (r.result === "removed" || r.result === "absent") reg = dropInjection(reg, id, r.target ?? t.real);
       results.push({ ...base, result: r.result, reason: r.reason ?? "", deleted: !!r.deleted });
+    } else if (op === "update") {
+      // The line is Minion's, but an older one (the old folder, before the move). Rewriting it in place touches that line only.
+      if (state !== "injected" || !t.stale?.[id]) { results.push({ ...base, result: "failed", reason: "Nothing to update." }); continue; }
+      const r = await updateInjected(t.file, id, { home });
+      results.push({ ...base, result: r.result, reason: r.reason ?? "" });
     }
   }
   saveSkillsReg(reg);
@@ -2020,9 +2026,33 @@ async function runMigration() {
   };
   const r = await migrate({ paths, env: process.env, keychain, probes: realProbes, now: () => Date.now(), log: (line) => dlog.info("migration", line) });
   if (r.state === "error") dlog.error("migration", "the move did not finish", { step: r.step, error: r.error });
-  if (r.state === "conflict") dlog.warn("migration", "data in two places; nothing was moved", { folders: r.folders });
+  if (r.state === "conflict") await twoPlacesCard(paths, r);
   if (r.state === "pending") dlog.info("migration", "waiting for agents on an old account home", { pids: r.pids });
   return r.state;
+}
+
+// The two-places card: the data is in two places and Minion has not moved either. The operator picks (tray/places/card.mjs).
+async function twoPlacesCard(paths, r) {
+  const card = conflictCard({ folders: r.folders ?? [paths.newData], newData: paths.newData, fold: (p) => tildePath(p, os.homedir()) });
+  dlog.warn("migration", card.message, { folders: card.folders });
+  const { response } = await dialog.showMessageBox({
+    type: "warning",
+    buttons: [...card.buttons.map((b) => b.label), "Quit Minion"],
+    defaultId: 1,
+    cancelId: 2,
+    message: card.message,
+    detail: card.folders.join("\n"),
+  });
+  if (response === 0) {
+    for (const f of card.folders) shell.openPath(f);
+    return;
+  }
+  if (response === 1) {
+    const kept = keepNew({ paths, now: () => Date.now() });
+    dlog.info("migration", "the old folders went to the Trash; Minion continues on the new one", { trashed: kept.trashed });
+    return;
+  }
+  app.quit();
 }
 
 app.whenReady().then(async () => {

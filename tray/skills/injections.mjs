@@ -56,7 +56,7 @@ export async function injectionsState(ctx) {
     const listed = e.global || Object.values(states).includes("injected");
     // a library that points at the global file of an agent that is not installed here makes no row: that is no project file either
     if (!listed && AGENTS.some((a) => a.dirs(home).some((d) => path.dirname(e.file) === d))) continue;
-    index.set(id, { id, file: e.file, real: e.real, marks: states, backup: !!st.backup, exists: !!st.exists, libraries: [...e.libraries] });
+    index.set(id, { id, file: e.file, real: e.real, marks: states, stale: Object.fromEntries(Object.entries(marks).map(([k, m]) => [k, m.stale])), backup: !!st.backup, exists: !!st.exists, libraries: [...e.libraries] });
     // S55: the other paths that are this same file (a config folder's CLAUDE.md that is a symlink to it), told once, not as rows
     const also = [...e.paths].filter((x) => x !== e.file).map((x) => tilde(x, home)).sort();
     targets.push({

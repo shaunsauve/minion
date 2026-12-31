@@ -1,6 +1,6 @@
-// NO-FOLD: contract. The names scrub, slice 1 (docs/specs/minion-names.md § The test that fails today, tests 1, 2 and 5; A417, A419, A420): one
-// definition of every folder and id, the N5 tripwire at each entry point, and the Windows host under its real name in per-machine app data.
-// The default-path assertion of test 1 waits for slice 4, when the defaults move with the data.
+// NO-FOLD: contract. The names scrub, slice 4 (docs/specs/minion-names.md § The test that fails today, tests 1, 2 and 5; A405, A406, A417, A419,
+// A420): one definition of every folder and id, the two layouts, the N5 tripwire at each entry point, and the Windows host under its real name in
+// per-machine app data.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -8,7 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { APP_ID, HOST_NAME, binDir, cacheDir, dataDir, logsDir, retiredEnv, userDataDir } from "./places.mjs";
+import { APP_ID, HOST_NAME, binDir, dataDir, devLog, hubSocket, layout, logsDir, minimaxKeyFile, retiredEnv, tallyDir, userDataDir } from "./places.mjs";
 import { installBrowserHost } from "./platform.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -20,14 +20,15 @@ test("one id, one definition of each folder, and MINION_DATA_DIR holds everythin
   assert.equal(HOST_NAME, APP_ID);
   assert.equal(pkg.build.appId, APP_ID, "electron-builder's appId is the one other copy, and it must match");
   const env = { MINION_DATA_DIR: "/tmp/mx" };
-  for (const [fn, want] of [[dataDir, "/tmp/mx"], [userDataDir, "/tmp/mx"], [logsDir, "/tmp/mx/Logs"], [cacheDir, "/tmp/mx/Caches"], [binDir, "/tmp/mx/hub/bin"]]) {
+  for (const [fn, want] of [[dataDir, "/tmp/mx"], [userDataDir, "/tmp/mx"], [logsDir, "/tmp/mx/Logs"], [binDir, "/tmp/mx/hub/bin"], [hubSocket, "/tmp/mx/hub.sock"], [tallyDir, "/tmp/mx/skill-tally"], [minimaxKeyFile, "/tmp/mx/minimax-key"], [devLog, "/tmp/mx/Logs/dev.log"]]) {
     assert.equal(fn({ env, home: "/Users/x", platform: "darwin" }), want, fn.name);
   }
   // Every .mjs/.cjs and bin/minion outside places.mjs (and the migration module, slice 3) spells none of the places or ids itself. The names
-  // come from places.mjs, so this file does not spell them either.
+  // come from places.mjs, so this file does not spell them either. The browser's own NativeMessagingHosts folders are the browser's, not Minion's
+  // data home, so only a "Minion" joined to them counts.
   const at = { env: {}, home: "/h", platform: "darwin" };
-  const quoted = [path.basename(dataDir(at)), path.basename(userDataDir(at)), ".minion", APP_ID].map((n) => `["'\`]${n.replace(/\./g, "\\.")}(["'\`]|\\.json)`);
-  const spelled = new RegExp([...quoted, `["']Logs["'],\\s*["']Minion["']`].join("|"));
+  const quoted = [APP_ID].map((n) => `["'\`]${n.replace(/\./g, "\\.")}(["'\`]|\\.json)`);
+  const spelled = new RegExp([...quoted, `"Logs",\\s*"Minion"`, `"Application Support",\\s*"Minion"`, `iahp-usage`, `minion-watch`, `"\\.minion"`].join("|"));
   const hits = [];
   const walk = (dir) => {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -41,6 +42,19 @@ test("one id, one definition of each folder, and MINION_DATA_DIR holds everythin
   };
   walk(here);
   assert.deepEqual(hits, []);
+});
+
+test("the defaults follow the layout: a checkout keeps build/data and build/logs, a release Application Support/Minion and Logs/Minion", () => {
+  const dev = { env: {}, home: "/Users/x", platform: "darwin", self: "/Users/x/src/minion/tray/places.mjs" };
+  assert.equal(layout(dev).kind, "development");
+  assert.equal(dataDir(dev), "/Users/x/src/minion/build/data");
+  assert.equal(logsDir(dev), "/Users/x/src/minion/build/logs");
+  assert.equal(userDataDir(dev), dataDir(dev), "userData is the data folder in both layouts");
+  const rel = { env: {}, home: "/Users/x", platform: "darwin", self: "/Applications/Minion.app/Contents/Resources/app.asar/tray/places.mjs" };
+  assert.equal(layout(rel).kind, "release");
+  assert.equal(dataDir(rel), "/Users/x/Library/Application Support/Minion");
+  assert.equal(logsDir(rel), "/Users/x/Library/Logs/Minion");
+  assert.equal(layout({ env: { MINION_DATA_DIR: "/tmp/mx" }, home: "/h", platform: "darwin" }).kind, "override");
 });
 
 test("N5: a retired variable stops every entry point with one line naming the replacement, and creates nothing", () => {

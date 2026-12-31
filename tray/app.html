@@ -5565,6 +5565,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
   const stOf = (t, id) => t.marks[id]?.state;
   const canInject = (t, id) => stOf(t, id) === "not-injected" || stOf(t, id) === "no-file";
   const canRemove = (t, id) => stOf(t, id) === "injected";
+  const canUpdate = (t, id) => stOf(t, id) === "injected" && !!t.marks[id]?.stale;
   const canRestore = (t) => t.backup && !Object.values(t.marks).some((m) => m.state === "injected");
   const tById = () => new Map(ij.data.targets.map((t) => [t.id, t]));
   function pairsFor(op, tids) {
@@ -5572,11 +5573,14 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     for (const tid of tids) {
       const t = m.get(tid); if (!t) continue;
       if (op === "restore") { if (canRestore(t)) out.push({ target: tid, id: "" }); continue; }
-      for (const c of selCats()) if (op === "inject" ? canInject(t, c.id) : canRemove(t, c.id)) out.push({ target: tid, id: c.id });
+      for (const c of selCats()) {
+        const ok = op === "inject" ? canInject(t, c.id) : op === "update" ? canUpdate(t, c.id) : canRemove(t, c.id);
+        if (ok) out.push({ target: tid, id: c.id });
+      }
     }
     return out;
   }
-  const wordFor = (r) => (r.result === "written" ? "injected" + (r.created ? " (file created)" : "") : r.result === "present" ? "already there" : r.result === "removed" ? "removed" + (r.deleted ? " (the file Minion created is gone)" : "") : r.result === "restored" ? "backup restored" : r.result === "absent" ? "nothing to remove" : "failed");
+  const wordFor = (r) => (r.result === "written" ? "injected" + (r.created ? " (file created)" : "") : r.result === "present" ? "already there" : r.result === "removed" ? "removed" + (r.deleted ? " (the file Minion created is gone)" : "") : r.result === "updated" ? "updated" : r.result === "current" ? "already current" : r.result === "restored" ? "backup restored" : r.result === "absent" ? "nothing to remove" : "failed");
 
   function drawInjections() {
     const d = ij.data;
@@ -5749,7 +5753,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
       const word = m.state === "foreign" ? `Via other ${c.name.replace(/^skill\s+/i, "").toLowerCase()}` : STATE_WORD[m.state];
       const tone = m.state === "injected" ? "ok" : m.state === "unknown" ? "warn" : "neutral";
       const wrap = el("span", "ij-st"), pl = pill(tone, `${many ? c.name + ": " : ""}${word}${m.stale ? " (older line)" : ""}`);
-      tip(pl, m.state === "foreign" ? `${c.foreignWord || "Already done"} by something Minion does not own, so Minion leaves it alone and offers no Remove` : (STATE_HINT[m.state] || "") + (m.state === "injected" ? `: ${m.atKnown ? "" : "file changed "}${dShort(m.at)}${m.atKnown ? "" : ". No record of when; this is the file's last change"}` : "") + (m.stale ? ". The line differs from the current one; Remove and Inject again to update it" : ""), false);
+      tip(pl, m.state === "foreign" ? `${c.foreignWord || "Already done"} by something Minion does not own, so Minion leaves it alone and offers no Remove` : (STATE_HINT[m.state] || "") + (m.state === "injected" ? `: ${m.atKnown ? "" : "file changed "}${dShort(m.at)}${m.atKnown ? "" : ". No record of when; this is the file's last change"}` : "") + (m.stale ? ". The line differs from the current one; Update rewrites that line in place" : ""), false);
       wrap.append(pl);
       if (m.state === "injected") wrap.append(el("span", "ij-when", relAgo(m.at)));
       sts.append(wrap);
@@ -5761,6 +5765,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     if (per.length) { const n = per.reduce((a, [, s]) => a + s.uses, 0); row.append(tip(el("span", "ij-uses", `${n} use${n === 1 ? "" : "s"}`), per.map(([c, s]) => trackText(c, s)).join("; "), false)); } else row.append(el("span", "ij-uses"));
     const act = el("span", "ij-act"); row.append(act);
     if (pairsFor("inject", [t.id]).length) { const b = btn("Inject"); b.classList.add("small"); b.setAttribute("aria-label", `Inject the selected built-in skills into ${t.path}`); b.addEventListener("click", () => confirmRun("inject", pairsFor("inject", [t.id]))); act.append(b); }
+    if (pairsFor("update", [t.id]).length) { const b = btn("Update"); b.classList.add("small"); b.setAttribute("aria-label", `Update the line Minion injected into ${t.path}, in place`); b.addEventListener("click", () => confirmRun("update", pairsFor("update", [t.id]))); act.append(b); }
     const items = [];
     if (pairsFor("remove", [t.id]).length) items.push(["Remove", () => confirmRun("remove", pairsFor("remove", [t.id]))]);
     if (canRestore(t)) items.push(["Restore backup", () => confirmRun("restore", pairsFor("restore", [t.id]))]);
@@ -5836,11 +5841,12 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
   function confirmRun(op, pairs) {
     if (!pairs.length) return;
     const m = tById(), files = [...new Set(pairs.map((p) => p.target))];
-    const title = op === "inject" ? `Inject ${pairs.length} line${pairs.length === 1 ? "" : "s"} into ${files.length} file${files.length === 1 ? "" : "s"}` : op === "remove" ? `Remove ${pairs.length} injected line${pairs.length === 1 ? "" : "s"} from ${files.length} file${files.length === 1 ? "" : "s"}` : `Restore ${files.length} file${files.length === 1 ? "" : "s"} from backup`;
+    const title = op === "inject" ? `Inject ${pairs.length} line${pairs.length === 1 ? "" : "s"} into ${files.length} file${files.length === 1 ? "" : "s"}` : op === "remove" ? `Remove ${pairs.length} injected line${pairs.length === 1 ? "" : "s"} from ${files.length} file${files.length === 1 ? "" : "s"}` : op === "update" ? `Update ${pairs.length} line${pairs.length === 1 ? "" : "s"} in ${files.length} file${files.length === 1 ? "" : "s"}` : `Restore ${files.length} file${files.length === 1 ? "" : "s"} from backup`;
     skSheet(title, (body, close) => {
       { const pp = el("p", "nhint", "Nothing is written until you confirm."); const q = el("button", "qbtn", "?"); q.type = "button";
-        q.setAttribute("aria-label", op === "inject" ? "Each file is changed atomically; a symlink is written at its target. The built-in skill's own files are copied to ~/.minion/<name>/ first. One backup per file is kept beside it as .minion-bak: the file as it was before Minion's first change of any kind."
+        q.setAttribute("aria-label", op === "inject" ? "Each file is changed atomically; a symlink is written at its target. The built-in skill's own files are copied into the data folder's own sub-folder first. One backup per file is kept beside it as .minion-bak: the file as it was before Minion's first change of any kind."
           : op === "remove" ? "Only each named line, and the one blank line beside it, is removed. Every other line, including other injected ones, stays. The backup is kept."
+          : op === "update" ? "Only each named line is rewritten, under its own marker, with the current one. Every other line in the file stays as it is, and the backup is kept."
           : "Each file is replaced by its backup, the copy as it was before Minion's first change of any kind, with every injected line. Anything you edited since is lost. The backup is used up.");
         pp.append(q); body.append(pp); }
       const list = el("div", "pj-list");

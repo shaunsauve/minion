@@ -202,8 +202,8 @@ export function saveKey(accountId, secret) {
   return keychainAdd(secretName(account), trimmed);
 }
 
-// MiniMax: the live service only. The leftover iahp-plan items are copied by the one-time move (tray/places/migrate.mjs, step 1) and deleted by it at
-// the last step; nothing here reads the old name.
+// MiniMax: the live service only. The leftover items under the old service name are copied by the one-time move (tray/places/migrate.mjs, step 1) and
+// deleted by it at the last step; nothing here reads the old name.
 async function planKey(kc, account) {
   const name = secretName(account);
   const live = await kc.get(SERVICE, name);
