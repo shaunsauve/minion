@@ -6020,10 +6020,12 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 ### E86.1 — Restamp A404–A422 against the two layouts
 **STOPS WHEN:** every criterion in the block names a path or layout that the two-layout spec settles, and `/qa audit` finds no narrative criterion in it — or the restamp needs a decision the spec does not settle (recorded, and the drive moves on).
 **Track:** start=2026-12-31T17:08:04Z sha=1a571265ef98d9a7f27be558893d76dd32c1a00b end=2026-12-31T17:12:32Z fc=2 lc=73 tested=shell-l0
+**Ledger:** the criteria name the two layouts, so slice 4 has something to be graded against   a criterion that describes a reverted layout grades nothing, and slice 4 could not close against one   −0 rows +0 tasks   NO PROBLEMS   4 min (17:08:04 → 17:12:32) start=2026-12-31T17:08:04Z sha=1a571265ef98d9a7f27be558893d76dd32c1a00b end=2026-12-31T17:12:32Z fc=2 lc=73 tested=shell-l0
 
 ### E86.2 — Slice 4: wire the migration and switch the defaults to the two layouts
 **STOPS WHEN:** `tray/places.mjs` resolves the layout by its own path (N11), the app wires the migration first, the CLI and relay never create the home (N7), the retired variables stop every entry point (N5), and A404–A421 are graded — or a criterion proves un-passable (the reason is recorded and the drive moves on).
-**Track:**
+**Track:** start= sha= end= fc= lc= tested=criteria-harness
+**Ledger:** the layout is decided by places.mjs from its own path, the move runs before anything reads the data, the tools refuse until it has, and the names are gone   the operator asked for the old names and the old folders to go, three times   −0 rows +4 tasks   PROBLEMS   time NOT MEASURED (this part's clock was never stamped)
 
 ### E86.3 — Slice 5: README and the living specs
 **STOPS WHEN:** `G` prints only `tray/places/migrate.mjs`, the tripwire line, `docs/specs/minion.md` and `docs/specs/desktop-icebox.md`.
