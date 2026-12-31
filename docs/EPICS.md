@@ -6019,7 +6019,7 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 
 ### E86.1 — Restamp A404–A422 against the two layouts
 **STOPS WHEN:** every criterion in the block names a path or layout that the two-layout spec settles, and `/qa audit` finds no narrative criterion in it — or the restamp needs a decision the spec does not settle (recorded, and the drive moves on).
-**Track:** start=2026-12-31T17:08:04Z sha=1a571265ef98d9a7f27be558893d76dd32c1a00b end= fc= lc= tested=
+**Track:** start=2026-12-31T17:08:04Z sha=1a571265ef98d9a7f27be558893d76dd32c1a00b end=2026-12-31T17:12:32Z fc=2 lc=73 tested=shell-l0
 
 ### E86.2 — Slice 4: wire the migration and switch the defaults to the two layouts
 **STOPS WHEN:** `tray/places.mjs` resolves the layout by its own path (N11), the app wires the migration first, the CLI and relay never create the home (N7), the retired variables stop every entry point (N5), and A404–A421 are graded — or a criterion proves un-passable (the reason is recorded and the drive moves on).
