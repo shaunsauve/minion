@@ -4,6 +4,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { usageRoot } from "../usage/root.mjs";
 
 const GAP_MS = 15 * 60_000; // R2: two samples further apart than this are not joined
 const MAX_POINTS = 300;
@@ -13,8 +14,7 @@ const DAY = 86_400_000;
 const RANGES = { "24h": DAY, "7d": 7 * DAY, "30d": 30 * DAY, "3mo": 90 * DAY, "13mo": 396 * DAY, all: Infinity };
 const WEEKLY_AFTER_DAYS = 300; // R17: All's plan points go from days to weeks past this many days
 
-export const historyDir = () =>
-  path.join(process.env.IAHP_USAGE_ROOT || path.join(os.homedir(), ".config", "iahp-usage"), "history");
+export const historyDir = () => path.join(usageRoot(), "history");
 
 // E39: hub records live beside history, not in it (docs/specs/minion-hub.md H12).
 export const hubDir = () => path.join(path.dirname(historyDir()), "hub");

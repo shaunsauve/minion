@@ -48,11 +48,10 @@ test("offer: absent accounts.json lists the logins found, live ones ticked, gemi
   const { roots, deps } = stub();
   const offer = await sources.importOffer(roots, deps);
   const by = (name) => offer.find((o) => o.name === name);
-  assert.deepEqual(offer.map((o) => o.provider).sort(), ["chatgpt", "claude", "claude", "claude", "gemini", "grok", "minimax"]);
+  assert.deepEqual(offer.map((o) => o.provider).sort(), ["chatgpt", "claude", "claude", "gemini", "grok", "minimax"]);
   assert.equal(by("Claude default").ticked, true);
   assert.equal(by("Claude iahp").live, true);
-  assert.equal(by("Claude old").live, false);
-  assert.equal(by("Claude old").ticked, false);
+  assert.equal(by("Claude old"), undefined); // signed out: the snapshot is not an account
   assert.equal(by("Codex").ticked, true);
   assert.equal(by("Grok").live, false); // expired two hours ago
   assert.equal(by("MiniMax").ticked, true);
@@ -208,14 +207,14 @@ test("E35.6 groups: 3 dirs of one account and 2 of another make 2 rows, with +2 
   const { roots, deps } = groupStub();
   const offer = await sources.importOffer(roots, deps);
   const claude = offer.filter((o) => o.provider === "claude");
-  assert.equal(claude.length, 5); // default, iahp, old, and the two groups
+  assert.equal(claude.length, 4); // default, iahp, and the two groups; the expired folder is not a row
   const one = claude.find((o) => o.name === "Claude atlas");
   const two = claude.find((o) => o.name === "Claude web-0e6f4ab8" || o.name === "Claude web");
   assert.equal(one.source, "~/domains/atlas-3f2a91c0 +2 more");
   assert.deepEqual(one.sources, ["~/domains/atlas-3f2a91c0", "~/domains/atlas-team-9b04e7d2", "~/domains/lab-2a9fe470"]);
   assert.equal(two.source, "~/domains/web-0e6f4ab8 +1 more");
   assert.equal(two.name, "Claude web"); // first folder (sorted) is web-0e6f4ab8; its label drops the 8-hex suffix
-  assert.deepEqual(claude.filter((o) => !o.source.includes("more")).map((o) => o.sources.length), [1, 1, 1]);
+  assert.deepEqual(claude.filter((o) => !o.source.includes("more")).map((o) => o.sources.length), [1, 1]);
   // R9: the id is a hash, never the identity; no duplicate fields remain
   assert.match(one.id, /^claude:[0-9a-f]{12}$/);
   assert.doesNotMatch(JSON.stringify(offer), /u-one|u-two|u-max|SECRET/);
@@ -233,13 +232,31 @@ test("E35.6 groups: the group is live when any folder in it is live, expired whe
   assert.equal(offer.find((o) => o.name === "Claude mix").live, true);
   assert.equal(offer.find((o) => o.name === "Claude mix").ticked, true);
   const gone = offer.find((o) => o.name === "Claude gone");
-  assert.equal(gone.live, true); // gone-33333333 is live; only the all-expired case below is expired
-  const allOld = offer.find((o) => o.name === "Claude old"); // old-11111111 from the stub, one folder, expired
-  assert.equal(allOld.live, false);
+  assert.equal(gone.live, true); // gone-33333333 is live; the all-expired identity is not a row
+  assert.equal(offer.find((o) => o.name === "Claude old"), undefined);
   put(path.join(roots.claudeDomains, "old-55555555", ".claude.json"), acct("u-old")); // joins the stub's old group
   const again = await sources.importOffer(roots, deps);
-  assert.equal(again.find((o) => o.name === "Claude old").live, false);
-  assert.equal(again.find((o) => o.name === "Claude old").source, "~/domains/old-11111111 +1 more");
+  assert.equal(again.find((o) => o.name === "Claude old"), undefined);
+});
+
+test("import: two folders signed in as one account are one row, and a logged-out snapshot is not", async () => {
+  const { roots, deps } = stub();
+  const acct = (u, org) => ({ oauthAccount: { accountUuid: u, organizationUuid: org } });
+  put(path.join(roots.claudeDomains, "dotfiles-07b05592", ".claude.json"), acct("u-other", "org-max"));
+  put(path.join(roots.claudeDomains, "same-aaaaaaaa", ".claude.json"), acct("u-stale", "org-other"));
+  deps.claudeStatus = async (dir) => {
+    if (dir.includes("dotfiles-") || dir.includes("old-")) return { loggedIn: false };
+    if (dir.endsWith(`${path.sep}.claude`) || dir.includes("same-")) return { loggedIn: true, email: "A@x.test", orgId: "org-live" };
+    return { loggedIn: true, loginExpiresAt: new Date(FUTURE).toISOString() };
+  };
+  const offer = await sources.importOffer(roots, deps);
+  const claude = offer.filter((o) => o.provider === "claude");
+  assert.equal(claude.some((o) => /dotfiles|old/.test(o.name)), false);
+  const joined = claude.filter((o) => o.sources.some((s) => s.endsWith("/.claude") || s.includes("same-")));
+  assert.equal(joined.length, 1);
+  assert.equal(joined[0].ticked, true);
+  assert.equal(joined[0].sources.filter((s) => s.endsWith("/.claude") || s.includes("same-")).length, 2);
+  assert.doesNotMatch(JSON.stringify(offer), /A@x\.test|a@x\.test|org-live|u-other|u-stale/);
 });
 
 test("E35.6 groups: a login with no identity is a group of its own", () => {

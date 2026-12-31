@@ -68,7 +68,7 @@ Two DMGs, same app JS (T-MAC-FLOOR). Default `just dist` / `npm run dist` is Ele
 
 ## Frozen names
 
-The config root `~/.config/iahp-usage`, the `IAHP_*` variables, the `iahp-plan` keychain service, the native host name, the extension ids and Electron's userData path keep their old spelling: renaming one orphans the operator's logins, history or browser pairing. The list is `README.md` § Frozen names. Tests point `IAHP_USAGE_ROOT` (and `MINION_USER_DATA`) at a scratch folder and never swap `HOME`.
+Accounts, history and the hub socket live in `~/.minion`. The app does not read or write `~/.config/iahp-usage`. The `IAHP_*` variables, the `iahp-plan` keychain service, the native host name, the extension ids and Electron's userData path keep their old spelling: renaming one orphans the operator's logins or browser pairing. Tests point `IAHP_USAGE_ROOT` (and `MINION_USER_DATA`) at a scratch folder and never swap `HOME`.
 
 ## Boundaries
 
