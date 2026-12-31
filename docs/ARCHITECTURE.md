@@ -79,4 +79,4 @@ The config root `~/.config/iahp-usage`, the `IAHP_*` variables, the `iahp-plan` 
 
 ## Proposed, not built
 
-Promote any of these only on the operator's say-so: a Quit item on the icon menu · one-instance-only launch (a second launch starting nothing; today it starts and runs without the hub) · registering an agent from the glance itself.
+Promote any of these only on the operator's say-so: showing unregistered agents as `Not registered.` (no hit for that string in `tray/`) · one-instance-only launch (a second launch starting nothing; today it starts and runs without the hub) · registering an agent from the glance itself. Built since, on later asks: a Quit item on the icon menu (`tray/main.mjs:1584`), removing an account (`app-remove`, `tray/main.mjs:1072`), the app's Rescan button (`tray/app.html:757` to `app-rescan`, `tray/main.mjs:1066`), and a `Last checked` time (`tray/app.html:3802`, `tray/card.html:415`). Still unbuilt: `rg requestSingleInstanceLock tray` and `rg second-instance tray` find nothing.

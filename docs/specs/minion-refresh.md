@@ -74,4 +74,4 @@ again on `glance-open`, so the first click can send two rounds. Nothing runs bet
 
 ## Proposed, not built
 
-Promote any of these only on the operator's say-so: a Quit item on the icon menu · forgetting/unregistering an agent · showing unregistered agents as `Not registered.` · one-instance-only launch · a manual refresh button · a "last updated" time.
+Promote any of these only on the operator's say-so: showing unregistered agents as `Not registered.` · one-instance-only launch (no `requestSingleInstanceLock` or `second-instance` in `tray/`). Built since, on later asks: a Quit item (`tray/main.mjs:1584`), forgetting an account (the trash icon, `app-remove`, `tray/main.mjs:1072`), a manual refresh button (Rescan, `tray/app.html:757`, `app-rescan` at `tray/main.mjs:1066`), and a "last updated" time (`Last checked`, `tray/app.html:3802`, `tray/card.html:415`).

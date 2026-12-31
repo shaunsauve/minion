@@ -220,5 +220,5 @@ T1–T3 need no Electron and no network. T4 needs Electron but no account. Only 
 ## Proposed, not built
 Carried over verbatim from `docs/EPICS.md`. Promote any of these only on the operator's say-so.
 - E35: Signing a CLI in or out from the pane · a button that opens a terminal for sign-in.
-- E33: a Quit item on the icon menu · forgetting/unregistering an agent · showing unregistered agents as `Not registered.` · one-instance-only launch · a manual refresh button · a "last updated" time.
+- E33: showing unregistered agents as `Not registered.` · one-instance-only launch (no `requestSingleInstanceLock` or `second-instance` in `tray/`). Built since, on later asks: a Quit item (`tray/main.mjs:1584`), forgetting an account (the trash icon, `app-remove`, `tray/main.mjs:1072`), a manual refresh button (Rescan, `tray/app.html:757`, `app-rescan` at `tray/main.mjs:1066`), and a "last updated" time (`Last checked`, `tray/app.html:3802`, `tray/card.html:415`).
 - Added by this spec: showing an account's email or plan · reordering accounts.

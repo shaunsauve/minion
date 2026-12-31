@@ -395,10 +395,12 @@ browser's last list marked stale.
 
 ## What is deliberately not a journey
 
-- **Everything else on E33's *Proposed, not built* list**: a Quit item on the icon menu, forgetting or
-  unregistering an agent, showing unregistered agents as `Not registered.`, one-instance-only
-  launch, closing the glance and leaving the icon, registering from the glance, and a manual refresh
-  control on the glance. None appears in a beat.
+- **Everything else on E33's *Proposed, not built* list that is still unbuilt**: showing unregistered
+  agents as `Not registered.`, one-instance-only launch (no `requestSingleInstanceLock` in `tray/`),
+  registering from the glance, and a manual refresh control on the glance itself (the glance has
+  none; Rescan is in the app). None appears in a beat. A Quit item (`tray/main.mjs:1584`), forgetting
+  an agent (the trash icon) and the glance closing on blur with the icon staying
+  (`tray/main.mjs:270`) were on that list and are built; Quit has no beat yet.
 - **Three built controls that look like E33's not-built items, now in the journeys.** pm ruled
   2026-12-09 that the operator's later asks supersede that list for these three: removing an
   account (E35, the trash icon) and **Rescan** (E35.12) are beats in J1 § The Accounts, and the

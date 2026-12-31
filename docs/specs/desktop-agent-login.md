@@ -239,10 +239,18 @@ settings pane, and which Google has asked people not to do.
 ## 8. Proposed, not built
 
 Promote any of these only on the operator's say-so: a Sign in button that opens a terminal and runs
-the vendor CLI's login · a sign-in flow inside the app · renewing tokens inside the app (Claude,
-Grok and Gemini all store a refresh token) · a Gemini fetcher that shells out to `agy` · forgetting
-or unregistering an agent · a manual refresh button · a "last updated" time · a Quit item · one
-instance only · showing unregistered agents in the glance.
+the vendor CLI's login (no `Terminal`/`osascript` launch in `tray/`) · a Gemini fetcher that shells
+out to `agy` (the Gemini fetcher is an HTTPS call, `tray/usage/fetch-usage.mjs:148`; `agy` is spawned
+only for the separate Antigravity provider, `:159`) · one instance only (no
+`requestSingleInstanceLock` or `second-instance` in `tray/`) · showing unregistered agents in the
+glance.
+
+Built since this list was written: a sign-in flow inside the app (`createSignIn`,
+`tray/usage/signin.mjs:54`; `app-signin-start`, `tray/main.mjs:1103`) · renewing tokens inside the
+app (refresh-token grants, `tray/usage/sources.mjs:351` Claude, `:376`, `:399`) · forgetting an
+account (`app-remove`, `tray/main.mjs:1072`) · a manual refresh button (Rescan, `tray/app.html:757`,
+`app-rescan` at `tray/main.mjs:1066`) · a "last updated" time (`Last checked`, `tray/app.html:3802`,
+`tray/card.html:415`) · a Quit item (`tray/main.mjs:1584`).
 
 ---
 
