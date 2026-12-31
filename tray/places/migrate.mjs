@@ -31,15 +31,16 @@ export const OLD_DOT_ENTRIES = ["skill-tally", "minimax-key"];
 export const OLD_PLAN_SERVICE = "iahp-plan";
 export const PLAN_SERVICE = "minion-plan";
 export const OLD_HOST_NAME = "com.iahp.minion";
-// TODO: slice 4 — these two equal places.mjs dataDir()/cacheDir() with no override once its defaults switch; read them from there then.
-export const NEW_DATA = ["Library", "Application Support", "Minion"];
-export const NEW_CACHES = ["Library", "Caches", "Minion"];
-// Refetched when missing, so they leave app data. Chromium's Cache/, Partitions/ and the extension copy look like caches and are not (§ The folders).
+// The destination is not this module's to name: the caller passes the data folder of the layout in use (tray/places.mjs dataDir()). Development is
+// <checkout>/build/data, a release is ~/Library/Application Support/Minion, and MINION_DATA_DIR is its own thing (N4).
+// The three caches are not moved: they already sit in the old userData folder, and step 2 carries them in with everything else (spec § Migration,
+// "The caches need no step").
 export const CACHE_ENTRIES = ["catalog-cache.json", "catalog-readmes", "plugin-downloads"];
 export const JOURNAL = ".migration.json";
 export const INCOMING = ".incoming";
 export const LAST_STEP = 7;
-export const MOVED_LINE = "migration: moved the old data folders into Application Support/Minion";
+// The one line the move leaves behind, naming the folder it moved into.
+export const MOVED_LINE = (newData) => `migration: moved the old data folders into ${newData}`;
 export const OLD_APP_LINE = "migration: an older Minion is running; quit it and open Minion again";
 
 // Same rule as tray/usage/sources.mjs claudeService. Copied rather than imported so layoutState() stays light enough for bin/minion; the
@@ -48,16 +49,18 @@ export function claudeService(home) {
   return "Claude Code-credentials-" + crypto.createHash("sha256").update(home).digest("hex").slice(0, 8);
 }
 
-// Every path the engine touches. `home` is injected; tests pass a fixture folder.
-export function defaultPaths(home) {
+// Every path the engine touches. `home` is injected; tests pass a fixture folder. `newData` is the destination: the data folder of the layout in
+// use, named by the caller (tray/places.mjs dataDir()). `inWorktree` marks a linked worktree, which never migrates (N12).
+export function defaultPaths(home, newData, { inWorktree = false } = {}) {
+  if (!newData) throw new Error("defaultPaths needs the destination: the data dir of the layout in use");
   const j = (segs) => path.join(home, ...segs);
   return {
     home,
     oldData: j(OLD_DATA),
     oldUserData: j(OLD_USERDATA),
     oldDot: j(OLD_DOT),
-    newData: j(NEW_DATA),
-    newCaches: j(NEW_CACHES),
+    newData,
+    inWorktree,
     trash: path.join(home, ".Trash"),
     support: path.join(home, "Library", "Application Support"),
     hostDirs: null, // null: read from tray/hub/register.mjs HOST_DIR under `support`
@@ -99,6 +102,8 @@ function rmdirTree(dir) {
 export function layoutState({ paths, env = {} }) {
   const p = paths;
   if (env.MINION_DATA_DIR) return { state: "override" };
+  // N12: a linked worktree has its own build/ and never migrates the old folders, which would go with it.
+  if (p.inWorktree) return { state: "fresh" };
   const sources = sourcesPresent(p);
   if (!lexists(p.newData)) return sources.length ? { state: "move", sources } : { state: "fresh" };
   const journal = readJson(path.join(p.newData, JOURNAL));
@@ -214,10 +219,22 @@ export const realProbes = {
   },
   // The user's own processes whose environment names a path under the old homes/ (macOS shows the environment of the user's own processes).
   async agentPids(oldHomes) {
-    const out = execFileSync("ps", ["-E", "-ww", "-o", "pid=,command=", "-U", String(process.getuid())], { encoding: "utf8", maxBuffer: 64 << 20 });
-    return pidsNaming(out, oldHomes, process.pid);
+    return agentsOnOldHomes(oldHomes);
   },
 };
+
+// The synchronous half of the gate: the user's own processes whose environment names a path under `oldHomes`. main.mjs reads it before it sets
+// Electron's userData, because a session that waits for the move has to run on the old folders (N6).
+export function agentsOnOldHomes(oldHomes) {
+  if (!lexists(oldHomes)) return [];
+  let out = "";
+  try {
+    out = execFileSync("ps", ["-E", "-ww", "-o", "pid=,command=", "-U", String(process.getuid())], { encoding: "utf8", maxBuffer: 64 << 20 });
+  } catch {
+    return []; // ps refused: the move waits for a start that can see them
+  }
+  return pidsNaming(out, oldHomes, process.pid);
+}
 
 // Lines from `ps -E -ww -o pid=,command=` whose text names `oldHomes` itself or a path under it.
 export function pidsNaming(psText, oldHomes, self = -1) {
@@ -391,11 +408,6 @@ export async function migrate({ paths, env = {}, keychain, probes, now, log = ()
         }
         fs.rmdirSync(incoming);
       }
-      for (const name of CACHE_ENTRIES) {
-        if (!lexists(path.join(p.newData, name))) continue;
-        fs.mkdirSync(p.newCaches, { recursive: true, mode: 0o700 });
-        drainEntry(p.newData, name, p.newCaches, ctx);
-      }
       for (const name of OLD_DOT_ENTRIES) {
         if (lexists(path.join(p.oldDot, name))) drainEntry(p.oldDot, name, p.newData, ctx); // a symlink moves as itself, target untouched
       }
@@ -421,7 +433,7 @@ export async function migrate({ paths, env = {}, keychain, probes, now, log = ()
         try { await keychain.del(service, account); } catch { /* a leftover is harmless; the copy is already verified */ }
       }
       record({ step: 7, doing: null });
-      log(MOVED_LINE);
+      log(MOVED_LINE(p.newData));
       hooks.at?.("step7");
     }
   } catch (e) {
@@ -434,7 +446,7 @@ export async function migrate({ paths, env = {}, keychain, probes, now, log = ()
   return { state: "migrated", trashed: ctx.trashed };
 }
 
-// The "Use Application Support/Minion" button on the two-places card (§ Both homes exist): each old source goes to the Trash as
+// The "Use <NEW>" button on the two-places card (§ Both homes exist): each old source goes to the Trash as
 // minion-<name>-<time>, and the app proceeds on NEW. Nothing is deleted or merged.
 export function keepNew({ paths, now, uid = process.getuid?.() ?? 0 }) {
   const ctx = { paths, now, uid, trashed: [], ops: { rename: fs.renameSync } };

@@ -9,7 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { idOf, tilde } from "../projects/registry.mjs";
 import { accountTargets, linkAccounts } from "./accounts.mjs";
-import { assetStatus, fileState, targetsFor } from "./inject.mjs";
+import { assetStatus, dirFor, fileState, targetsFor } from "./inject.mjs";
 import { CATALOG, lineOf, optionsFor } from "./injectables.mjs";
 import { AGENTS, globalTargets, MODELS } from "./roots.mjs";
 import { readTallyFiles } from "./tally.mjs";
@@ -33,7 +33,7 @@ export async function injectionsState(ctx) {
 
   const byReal = new Map();
   for (const t of raw) {
-    const st = await fileState(t.file, catalog);
+    const st = await fileState(t.file, catalog, home, ctx.dataDir ?? null);
     const e = byReal.get(st.real) ?? { file: t.file, real: st.real, st, models: new Set(), libraries: new Set(), libraryTallies: false, accounts: new Set(), paths: new Set(), global: false };
     t.models.forEach((m) => e.models.add(m)); t.libraries.forEach((l) => e.libraries.add(l)); (t.accounts ?? []).forEach((a) => e.accounts.add(a));
     if (t.libraryTallies) e.libraryTallies = true;
@@ -56,7 +56,7 @@ export async function injectionsState(ctx) {
     const listed = e.global || Object.values(states).includes("injected");
     // a library that points at the global file of an agent that is not installed here makes no row: that is no project file either
     if (!listed && AGENTS.some((a) => a.dirs(home).some((d) => path.dirname(e.file) === d))) continue;
-    index.set(id, { id, file: e.file, real: e.real, marks: states, backup: !!st.backup, exists: !!st.exists, libraries: [...e.libraries] });
+    index.set(id, { id, file: e.file, real: e.real, marks: states, stale: Object.fromEntries(Object.entries(marks).map(([k, m]) => [k, m.stale])), backup: !!st.backup, exists: !!st.exists, libraries: [...e.libraries] });
     // S55: the other paths that are this same file (a config folder's CLAUDE.md that is a symlink to it), told once, not as rows
     const also = [...e.paths].filter((x) => x !== e.file).map((x) => tilde(x, home)).sort();
     targets.push({
@@ -72,8 +72,8 @@ export async function injectionsState(ctx) {
     const opts = optionsFor(reg.injectOptions, c.id);
     const injected = targets.filter((t) => t.marks[c.id].state === "injected");
     const item = {
-      id: c.id, name: c.name, description: c.description, line: lineOf(c), requires: c.requires ?? {}, foreignWord: c.foreignWord ?? "", hasFiles: (c.files ?? []).length > 0, tracks: !!c.track,
-      options: opts, own: reg.injectOptions[c.id] ?? {}, assets: await assetStatus(home, c, assetsDir, opts),
+      id: c.id, name: c.name, description: c.description, line: lineOf(c, dirFor(c, home, ctx.dataDir ?? null)), requires: c.requires ?? {}, foreignWord: c.foreignWord ?? "", hasFiles: (c.files ?? []).length > 0, tracks: !!c.track,
+      options: opts, own: reg.injectOptions[c.id] ?? {}, assets: await assetStatus(home, c, assetsDir, opts, ctx.dataDir ?? null),
       counts: { injected: injected.length, foreign: targets.filter((t) => t.marks[c.id].state === "foreign").length, total: targets.length },
       log: c.logs?.length ? tilde(ctx.logFiles(c)[0], home) : "", scriptsDir: (c.files ?? []).length ? tilde(path.join(injectablesDir({ home }), c.id), home) : "",
       foreign: c.foreignLogs ? { name: c.foreignName ?? "another tool", found: false, uses: 0 } : null,

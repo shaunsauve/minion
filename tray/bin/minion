@@ -17,6 +17,24 @@ const places = await import(pathToFileURL(path.join(here, "..", "places.mjs")));
 // N5: every subcommand, the mcp relay included, refuses a retired variable before it reads or writes anything (tray/places.mjs retiredEnv).
 { const retired = places.retiredEnv(process.env); if (retired) { process.stderr.write(retired + "\n"); process.exit(1); } }
 
+// N7: the tools resolve the layout and never create the home (spec § What the tools do before the move). While the one-time move is still to come, a
+// tool that would read the data says so and stops — otherwise a CLI call before the app's first new start would make "both exist".
+const MOVE_LINE = "Open Minion once so it can finish moving its data";
+const migrateModule = await import(pathToFileURL(path.join(here, "..", "places", "migrate.mjs")));
+const { inLinkedWorktree } = await import(pathToFileURL(path.join(here, "..", "hub", "register.mjs")));
+const movePending = () => {
+  if (process.env.MINION_DATA_DIR) return false; // an override never migrates (N4)
+  if (inLinkedWorktree(here)) return false; // a linked worktree never migrates (N12)
+  const paths = migrateModule.defaultPaths(os.homedir(), places.dataDir());
+  const s = migrateModule.layoutState({ paths, env: process.env });
+  return s.state === "move" || s.state === "resume";
+};
+if (cmd === "host") {
+  if (movePending()) process.exit(1); // the browser retries; the host says nothing
+} else if (cmd === "mcp" || cmd === "browser" || (cmd === "install" && rest.includes("--browser"))) {
+  if (movePending()) { process.stderr.write(MOVE_LINE + "\n"); process.exit(1); }
+}
+
 // Both install forms write this checkout's absolute path into config; a linked worktree is reaped, the path then dies.
 if (cmd === "install") {
   const git = (a) => { try { return fs.realpathSync(execFileSync("git", ["-C", here, "rev-parse", "--path-format=absolute", a], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim()); } catch { return null; } };

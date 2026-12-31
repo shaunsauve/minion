@@ -17,7 +17,8 @@ const WRAPPER = (b) => `#!/bin/sh\nELECTRON_RUN_AS_NODE=1 exec '/A/Minion' '/A/h
 // A fixture home holding all three old folders, a stray of the operator's in the dot folder, and four old-name host manifests (A415 a–d).
 function fixture() {
   const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "minion-migrate-")));
-  const p = { ...M.defaultPaths(home), hostDirs: ["chrome", "brave", "edge", "arc"].map((b) => path.join(home, "nmh", b)) };
+  // The destination is the data folder of the layout in use, named by the caller (tray/places.mjs dataDir()).
+  const p = { ...M.defaultPaths(home, path.join(home, "new-data")), hostDirs: ["chrome", "brave", "edge", "arc"].map((b) => path.join(home, "nmh", b)) };
   const w = (abs, data) => { fs.mkdirSync(path.dirname(abs), { recursive: true }); fs.writeFileSync(abs, data); };
   const od = (...s) => path.join(p.oldData, ...s), ou = (...s) => path.join(p.oldUserData, ...s);
   w(od("accounts.json"), JSON.stringify({ accounts: [{ id: CLAUDE, provider: "claude" }, { id: PLAN, provider: "minimax" }] }));
@@ -96,8 +97,9 @@ test("a full move: one home with the union of names, caches apart, logins re-key
   for (const n of ["accounts.json", "levels.json", "history", "homes", "hub", "skilluses", "appearance.json", "Partitions", "Cache", "extension", "skill-tally", "minimax-key", M.JOURNAL]) {
     assert.ok(names.includes(n), `${n} in the new home`);
   }
-  for (const c of M.CACHE_ENTRIES) assert.ok(!names.includes(c) && fs.existsSync(path.join(p.newCaches, c)), `${c} moved to Caches`);
-  assert.deepEqual(fs.readdirSync(p.newCaches).sort(), [...M.CACHE_ENTRIES].sort(), "only the three caches leave app data");
+  // The three caches live in the data folder of the layout in use: there is no caches folder of their own (spec § The folders, by kind).
+  for (const c of M.CACHE_ENTRIES) assert.ok(names.includes(c), `${c} stays in the data folder`);
+  assert.ok(!fs.existsSync(path.join(p.newData, "Caches")), "no caches folder beside the data");
   assert.equal(fs.statSync(p.newData).mode & 0o777, 0o700);
   for (const gone of [p.oldData, p.oldUserData, path.join(p.newData, M.INCOMING), path.join(p.oldDot, "skill-tally")]) assert.ok(!fs.existsSync(gone), gone);
   assert.ok(fs.existsSync(path.join(p.oldDot, "operator-note")), "the dot folder keeps what is not Minion's, so it is not removed");
@@ -105,7 +107,7 @@ test("a full move: one home with the union of names, caches apart, logins re-key
   assert.equal(fs.readlinkSync(path.join(p.newData, "minimax-key")), path.join(p.home, "key-target"));
   assert.equal(fs.readFileSync(path.join(p.newData, "extension", "chromium", "manifest.json"), "utf8"), "current", "the stale pack copy did not overwrite");
   assert.equal(JSON.parse(fs.readFileSync(path.join(p.newData, M.JOURNAL), "utf8")).step, M.LAST_STEP);
-  assert.deepEqual(f.lines, [M.MOVED_LINE]);
+  assert.deepEqual(f.lines, [M.MOVED_LINE(p.newData)]);
 
   // Keychain: the new hash holds the old secret, every put precedes the first rename, the old items go only after the last rename.
   assert.equal(f.store.get(`${M.claudeService(path.join(p.newData, "homes", CLAUDE))}|`), "S1");
@@ -147,7 +149,7 @@ test("a crash at any point is finished by the next start, and the result equals 
     if (point !== "step1") assert.equal(journal.step, point.startsWith("drain:") ? 3 : Number(point.slice(4)), `${point}: journal names the last completed step`);
     assert.equal((await M.migrate(f.args())).state, "migrated", point);
     assert.deepEqual(withoutJournal(tree(p.home)), want, point);
-    assert.deepEqual(f.lines, [M.MOVED_LINE], `${point}: one migration line across both runs`);
+    assert.deepEqual(f.lines, [M.MOVED_LINE(p.newData)], `${point}: one migration line across both runs`);
   }
   // A new home holding only empty folders, with no journal, is cleared and migrated.
   const p = fixture();

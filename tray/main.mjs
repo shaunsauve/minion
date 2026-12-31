@@ -28,7 +28,7 @@ import { MODELS } from "./skills/roots.mjs";
 import { detailShape, listShape } from "./skills/shape.mjs";
 import { joinNames, projectKeys, skillsUsedBy } from "./skills/tally.mjs";
 import { activeModels, aggregateRows, dailyByModel, loadRows, readActivity, topSkills, TOP_DAYS } from "./skills/uses.mjs";
-import { injectFile, installAssets, removeFile as removeInjected, restoreBackup } from "./skills/inject.mjs";
+import { injectFile, installAssets, removeFile as removeInjected, restoreBackup, updateFile as updateInjected } from "./skills/inject.mjs";
 import { byId as injectableById, optionsFor as injectOptionsFor } from "./skills/injectables.mjs";
 import { injectionsState } from "./skills/injections.mjs";
 import { sameLogin, scan as scanLogs } from "./history/logs.mjs";
@@ -49,8 +49,11 @@ import { claimHub } from "./hub/socket.mjs";
 import { STORE_ID } from "./hub/host.mjs";
 import { connectCard, inLinkedWorktree, installed as installedBrowsers, refreshPacks, registerBrowserHosts } from "./hub/register.mjs";
 import { doubleClickWaitMs, hideDock, hubAddress, placeNearTray, prepareNotifier, revealLabel, trayIcon, waitsForDoubleClick } from "./platform.mjs";
+import { credentialAdd, credentialDel, credentialGet, credentialSet } from "./platform.mjs";
 import { PROVIDERS, accountStatus, cliLogins, signInSpec, identityOf, loginOf, addAccount, defaultName, importLogins, importOffer, importPending, paneRows, readAccounts, reauthAccount, removeAccount, renameAccount, saveKey, setRenewal, clearRenewal, skipImport } from "./usage/sources.mjs";
-import { cacheDir, dataDir, injectablesDir, logsDir, overridden, retiredEnv, tallyDir, userDataDir } from "./places.mjs";
+import { dataDir, injectablesDir, layout, logsDir, overridden, retiredEnv, setSessionPaths, tallyDir, userDataDir } from "./places.mjs";
+import { agentsOnOldHomes, defaultPaths, keepNew, migrate, realProbes } from "./places/migrate.mjs";
+import { conflictCard } from "./places/card.mjs";
 
 // N5: a retired variable (tray/places.mjs retiredEnv) stops the launch before anything is read or written, so a stale isolation line never falls
 // through to the operator's real folders.
@@ -99,8 +102,30 @@ setInterval(() => { const m = process.memoryUsage(); const mb = (x) => Math.roun
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
-// productName ("Minion") would move Electron's userData; tray/places.mjs pins it, still to the folder existing installs keep their app state in.
+// productName ("Minion") would move Electron's userData; tray/places.mjs pins it, to the layout in use.
 // MINION_DATA_DIR puts it inside the isolated data folder, so a scratch launch never writes the operator's real userData.
+//
+// N6: while an agent still holds an old account home, the move waits and this session runs on the old folders — the two the install has today,
+// which is one home (spec § The gate). This is read before the userData path is set, because that path decides which folder this session reads.
+const inWorktree = inLinkedWorktree(here);
+if (!overridden() && !inWorktree) {
+  const paths = defaultPaths(os.homedir(), dataDir());
+  const waiting = agentsOnOldHomes(path.join(paths.oldData, "homes"));
+  if (waiting.length) {
+    setSessionPaths({ data: paths.oldData, userData: paths.oldUserData });
+    dlog.info("migration", "waiting for agents on an old account home", { pids: waiting });
+  }
+}
+// N11: the layout is decided by tray/places.mjs from its own path; a packaged build that read a checkout's data (or the reverse) is refused
+// before it touches anything, with one line naming both.
+{
+  const kind = layout().kind;
+  const packaged = app.isPackaged === true;
+  if ((kind === "release") !== packaged && kind !== "override") {
+    process.stderr.write(`minion: this build is ${packaged ? "packaged" : "unpackaged"} but its layout is ${kind}; they must agree.\n`);
+    process.exit(1);
+  }
+}
 app.setPath("userData", userDataDir());
 prepareNotifier(app); // Windows: AppUserModel id and the toast shortcut, before any Notification
 if (process.env.MINION_SHOW_DATA_DIR) console.log("data:", dataDir(), "userData:", app.getPath("userData"));
@@ -1046,7 +1071,7 @@ ipcMain.handle("app-skills-add-root", async (_event, paths, models) => { let reg
 ipcMain.handle("app-skills-remove-root", async (_event, id) => { let reg = skillsRegNow(); for (const p of rootIndex.get(String(id)) ?? []) reg = removeSkillRoot(reg, p); saveSkillsReg(reg); return afterRootChange(); });
 ipcMain.handle("app-skills-ignore-root", async (_event, id) => { let reg = skillsRegNow(); for (const p of rootIndex.get(String(id)) ?? []) reg = ignoreSkillRoot(reg, p); saveSkillsReg(reg); return afterRootChange(); });
 ipcMain.handle("app-skills-restore-root", async (_event, id) => { let reg = skillsRegNow(); for (const p of rootIndex.get(String(id)) ?? []) reg = restoreSkillRoot(reg, p); saveSkillsReg(reg); return afterRootChange(); });
-// S32-S42. The only writers of instruction files, and of ~/.minion/<id>/. Each acts only on target ids and injectable ids the last listing
+// S32-S42. The only writers of instruction files, and of the data folder's own sub-folders. Each acts only on target ids and injectable ids the last listing
 // named, only for the state that allows it, only on a click; anything else writes nothing and says why.
 ipcMain.handle("app-skill-injections", () => injectionsNow());
 const reasonFor = { unknown: "Unknown injectable.", gone: "Not in the list." };
@@ -1077,6 +1102,11 @@ ipcMain.handle("app-skills-injections-run", async (_event, op, pairs) => {
       const r = await removeInjected(t.file, id);
       if (r.result === "removed" || r.result === "absent") reg = dropInjection(reg, id, r.target ?? t.real);
       results.push({ ...base, result: r.result, reason: r.reason ?? "", deleted: !!r.deleted });
+    } else if (op === "update") {
+      // The line is Minion's, but an older one (the old folder, before the move). Rewriting it in place touches that line only.
+      if (state !== "injected" || !t.stale?.[id]) { results.push({ ...base, result: "failed", reason: "Nothing to update." }); continue; }
+      const r = await updateInjected(t.file, id, { home });
+      results.push({ ...base, result: r.result, reason: r.reason ?? "" });
     }
   }
   saveSkillsReg(reg);
@@ -1751,7 +1781,7 @@ import { parseReadme } from "./plugins/readme.mjs";
 const bundledIdsNow = () => plugins.list().filter((p) => p.bundled).map((p) => p.id);
 const catalogFetcher = httpsFetcher((url, init) => net.fetch(url, init), { userAgent: `Minion/${app.getVersion()}` });
 const catalog = createCatalog({
-  fetcher: catalogFetcher, cacheFile: path.join(cacheDir(), "catalog-cache.json"), readmeDir: path.join(cacheDir(), "catalog-readmes"),
+  fetcher: catalogFetcher, cacheFile: path.join(dataDir(), "catalog-cache.json"), readmeDir: path.join(dataDir(), "catalog-readmes"),
   bundledIds: bundledIdsNow, log: (...a) => console.log("minion:", ...a),
 });
 setInterval(() => { catalog.tick().catch(() => {}); }, 3_600_000).unref();
@@ -1775,7 +1805,7 @@ ipcMain.handle("app-catalog-install", async (_event, id, mode) => {
     if (!entry) throw new Error("That plugin is not in the catalog");
     hidePluginPage();
     await installFromCatalog({
-      entry, mode: mode === "update" ? "update" : "install", fetcher: catalogFetcher, downloadsDir: path.join(cacheDir(), "plugin-downloads"),
+      entry, mode: mode === "update" ? "update" : "install", fetcher: catalogFetcher, downloadsDir: path.join(dataDir(), "plugin-downloads"),
       host: plugins, bundledIds: bundledIdsNow(), appVersion: app.getVersion(),
     });
     return { ok: true };
@@ -1982,7 +2012,52 @@ app.on("before-quit", () => { hubClaim?.close().catch(() => {}); });
 // A tray app outlives its popover, so closing the popover must not quit.
 app.on("window-all-closed", () => {});
 
-app.whenReady().then(() => {
+// The one-time move of the old folders into the data folder of the layout in use (docs/specs/minion-names.md § Migration). It runs before anything
+// reads the data: the hub, the history, the accounts, the plugins and the browser registration all come after it. The gate is inside the engine —
+// an older Minion answers and this start quits; agents still holding an old account home and the move waits for the next start.
+async function runMigration() {
+  const paths = defaultPaths(os.homedir(), dataDir(), { inWorktree });
+  // The keychain edge, the same one the app uses: an empty account is the OS user's item (how a Claude login is written today), a named one is the
+  // plan item. The home is never swapped, so the keychain is the operator's own.
+  const keychain = {
+    get: (service, account) => credentialGet(service, account),
+    put: (service, account, secret) => (account ? credentialAdd(service, account, secret) : credentialSet(service, secret)),
+    del: (service, account) => credentialDel(service, account),
+  };
+  const r = await migrate({ paths, env: process.env, keychain, probes: realProbes, now: () => Date.now(), log: (line) => dlog.info("migration", line) });
+  if (r.state === "error") dlog.error("migration", "the move did not finish", { step: r.step, error: r.error });
+  if (r.state === "conflict") await twoPlacesCard(paths, r);
+  if (r.state === "pending") dlog.info("migration", "waiting for agents on an old account home", { pids: r.pids });
+  return r.state;
+}
+
+// The two-places card: the data is in two places and Minion has not moved either. The operator picks (tray/places/card.mjs).
+async function twoPlacesCard(paths, r) {
+  const card = conflictCard({ folders: r.folders ?? [paths.newData], newData: paths.newData, fold: (p) => tildePath(p, os.homedir()) });
+  dlog.warn("migration", card.message, { folders: card.folders });
+  const { response } = await dialog.showMessageBox({
+    type: "warning",
+    buttons: [...card.buttons.map((b) => b.label), "Quit Minion"],
+    defaultId: 1,
+    cancelId: 2,
+    message: card.message,
+    detail: card.folders.join("\n"),
+  });
+  if (response === 0) {
+    for (const f of card.folders) shell.openPath(f);
+    return;
+  }
+  if (response === 1) {
+    const kept = keepNew({ paths, now: () => Date.now() });
+    dlog.info("migration", "the old folders went to the Trash; Minion continues on the new one", { trashed: kept.trashed });
+    return;
+  }
+  app.quit();
+}
+
+app.whenReady().then(async () => {
+  // The move comes first: every other thing here reads the data folder.
+  if ((await runMigration()) === "quit") { app.quit(); return; }
   // Ask before the first round: a round may migrate plans.json and write accounts.json.
   const firstLaunch = importPending();
   refresher.refresh(true);

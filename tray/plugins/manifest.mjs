@@ -4,7 +4,10 @@
 //   tray/plugins/shim.mjs - the process a validated plugin actually runs in.
 import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
+import { dataDir } from "../places.mjs";
+import { tilde } from "../projects/registry.mjs";
 
 export const API_VERSIONS = [1];
 export const ID = /^[a-z][a-z0-9-]{1,31}$/;
@@ -211,8 +214,16 @@ export function describePermissions(perms = {}) {
   if (perms.notify === true) out.push("Show notifications");
   if (perms.tabs === "open" || perms.tabs === "drive") out.push("Open web pages in your browsers when an agent asks");
   if (perms.tabs === "drive") out.push("Let agents you hand a browser window to read and act in that window's tabs");
-  if (perms.files?.read?.length) out.push(`Read these folders: ${perms.files.read.join(", ")}`);
+  if (perms.files?.read?.length) out.push(`Read these folders: ${perms.files.read.map(readPath).join(", ")}`);
   return out;
+}
+
+// A plugin manifest names a folder Minion owns by a token, because the development path depends on the checkout and a fixed literal would name a
+// folder that does not exist there (spec § tray/places.mjs, § The folders, by kind).
+const DATA_TOKEN = "<minion data>";
+export function readPath(p) {
+  if (typeof p !== "string" || !p.startsWith(DATA_TOKEN)) return p;
+  return tilde(path.join(dataDir(), p.slice(DATA_TOKEN.length)), os.homedir());
 }
 
 // The sidebar icon is drawn from the plugin's svg, but only its shapes and a few attributes survive: no script, style or link can reach the app window.

@@ -209,7 +209,7 @@ const mkHome = () => { const d = fresh(), home = path.join(d, "home"); fs.mkdirS
 test("inject: append, idempotent, one backup, remove restores the original bytes; options: top after front matter, no backup, sh-only install", async () => {
   const { d, home } = mkHome();
   const f = path.join(d, "CLAUDE.md");
-  const ctx = { home, assetsDir: assets };
+  const ctx = { home, assetsDir: assets, dataDir: path.join(home, ".minion") };
   for (const orig of ["# rules\nbe kind\n", "no trailing newline", ""]) {
     fs.writeFileSync(f, orig, { mode: 0o640 }); fs.rmSync(f + ".minion-bak", { force: true });
     assert.equal((await injectFile(f, TALLY, ctx)).result, "written");
@@ -237,42 +237,42 @@ test("inject: append, idempotent, one backup, remove restores the original bytes
   assert.equal(placeLine("a\n", "L", "top"), "L\n\na\n"); assert.equal(placeLine("", "L", "top"), "L\n");
   // sh-only: only the sh script is installed; the option is per injectable
   const home2 = mkHome().home;
-  await installAssets(home2, CATALOG[0], assets, optionsFor({ [TALLY]: { scripts: "sh" } }, TALLY));
+  await installAssets(home2, CATALOG[0], assets, optionsFor({ [TALLY]: { scripts: "sh" } }, TALLY), path.join(home2, ".minion"));
   assert.deepEqual(fs.readdirSync(path.join(home2, ".minion", TALLY)), ["skill-tally.sh"]);
   assert.deepEqual(filesFor(CATALOG[0], optionsFor({ "*": { scripts: "ps1" } }, TALLY)).map((x) => x.name), ["skill-tally.ps1"]);
-  assert.equal((await assetStatus(home2, CATALOG[0], assets, optionsFor(null, TALLY))).state, "stale", "one of two installed");
-  assert.equal((await assetStatus(home2, CATALOG[0], assets, optionsFor({ [TALLY]: { scripts: "sh" } }, TALLY))).state, "current");
-  assert.deepEqual((await installAssets(home2, CATALOG[0], assets)).length, 1, "the missing one now");
-  assert.deepEqual(await installAssets(home2, CATALOG[0], assets), [], "second install changes nothing");
+  assert.equal((await assetStatus(home2, CATALOG[0], assets, optionsFor(null, TALLY), path.join(home2, ".minion"))).state, "stale", "one of two installed");
+  assert.equal((await assetStatus(home2, CATALOG[0], assets, optionsFor({ [TALLY]: { scripts: "sh" } }, TALLY), path.join(home2, ".minion"))).state, "current");
+  assert.deepEqual((await installAssets(home2, CATALOG[0], assets, undefined, path.join(home2, ".minion"))).length, 1, "the missing one now");
+  assert.deepEqual(await installAssets(home2, CATALOG[0], assets, undefined, path.join(home2, ".minion")), [], "second install changes nothing");
 });
 
 test("inject: a missing file is created and removing it deletes it; a foreign tally mention is present and never removable; a symlink writes to its target", async () => {
   const { d, home } = mkHome();
-  const ctx = { home, assetsDir: assets };
+  const ctx = { home, assetsDir: assets, dataDir: path.join(home, ".minion") };
   const created = path.join(d, "AGENTS.md");
-  const none = await fileState(created);
+  const none = await fileState(created, undefined, home, path.join(home, ".minion"));
   assert.deepEqual([none.exists, none.real, none.link, none.backup], [false, created, null, false]);
   assert.equal((await injectFile(created, TALLY, ctx)).created, true);
   assert.equal(fs.readFileSync(created, "utf8"), LINE + "\n");
   await removeFile(created, TALLY); assert.equal(fs.existsSync(created), false);
   const mention = path.join(d, "GEMINI.md"), text = "run ~/src/acme/_shared/skill-tally.sh x\n"; fs.writeFileSync(mention, text);
-  assert.deepEqual((await fileState(mention)).marks[TALLY], { injected: false, foreign: true, stale: false });
+  assert.deepEqual((await fileState(mention, undefined, home, path.join(home, ".minion"))).marks[TALLY], { injected: false, foreign: true, stale: false });
   assert.equal((await injectFile(mention, TALLY, ctx)).result, "present");
   assert.equal((await removeFile(mention, TALLY)).result, "absent", "not Minion's line: nothing to remove");
   assert.equal(fs.readFileSync(mention, "utf8"), text);
   const target = path.join(d, "shared.md"), link = path.join(d, "domain.md"); fs.writeFileSync(target, "x\n"); fs.symlinkSync(target, link);
-  assert.equal((await fileState(link)).link, target);
+  assert.equal((await fileState(link, undefined, home, path.join(home, ".minion"))).link, target);
   const res = await injectFile(link, TALLY, ctx);
   assert.equal(res.target, target); assert.ok(fs.lstatSync(link).isSymbolicLink()); assert.ok(fs.readFileSync(target, "utf8").includes(MARKER));
   assert.equal((await injectFile(path.join(d, "nofolder", "A.md"), TALLY, ctx)).result, "failed");
-  assert.equal((await injectFile(path.join(d, "x"), TALLY, { home, assetsDir: path.join(d, "no-assets") })).result, "failed", "no files to install, no write");
+  assert.equal((await injectFile(path.join(d, "x"), TALLY, { home, assetsDir: path.join(d, "no-assets"), dataDir: path.join(home, ".minion") })).result, "failed", "no files to install, no write");
   assert.equal(fs.existsSync(path.join(d, "x")), false);
   assert.equal((await injectFile(link, "nope", ctx)).result, "failed");
 });
 
 test("two injectables in one file: each has its own marker, one removes alone, one backup, restore only when none is left", async () => {
   const { d, home } = mkHome();
-  const ctx = { home, assetsDir: assets, catalog: TWO }, f = path.join(d, "CLAUDE.md"), orig = "# rules\n";
+  const ctx = { home, assetsDir: assets, dataDir: path.join(home, ".minion"), catalog: TWO }, f = path.join(d, "CLAUDE.md"), orig = "# rules\n";
   const ex = exampleAssets(); fs.writeFileSync(f, orig);
   assert.equal((await injectFile(f, TALLY, ctx)).result, "written");
   assert.equal((await injectFile(f, EXAMPLE.id, { ...ctx, assetsDir: ex })).result, "written");
@@ -344,7 +344,7 @@ test("injections: one file two accounts is one target counted once; accounts wit
   const lf = path.join(home, ".minion/skill-tally/skill-tally.log"), old = path.join(home, ".minion/skill-tally.log");
   fs.mkdirSync(path.dirname(lf), { recursive: true });
   fs.writeFileSync(lf, "coder p1 mac 3 2026-12-08\npm p1 mac 2 2026-12-06\nold p1 mac 9 2026-11-01\n"); fs.writeFileSync(old, "coder p1 mac 2 2026-12-07\nqa p2 mac 1 2026-12-09\n");
-  const run = (reg2) => injectionsState({ home, roots: [{ path: path.join(claude, "skills"), models: ["claude", "minimax"], source: "user", dirs: [path.join(claude, "skills")] }], accounts, ids, logins: logs, reg: reg2, assetsDir: assets, now,
+  const run = (reg2) => injectionsState({ home, dataDir: path.join(home, ".minion"), roots: [{ path: path.join(claude, "skills"), models: ["claude", "minimax"], source: "user", dirs: [path.join(claude, "skills")] }], accounts, ids, logins: logs, reg: reg2, assetsDir: assets, now,
     logFiles: (e) => e.logs.map((l) => path.join(home, ".minion", l)), foreignFiles: () => [] });
   let { payload, index } = await run(reg);
   const cl = payload.targets.filter((t) => t.path === "~/.claude/CLAUDE.md");

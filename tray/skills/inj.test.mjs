@@ -26,7 +26,7 @@ test("targets: the table drives them; symlinked config folders are one row; a mi
   w(path.join(home, "proj/CLAUDE.md"), "# project\n"); w(path.join(home, "proj2/CLAUDE.md"), "# project two\n");
   const reg = cleanSkillsRegistry({ version: 1 }); reg.injections = [];
   const roots = [path.join(home, "proj"), path.join(home, "proj2")].map((p) => ({ path: path.join(p, ".claude/skills"), models: ["claude"], source: "project", projectPath: p, dirs: [path.join(p, ".claude/skills")] }));
-  const run = () => injectionsState({ home, roots, accounts: [], ids: [], logins: [], reg, assetsDir: assets, now: Date.now(), logFiles: (e) => e.logs.map((l) => path.join(home, ".minion", l)), foreignFiles: () => [] });
+  const run = () => injectionsState({ home, dataDir: path.join(home, ".minion"), roots, accounts: [], ids: [], logins: [], reg, assetsDir: assets, now: Date.now(), logFiles: (e) => e.logs.map((l) => path.join(home, ".minion", l)), foreignFiles: () => [] });
   let { payload, index } = await run();
   const listed = payload.targets.filter((t) => t.listed);
   assert.deepEqual(listed.map((t) => t.path), ["~/.claude-domains/b/CLAUDE.md", "~/.claude/CLAUDE.md", "~/.codex/AGENTS.md"]);
@@ -38,12 +38,12 @@ test("targets: the table drives them; symlinked config folders are one row; a mi
   assert.deepEqual(payload.targets.filter((t) => !t.listed).map((t) => [t.path, t.scope]).sort(), [["~/proj/CLAUDE.md", "project"], ["~/proj2/CLAUDE.md", "project"]]);
   // inject creates the missing global file with just the block; remove deletes it again
   const codex = index.get(payload.targets.find((t) => t.path === "~/.codex/AGENTS.md").id);
-  assert.equal((await injectFile(codex.file, TALLY, { home, assetsDir: assets })).result, "written");
+  assert.equal((await injectFile(codex.file, TALLY, { home, assetsDir: assets, dataDir: path.join(home, ".minion") })).result, "written");
   assert.match(fs.readFileSync(codex.file, "utf8"), /minion:skill-tally/);
   assert.equal((await removeFile(codex.file, TALLY)).deleted, true);
   assert.equal(fs.existsSync(codex.file), false);
   // an injected project file always shows
-  await injectFile(path.join(home, "proj/CLAUDE.md"), TALLY, { home, assetsDir: assets });
+  await injectFile(path.join(home, "proj/CLAUDE.md"), TALLY, { home, assetsDir: assets, dataDir: path.join(home, ".minion") });
   ({ payload } = await run());
   assert.equal(payload.targets.find((t) => t.path === "~/proj/CLAUDE.md").listed, true);
   assert.equal(payload.targets.find((t) => t.path === "~/proj2/CLAUDE.md").listed, false);
