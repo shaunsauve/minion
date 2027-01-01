@@ -14,8 +14,8 @@ const jwt = (claims) => "h." + Buffer.from(JSON.stringify(claims)).toString("bas
 const FUTURE = Date.now() + 3600_000;
 
 function stub() {
-  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "minion-imp-"));
-  process.env.MINION_DATA_DIR = path.join(scratch, "usage");
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "mw-imp-"));
+  process.env.IAHP_USAGE_ROOT = path.join(scratch, "usage");
   const roots = {
     claudeDefault: path.join(scratch, ".claude.json"),
     claudeDomains: path.join(scratch, "domains"),
@@ -27,8 +27,8 @@ function stub() {
   };
   const acct = (u) => ({ oauthAccount: { accountUuid: u, organizationUuid: "o" } });
   put(roots.claudeDefault, acct("u-def"));
-  put(path.join(roots.claudeDomains, "acme-ce57e1ed", ".claude.json"), acct("u-max"));
-  put(path.join(roots.claudeDomains, "acme-ce57e1ed", ".credentials.json"), { claudeAiOauth: { accessToken: "SECRET", refreshToken: "SECRET2" } });
+  put(path.join(roots.claudeDomains, "iahp-ce57e1ed", ".claude.json"), acct("u-max"));
+  put(path.join(roots.claudeDomains, "iahp-ce57e1ed", ".credentials.json"), { claudeAiOauth: { accessToken: "SECRET", refreshToken: "SECRET2" } });
   put(path.join(roots.claudeDomains, "old-11111111", ".claude.json"), acct("u-old"));
   put(path.join(roots.codex, "auth.json"), { tokens: { access_token: jwt({ exp: Math.floor(FUTURE / 1000) }), refresh_token: "r", id_token: jwt({ "https://api.openai.com/auth": { chatgpt_user_id: "cu", chatgpt_account_id: "ca" } }) } });
   put(path.join(roots.grok, "auth.json"), { e: { key: "k", user_id: "gu", team_id: "gt", expires_at: new Date(FUTURE - 7200_000).toISOString() } });
@@ -48,18 +48,17 @@ test("offer: absent accounts.json lists the logins found, live ones ticked, gemi
   const { roots, deps } = stub();
   const offer = await sources.importOffer(roots, deps);
   const by = (name) => offer.find((o) => o.name === name);
-  assert.deepEqual(offer.map((o) => o.provider).sort(), ["chatgpt", "claude", "claude", "claude", "gemini", "grok", "minimax"]);
+  assert.deepEqual(offer.map((o) => o.provider).sort(), ["chatgpt", "claude", "claude", "gemini", "grok", "minimax"]);
   assert.equal(by("Claude default").ticked, true);
-  assert.equal(by("Claude acme").live, true);
-  assert.equal(by("Claude old").live, false);
-  assert.equal(by("Claude old").ticked, false);
+  assert.equal(by("Claude iahp").live, true);
+  assert.equal(by("Claude old"), undefined); // signed out: the snapshot is not an account
   assert.equal(by("Codex").ticked, true);
   assert.equal(by("Grok").live, false); // expired two hours ago
   assert.equal(by("MiniMax").ticked, true);
   assert.equal(by("Gemini").enabled, false);
   assert.equal(by("Gemini").ticked, false);
   // E35.5: Source is where it was found, home shown as "~".
-  assert.equal(by("Claude acme").source, "~/domains/acme-ce57e1ed");
+  assert.equal(by("Claude iahp").source, "~/domains/iahp-ce57e1ed");
   assert.equal(by("Claude default").source, "~/.claude");
   assert.equal(by("Codex").source, "~/codex");
   assert.ok(offer.every((o) => typeof o.source === "string" && o.source.length > 0));
@@ -69,7 +68,7 @@ test("offer: absent accounts.json lists the logins found, live ones ticked, gemi
 
 test("import: a ticked Claude row makes one account in a NEW home and touches nothing of the CLI's", async () => {
   const { roots, deps, scratch } = stub();
-  const dir = path.join(roots.claudeDomains, "acme-ce57e1ed");
+  const dir = path.join(roots.claudeDomains, "iahp-ce57e1ed");
   const before = fs.readFileSync(path.join(dir, ".credentials.json"), "utf8");
   const reads = [];
   const real = fs.readFileSync;
@@ -77,14 +76,14 @@ test("import: a ticked Claude row makes one account in a NEW home and touches no
   let made;
   try {
     const offer = await sources.importOffer(roots, deps);
-    made = await sources.importLogins([offer.find((o) => o.name === "Claude acme").id], roots, deps);
+    made = await sources.importLogins([offer.find((o) => o.name === "Claude iahp").id], roots, deps);
   } finally {
     fs.readFileSync = real;
   }
   assert.equal(made.length, 1);
   const accounts = sources.readAccounts();
   assert.equal(accounts.length, 1);
-  assert.equal(accounts[0].name, "Claude acme");
+  assert.equal(accounts[0].name, "Claude iahp");
   assert.ok(sources.homeOf(accounts[0]).startsWith(path.join(scratch, "usage", "homes")));
   assert.equal(fs.readdirSync(sources.homeOf(accounts[0])).length, 0);
   assert.equal(reads.filter((p) => p.startsWith(dir) && !p.endsWith(".claude.json")).length, 0);
@@ -107,7 +106,7 @@ test("skip writes an empty accounts.json and the offer is gone; nothing ticked c
   const a = stub();
   assert.ok((await sources.importOffer(a.roots, a.deps)).length > 0);
   await sources.skipImport();
-  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(process.env.MINION_DATA_DIR, "accounts.json"), "utf8")).accounts, []);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(process.env.IAHP_USAGE_ROOT, "accounts.json"), "utf8")).accounts, []);
   assert.equal(sources.importPending(), false);
   assert.ok((await sources.importOffer(a.roots, a.deps)).length > 0); // E35.6: the offer outlives the first launch
 
@@ -115,7 +114,7 @@ test("skip writes an empty accounts.json and the offer is gone; nothing ticked c
   await sources.importOffer(b.roots, b.deps);
   assert.deepEqual(await sources.importLogins([], b.roots, b.deps), []);
   assert.deepEqual(sources.readAccounts(), []);
-  assert.ok(fs.existsSync(path.join(process.env.MINION_DATA_DIR, "accounts.json")));
+  assert.ok(fs.existsSync(path.join(process.env.IAHP_USAGE_ROOT, "accounts.json")));
   assert.equal(sources.importPending(), false);
 });
 
@@ -133,11 +132,11 @@ test("offer: two Claude dirs that share a label propose different names; the lat
 test("E35.6 (i): importLogins writes importedFrom, the offer row id, on each new account", async () => {
   const { roots, deps } = stub();
   const offer = await sources.importOffer(roots, deps);
-  const ids = offer.filter((o) => ["Claude acme", "Codex"].includes(o.name)).map((o) => o.id);
+  const ids = offer.filter((o) => ["Claude iahp", "Codex"].includes(o.name)).map((o) => o.id);
   await sources.importLogins(ids, roots, deps);
   const accounts = sources.readAccounts();
   assert.deepEqual(accounts.map((a) => a.importedFrom).sort(), [...ids].sort());
-  const raw = JSON.parse(fs.readFileSync(path.join(process.env.MINION_DATA_DIR, "accounts.json"), "utf8")).accounts;
+  const raw = JSON.parse(fs.readFileSync(path.join(process.env.IAHP_USAGE_ROOT, "accounts.json"), "utf8")).accounts;
   assert.deepEqual(raw.map((a) => a.importedFrom).sort(), [...ids].sort());
   // an account made by hand has none
   assert.equal("importedFrom" in sources.addAccount("grok", "By hand"), false);
@@ -146,7 +145,7 @@ test("E35.6 (i): importLogins writes importedFrom, the offer row id, on each new
 test("E35.6 (ii): after the first launch importOffer still returns rows; an imported one reads added and is not enabled", async () => {
   const { roots, deps } = stub();
   const first = await sources.importOffer(roots, deps);
-  const id = first.find((o) => o.name === "Claude acme").id;
+  const id = first.find((o) => o.name === "Claude iahp").id;
   assert.ok(first.every((o) => o.added === false));
   await sources.importLogins([id], roots, deps);
   assert.equal(sources.importPending(), false);
@@ -166,8 +165,8 @@ test("E35.6 (ii): after the first launch importOffer still returns rows; an impo
 
 test("E35.6 (iii): removing that account makes the row enabled again", async () => {
   const { roots, deps, scratch } = stub();
-  process.env.MINION_TRASH = path.join(scratch, "trash");
-  const id = (await sources.importOffer(roots, deps)).find((o) => o.name === "Claude acme").id;
+  process.env.IAHP_USAGE_TRASH = path.join(scratch, "trash");
+  const id = (await sources.importOffer(roots, deps)).find((o) => o.name === "Claude iahp").id;
   const [account] = await sources.importLogins([id], roots, deps);
   const real = sources.keychain.del;
   sources.keychain.del = async () => {};
@@ -175,7 +174,7 @@ test("E35.6 (iii): removing that account makes the row enabled again", async () 
     await sources.removeAccount(account.id);
   } finally {
     sources.keychain.del = real;
-    delete process.env.MINION_TRASH;
+    delete process.env.IAHP_USAGE_TRASH;
   }
   const row = (await sources.importOffer(roots, deps)).find((o) => o.id === id);
   assert.equal(row.added, false);
@@ -191,7 +190,7 @@ test("E35.6 (iv): importPending() is false after Skip, yet importOffer still ret
   const offer = await sources.importOffer(roots, deps);
   assert.ok(offer.length > 0);
   assert.ok(offer.every((o) => o.added === false));
-  const made = await sources.importLogins([offer.find((o) => o.name === "Claude acme").id], roots, deps);
+  const made = await sources.importLogins([offer.find((o) => o.name === "Claude iahp").id], roots, deps);
   assert.equal(made.length, 1);
 });
 
@@ -208,14 +207,14 @@ test("E35.6 groups: 3 dirs of one account and 2 of another make 2 rows, with +2 
   const { roots, deps } = groupStub();
   const offer = await sources.importOffer(roots, deps);
   const claude = offer.filter((o) => o.provider === "claude");
-  assert.equal(claude.length, 5); // default, acme, old, and the two groups
+  assert.equal(claude.length, 4); // default, iahp, and the two groups; the expired folder is not a row
   const one = claude.find((o) => o.name === "Claude atlas");
   const two = claude.find((o) => o.name === "Claude web-0e6f4ab8" || o.name === "Claude web");
   assert.equal(one.source, "~/domains/atlas-3f2a91c0 +2 more");
   assert.deepEqual(one.sources, ["~/domains/atlas-3f2a91c0", "~/domains/atlas-team-9b04e7d2", "~/domains/lab-2a9fe470"]);
   assert.equal(two.source, "~/domains/web-0e6f4ab8 +1 more");
   assert.equal(two.name, "Claude web"); // first folder (sorted) is web-0e6f4ab8; its label drops the 8-hex suffix
-  assert.deepEqual(claude.filter((o) => !o.source.includes("more")).map((o) => o.sources.length), [1, 1, 1]);
+  assert.deepEqual(claude.filter((o) => !o.source.includes("more")).map((o) => o.sources.length), [1, 1]);
   // R9: the id is a hash, never the identity; no duplicate fields remain
   assert.match(one.id, /^claude:[0-9a-f]{12}$/);
   assert.doesNotMatch(JSON.stringify(offer), /u-one|u-two|u-max|SECRET/);
@@ -233,13 +232,31 @@ test("E35.6 groups: the group is live when any folder in it is live, expired whe
   assert.equal(offer.find((o) => o.name === "Claude mix").live, true);
   assert.equal(offer.find((o) => o.name === "Claude mix").ticked, true);
   const gone = offer.find((o) => o.name === "Claude gone");
-  assert.equal(gone.live, true); // gone-33333333 is live; only the all-expired case below is expired
-  const allOld = offer.find((o) => o.name === "Claude old"); // old-11111111 from the stub, one folder, expired
-  assert.equal(allOld.live, false);
+  assert.equal(gone.live, true); // gone-33333333 is live; the all-expired identity is not a row
+  assert.equal(offer.find((o) => o.name === "Claude old"), undefined);
   put(path.join(roots.claudeDomains, "old-55555555", ".claude.json"), acct("u-old")); // joins the stub's old group
   const again = await sources.importOffer(roots, deps);
-  assert.equal(again.find((o) => o.name === "Claude old").live, false);
-  assert.equal(again.find((o) => o.name === "Claude old").source, "~/domains/old-11111111 +1 more");
+  assert.equal(again.find((o) => o.name === "Claude old"), undefined);
+});
+
+test("import: two folders signed in as one account are one row, and a logged-out snapshot is not", async () => {
+  const { roots, deps } = stub();
+  const acct = (u, org) => ({ oauthAccount: { accountUuid: u, organizationUuid: org } });
+  put(path.join(roots.claudeDomains, "dotfiles-07b05592", ".claude.json"), acct("u-other", "org-max"));
+  put(path.join(roots.claudeDomains, "same-aaaaaaaa", ".claude.json"), acct("u-stale", "org-other"));
+  deps.claudeStatus = async (dir) => {
+    if (dir.includes("dotfiles-") || dir.includes("old-")) return { loggedIn: false };
+    if (dir.endsWith(`${path.sep}.claude`) || dir.includes("same-")) return { loggedIn: true, email: "A@x.test", orgId: "org-live" };
+    return { loggedIn: true, loginExpiresAt: new Date(FUTURE).toISOString() };
+  };
+  const offer = await sources.importOffer(roots, deps);
+  const claude = offer.filter((o) => o.provider === "claude");
+  assert.equal(claude.some((o) => /dotfiles|old/.test(o.name)), false);
+  const joined = claude.filter((o) => o.sources.some((s) => s.endsWith("/.claude") || s.includes("same-")));
+  assert.equal(joined.length, 1);
+  assert.equal(joined[0].ticked, true);
+  assert.equal(joined[0].sources.filter((s) => s.endsWith("/.claude") || s.includes("same-")).length, 2);
+  assert.doesNotMatch(JSON.stringify(offer), /A@x\.test|a@x\.test|org-live|u-other|u-stale/);
 });
 
 test("E35.6 groups: a login with no identity is a group of its own", () => {
@@ -278,27 +295,27 @@ test("E35.6: an imported account that signs in as someone else is labelled so; o
 
 test("E35.6: a failed import reports which accounts it had made", async () => {
   const { roots, deps, scratch } = stub();
-  process.env.MINION_TRASH = path.join(scratch, "trash");
+  process.env.IAHP_USAGE_TRASH = path.join(scratch, "trash");
   const realDel = sources.keychain.del;
   sources.keychain.del = async () => {}; // the failed MiniMax account is removed again; no real keychain call
   try {
     const offer = await sources.importOffer(roots, deps);
-    const ids = [offer.find((o) => o.name === "Claude acme").id, offer.find((o) => o.provider === "minimax").id];
+    const ids = [offer.find((o) => o.name === "Claude iahp").id, offer.find((o) => o.provider === "minimax").id];
     await assert.rejects(
       sources.importLogins(ids, roots, { ...deps, saveKey: async () => { throw new Error("keychain refused"); } }),
       (e) => Array.isArray(e.made) && e.made.length === 1 && e.made[0].importedFrom === ids[0],
     );
   } finally {
     sources.keychain.del = realDel;
-    delete process.env.MINION_TRASH;
+    delete process.env.IAHP_USAGE_TRASH;
   }
 });
 
 test("DEDUP-1: a config folder that is a link to one already listed is not a second login folder", async () => {
   const { roots } = stub();
-  fs.symlinkSync(path.join(roots.claudeDomains, "acme-ce57e1ed"), path.join(roots.claudeDomains, "zz-alias"));
+  fs.symlinkSync(path.join(roots.claudeDomains, "iahp-ce57e1ed"), path.join(roots.claudeDomains, "zz-alias"));
   const logins = await sources.cliLogins(roots);
-  assert.equal(logins.filter((l) => l.provider === "claude").length, 3, "default, acme and old; the alias is acme");
+  assert.equal(logins.filter((l) => l.provider === "claude").length, 3, "default, iahp and old; the alias is iahp");
 });
 
 test("import: Claude folders with no account id are grouped by email and organisation; other emails stay apart", () => {
