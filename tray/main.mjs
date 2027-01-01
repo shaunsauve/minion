@@ -2059,7 +2059,9 @@ app.whenReady().then(async () => {
       try { clearPrevious(found, path.join(os.homedir(), ".Trash")); } catch (e) { dlog.warn("migration", "the old folder could not be trashed", { err: e?.message }); }
     }
   }
-  if (previousMode() === "ask" && needsChoice(userDataAtLaunch, found)) {
+  // The card is for a NEW install that found an earlier Minion's files. An install that already has its settings has nothing to decide: its
+  // data is its own, and offering to trash it would be offering to delete the running install's accounts.
+  if (previousMode() === "ask" && !userDataWasThere && needsChoice(userDataAtLaunch, found)) {
     previousFound = found;
     previousActive = true;
     await new Promise((resolve) => { previousResolve = resolve; showApp(); });
