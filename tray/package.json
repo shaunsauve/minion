@@ -60,7 +60,11 @@
       "icon": "brand/minion.icns"
     },
     "win": {
-      "target": "dir",
+      "target": [
+        "dir",
+        "zip"
+      ],
+      "artifactName": "${productName}-${version}-win-${arch}.${ext}",
       "icon": "brand/logo-256.png",
       "forceCodeSigning": false
     },
