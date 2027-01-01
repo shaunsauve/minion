@@ -10,7 +10,7 @@
     <title>Minion</title>
     <authors>Snow Creek Software</authors>
     <projectUrl>https://snowcreeksoftware.com/minion</projectUrl>
-    <iconUrl>https://raw.githubusercontent.com/snowcreeksoftware/minion/main/website/pages/assets/minion-icon.png</iconUrl>
+    <iconUrl>https://raw.githubusercontent.com/snowcreeksoftware/minion/main/website/pages/assets/minion_icon.png</iconUrl>
     <licenseUrl>https://github.com/snowcreeksoftware/minion/blob/main/LICENSE</licenseUrl>
     <requireLicenseAcceptance>false</requireLicenseAcceptance>
     <description>Minion tracks your agentic workflow: it shows how much of each AI plan you have left (Claude, ChatGPT, Gemini, Grok, MiniMax) on your own Mac, and which projects spent it.</description>
