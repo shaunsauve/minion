@@ -15,10 +15,10 @@ A provider is a JSON card that says what windows it has, how long they last, and
 - **P1. Bundled, read once.** `tray/usage/sources.mjs` reads `providers.json` at module load (the same `readFileSync` + `JSON.parse` as `records.mjs` `SITES`). `main.mjs` already imports `PROVIDERS` from there; it does not grow a second reader. Tests that import `PROVIDERS` keep doing so.
 - **P2. Fail closed.** Missing file, unreadable file, JSON that is not an object, `version` other than `1`, `providers` not a non-empty array, duplicate `id`, a card missing `id` / `name` / `icon` / `glanceTemplate` / `glanceDefault` / `windows`, a `glanceTemplate` other than the three ids below, a window missing `key` / `class` / `label`, `class` other than `short`|`week`, or `periodMs` other than a finite number or `null`: throw. Do not export `[]`. Do not keep a JS fallback table.
 - **P3. Live keys stay.** History files are keyed by window name. Cards keep today's keys: `5h`, `week`, `week opus`, `week sonnet`, `included`, `bot`, `chat auto`, `chat fast`, `chat expert`, `chat heavy`, and Gemini model ids as they arrive. Renaming a key orphans history.
-- **P4. Glance R3 is the card.** The glance shows that card's `glanceDefault` keys (in card order), plus any other window at level warn or bad (below the yellow line: 20% left unless Appearance moved it). If none of the default keys are in this payload, the first two windows in parse order. The hover card and the dashboard still show every window. Pointer: `docs/specs/minion-glance.md` R3.
+- **P4. Glance R3 is the card.** The glance shows that card's `glanceDefault` keys (in card order), plus any other window at level warn or bad (below the yellow line: 20% left unless Appearance moved it). When a multi-group provider emits prefixed keys (`"<group> · <slot>"`) and none of the unprefixed `glanceDefault` keys are present, the glance shows every window whose base slot after `" · "` is in `glanceDefault` (plus any other warn/bad window), shortening the group prefix for the narrow label column (`docs/specs/minion-antigravity.md` AGY3). If none match at all, the first two windows in parse order. The hover card and the dashboard still show every window with its full key. Pointer: `docs/specs/minion-glance.md` R3.
 - **P5. Templates are named layouts, not new chrome.** v1 has three ids, the ones already drawn in `tray/glance.html`. Do not invent a fourth.
 - **P6. Tiers are not types.** Max/Pro/Team, SuperGrok, ChatGPT `plan_type` do not become cards unless the payload actually changes which windows exist. `plan_type` stays a line prefix in `parseChatgpt`.
-- **P7. Skills stay a second table.** `tray/skills/roots.mjs` `MODELS` may take `id` / `name` / `icon` from the catalog. `ROOTS` (skill search paths) stay in that file. **Antigravity is in the catalog and omitted from `MODELS`:** it has a usage account (`agy`) and no skill-scan roots of its own. Do not silently merge the two lists.
+- **P7. Skills stay a second table.** `tray/skills/roots.mjs` `MODELS` takes `id` / `name` / `icon` from the catalog (including `antigravity`, amended by E87 / `docs/specs/minion-antigravity.md` AGY11–AGY13 now that its skill roots and global instructions file are verified). `ROOTS` (skill search paths) and `SKILL_ORDER` stay in `roots.mjs`. Do not silently merge `ROOTS` into `providers.json`.
 - **P8. Why `tray/usage/providers.json`.** `sources.mjs` is the only boot importer of the type list today; fetchers, accounts, and glance icons already live next to it. `sites.json` is the AI-site list for the extension and the hub, a different noun. An operator-editable copy under `~/.config` is out of v1.
 
 ## Glance templates (the three that exist)
@@ -158,7 +158,7 @@ Window:
 }
 ```
 
-Antigravity with more than one group prefixes keys (`Gemini Models · 5h`). Those prefixed keys are extras: heuristic class, still drawn, not listed here.
+Antigravity with more than one group prefixes keys (`Gemini Models · 5h`, `Claude and GPT models · week`). Those prefixed keys are not listed individually here; `sparkspan.mjs` (`periodOf`, `windowClass`, `paceMs`) falls back to the base slot after `" · "` (`5h`, `week`, `daily`) so multi-group windows keep exact periods, classes, and even-pace guides (`docs/specs/minion-antigravity.md` AGY3).
 
 ## Scenarios
 
@@ -195,7 +195,7 @@ Coder waits on T-CHART-PACE (`tray/app.html` `drawChart`, `tray/sparkspan.mjs`).
 | Three template ids only | They are the layouts `glance.html` already draws | A fourth layout, or data-driving CSS |
 | Grok `glanceDefault` = included + bot | Running glance (operator 2026-12-10 grouping) | Glance spec's older "included + chat auto" as the two defaults |
 | No OAuth in the card | Freshman test is windows and templates, not sign-in | Data-driving client ids, which would be a second task |
-| Antigravity in catalog, not in `MODELS` | Usage account without skill roots | Merging the lists and scanning nothing |
+| Antigravity in catalog and `MODELS` | Verified skill roots (`~/.gemini/antigravity-cli/builtin/skills`, `~/.agents/skills`, `~/.gemini/config/skills`) and instructions (`~/.gemini/GEMINI.md`) — amended by E87 AGY11 | Keeping Antigravity excluded from `MODELS` |
 
 ## Out of v1
 Operator-editable catalog · plugin `catalog.json` · E41 tiles · OAuth/endpoints · `paceMs` on the card · ChatGPT `plan_type` as a type · a live `providers.json` in this commit (the coder writes that file).
