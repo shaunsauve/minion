@@ -23,6 +23,8 @@ cask "minion" do
     "~/Library/Application Support/Minion",
     "~/Library/Application Support/minion-watch",
     "~/Library/Logs/Minion",
+    "~/.minion",
+    "~/.config/iahp-usage",
   ]
 
   caveats <<~EOS

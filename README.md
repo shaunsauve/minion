@@ -118,12 +118,11 @@ Tokens are refreshed and used exactly as the CLI would; they are never sent anyw
 
 **What it writes:**
 
-- `~/.config/iahp-usage/`: accounts, plans, per-account usage history and the local hub socket.
-  (The `iahp` name is historical and kept so existing installs keep their data.)
+- `~/.minion/`: accounts, plans, per-account usage history, the local hub socket, and the
+  skill-use tally's own files and log.
 - `~/Library/Application Support/minion-watch/`: the app's own settings.
 - macOS Keychain, service `minion-plan`: API keys you register in Minion (for example MiniMax).
-- `~/.minion/`, only when you click to inject the optional skill-use tally into an agent's skill
-  library, and a `.minion-bak` backup beside anything it changes.
+- A `.minion-bak` backup beside anything it changes.
 - Browser native-messaging manifests, only when you run `tray/bin/minion install --browser <name>`.
 
 Nothing is written to your agents' own login files except the token refreshes the agent itself
