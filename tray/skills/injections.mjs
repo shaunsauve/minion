@@ -29,7 +29,15 @@ export async function injectionsState(ctx) {
   // the Minion accounts' CLIs read, and, only as project files, what a skills library or a project folder points at. A global file of an
   // installed agent is listed even when it does not exist yet ("No file yet"); a project file is listed only once it carries an injection.
   const globals = globalTargets(home).map((t) => ({ file: t.file, models: t.models, libraries: [], libraryTallies: false, global: true }));
-  const raw = [...globals, ...accountTargets(links).map((t) => ({ ...t, global: true })), ...targetsFor(roots.map((r) => ({ ...r, dirs: r.dirs ?? [r.path] })), home)];
+  // Drop models whose agent's present() gate is false when a shared library targets that agent's global file (e.g. ~/.agents/skills -> ~/.gemini/GEMINI.md on a Gemini-only machine, AGY13).
+  const absentGlobal = (file, m) => {
+    const a = AGENTS.find((x) => x.models.includes(m));
+    return !!(a?.present && !a.present(home) && a.dirs(home).some((d) => path.dirname(file) === d));
+  };
+  const libTargets = targetsFor(roots.map((r) => ({ ...r, dirs: r.dirs ?? [r.path] })), home)
+    .map((t) => ({ ...t, models: t.models.filter((m) => !absentGlobal(t.file, m)) }))
+    .filter((t) => t.models.length > 0);
+  const raw = [...globals, ...accountTargets(links).map((t) => ({ ...t, global: true })), ...libTargets];
 
   const byReal = new Map();
   for (const t of raw) {

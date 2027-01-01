@@ -9,13 +9,13 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 import { PROVIDERS } from "../usage/catalog.mjs";
 
-// id/name/icon come from the provider catalog; Antigravity has a usage account and no skill roots of its own (spec P7).
+// id/name/icon come from the provider catalog (spec P7, AGY11).
 // Skills says ChatGPT where the usage catalog says Codex.
 const SKILL_NAME = { chatgpt: "ChatGPT" };
 // The skills page keeps its own order (the catalog's is the usage page's); a provider added to the catalog lands after these, in catalog order.
-const SKILL_ORDER = ["claude", "chatgpt", "gemini", "grok", "minimax"];
+const SKILL_ORDER = ["claude", "chatgpt", "gemini", "grok", "minimax", "antigravity"];
 const rank = (id) => (SKILL_ORDER.includes(id) ? SKILL_ORDER.indexOf(id) : SKILL_ORDER.length);
-export const MODELS = PROVIDERS.filter((p) => p.id !== "antigravity").sort((a, b) => rank(a.id) - rank(b.id)).map((p) => ({ id: p.id, name: SKILL_NAME[p.id] ?? p.name, icon: p.icon.replace(/\.svg$/, "") }));
+export const MODELS = PROVIDERS.slice().sort((a, b) => rank(a.id) - rank(b.id)).map((p) => ({ id: p.id, name: SKILL_NAME[p.id] ?? p.name, icon: p.icon.replace(/\.svg$/, "") }));
 export const MODEL_IDS = MODELS.map((m) => m.id);
 export const modelName = (id) => MODELS.find((m) => m.id === id)?.name ?? id;
 
@@ -31,10 +31,11 @@ export const ROOTS = [
   { path: "~/.claude/plugins/synced/*/*/skills", models: ["claude", "minimax"], source: "plugin", basis: "disk" },
   { path: "~/.claude/plugins/cache/*/*/*/skills", models: ["claude", "minimax"], source: "plugin", basis: "documented", latest: true },
   { path: "~/.codex/skills", models: ["chatgpt"], source: "user", basis: "disk" },
-  { path: "~/.agents/skills", models: ["chatgpt", "grok"], source: "user", basis: "disk" },
+  { path: "~/.agents/skills", models: ["chatgpt", "grok", "antigravity"], source: "user", basis: "disk" },
   { path: "~/.gemini/skills", models: ["gemini"], source: "user", basis: "documented" },
   { path: "~/.gemini/extensions/*/skills", models: ["gemini"], source: "plugin", basis: "documented" },
-  { path: "~/.gemini/antigravity-cli/builtin/skills", models: ["gemini"], source: "built-in", basis: "disk" },
+  { path: "~/.gemini/antigravity-cli/builtin/skills", models: ["antigravity"], source: "built-in", basis: "disk" },
+  { path: "~/.gemini/config/skills", models: ["antigravity"], source: "user", basis: "documented" },
   { path: "~/.grok/skills", models: ["grok"], source: "user", basis: "documented" },
   { path: "~/.grok/bundled/skills", models: ["grok"], source: "built-in", basis: "disk" },
 ];
@@ -42,7 +43,7 @@ export const ROOTS = [
 // Inside an approved project folder: <project>/<dir>.
 export const PROJECT_ROOTS = [
   { rel: ".claude/skills", models: ["claude", "minimax", "grok"] },
-  { rel: ".agents/skills", models: ["chatgpt", "grok"] },
+  { rel: ".agents/skills", models: ["chatgpt", "grok", "antigravity"] },
   { rel: ".codex/skills", models: ["chatgpt"] },
   { rel: ".gemini/skills", models: ["gemini"] },
   { rel: ".grok/skills", models: ["grok"] },
@@ -117,6 +118,7 @@ export async function foundRoots({ home, projectPaths = [], table = ROOTS }) {
 //   Grok (grok): ~/.grok/AGENTS.md, ~/.grok/docs/user-guide/01-getting-started.md "Global rules (apply to all projects)" (missing here).
 // `dirs(home)` are the agent's config folders, the first is the primary one (listed, and created on inject, once it exists); a later folder is
 // listed only when it already holds the file. An agent whose primary folder is absent is not installed and has no row.
+const isDirSync = (p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } };
 const claudeDirs = (home) => {
   const out = [path.join(home, ".claude")];
   try { for (const d of fs.readdirSync(path.join(home, ".claude-domains")).sort()) out.push(path.join(home, ".claude-domains", d)); } catch { /* none */ }
@@ -127,6 +129,8 @@ export const AGENTS = [
   { id: "codex", name: "Codex", models: ["chatgpt"], file: "AGENTS.md", dirs: (home) => [path.join(home, ".codex")] },
   { id: "gemini", name: "Gemini CLI", models: ["gemini"], file: "GEMINI.md", dirs: (home) => [path.join(home, ".gemini")] },
   { id: "grok", name: "Grok", models: ["grok"], file: "AGENTS.md", dirs: (home) => [path.join(home, ".grok")] },
+  // Gated on ~/.gemini/antigravity-cli so a Gemini-only machine sharing ~/.gemini does not list Antigravity as installed (AGY13).
+  { id: "antigravity", name: "Antigravity CLI", models: ["antigravity"], file: "GEMINI.md", dirs: (home) => [path.join(home, ".gemini")], present: (home) => isDirSync(path.join(home, ".gemini", "antigravity-cli")) },
 ];
 export const INSTRUCTIONS = Object.fromEntries(MODEL_IDS.map((m) => { const a = AGENTS.find((x) => x.models.includes(m)); return [m, { project: (proj) => path.join(proj, a?.file ?? "AGENTS.md") }]; }));
 const agentOf = (model) => AGENTS.find((a) => a.models.includes(model));
@@ -142,6 +146,7 @@ export const globalFile = (provider, home) => { const a = agentOf(provider); ret
 export function globalTargets(home) {
   const out = [];
   for (const a of AGENTS) {
+    if (a.present && !a.present(home)) continue;
     a.dirs(home).forEach((d, i) => {
       let isDir = false; try { isDir = fs.statSync(d).isDirectory(); } catch { /* absent */ }
       const f = path.join(d, a.file);

@@ -8,7 +8,7 @@
 import { CLIS, defaultMinionBin, expandHome, quote, writeMcpMinionJson } from "../tmux.mjs";
 export { CLIS, defaultMinionBin, quote, writeMcpMinionJson };
 
-export const cliTable = () => Object.entries(CLIS).map(([cli, c]) => ({ cli, supported: c.supported, reason: c.reason ?? null, modes: c.modes ?? [] }));
+export const cliTable = () => Object.entries(CLIS).map(([cli, c]) => ({ cli, provider: c.provider ?? null, supported: c.supported, reason: c.reason ?? null, modes: c.modes ?? [] }));
 
 // agent = {cli, account, model, permissionMode}; project = {path}; account = {launchEnv} or null for the default login.
 // Throws Error(reason) for anything that must not run. Returns {cmd, args, env, cwd, text, warning}.
@@ -32,12 +32,17 @@ export function buildCommand({ agent, prompt, project, account, home = process.e
     if (mcp) args.push("--mcp-config", mcp);
     if (mode !== "default") args.push("--permission-mode", mode);
     if (model) args.push("--model", model);
+  } else if (agent.cli === "agy") {
+    args = ["-p", prompt, "--output-format", "text"];
+    if (mode === "bypassPermissions") args.push("--dangerously-skip-permissions");
+    else if (mode !== "default") args.push("--mode", mode);
+    if (model) args.push("--model", model);
   } else {
     args = ["-p", prompt, "--cwd", cwd, "--output-format", "plain"];
     if (mode !== "default") args.push("--permission-mode", mode);
     if (model) args.push("-m", model);
   }
-  const loginHome = account?.launchEnv?.[c.envKey];
+  const loginHome = c.envKey ? account?.launchEnv?.[c.envKey] : null;
   const env = typeof loginHome === "string" && loginHome ? { [c.envKey]: loginHome } : {};
   const text = `${Object.entries(env).map(([k, v]) => `${k}=${quote(v)} `).join("")}${[agent.cli, ...args].map(quote).join(" ")} in ${cwd}`;
   const warning = mode === "bypassPermissions" ? "this run can change any file and run any command without asking" : null;

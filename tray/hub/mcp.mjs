@@ -82,6 +82,8 @@ export function runtimeOf(env = process.env) {
   if (env.CLAUDE_CONFIG_DIR || env.CLAUDECODE) return "claude";
   if (env.CODEX_HOME) return "codex";
   if (env.GROK_HOME || env.GROK_API_KEY) return "grok";
+  // Antigravity precedes Gemini so an Antigravity session with GEMINI_API_KEY still identifies as Antigravity (AGY18).
+  if (env.ANTIGRAVITY_AGENT || env.ANTIGRAVITY_APP_DATA_DIR || env.ANTIGRAVITY_CONVERSATION_ID) return "antigravity";
   if (env.GEMINI_CLI || env.GEMINI_API_KEY) return "gemini";
   return "agent";
 }
@@ -101,7 +103,7 @@ const range = { type: "string", enum: RANGES, description: "How far back." };
 // engine's allow list so a client sees the fields; the engine refuses any other field whatever a client sends.
 const OFF_UNTIL = "Jobs an agent adds stay off until the operator approves them in Minion's window.";
 const jobId = { type: "string", description: "A job id such as j7, from schedule_list." };
-const agentArg = { type: "object", properties: { cli: { type: "string", enum: ["claude", "grok"] }, account: { type: "string", description: "An account id of that CLI's provider. Omit for the CLI's own login." }, model: { type: "string", maxLength: 60 } }, required: ["cli"], additionalProperties: false };
+const agentArg = { type: "object", properties: { cli: { type: "string", enum: ["claude", "grok", "agy"] }, account: { type: "string", description: "An account id of that CLI's provider. Omit for the CLI's own login." }, model: { type: "string", maxLength: 60 } }, required: ["cli"], additionalProperties: false };
 const whenArg = { type: "object", description: "kind once {at: local YYYY-MM-DDTHH:MM}, daily {time HH:MM}, weekly {time, days}, monthly or yearly {time, from YYYY-MM-DD}, or interval {everyMin, at least 60}; optional every, from, until or count. trigger and dates are refused.",
   properties: { kind: { type: "string", enum: ["once", "daily", "weekly", "monthly", "yearly", "interval"] }, at: { type: "string" }, time: { type: "string" }, days: { type: "array", items: { type: "string" } }, every: { type: "integer", minimum: 1 }, from: { type: "string" }, until: { type: "string" }, count: { type: "integer", minimum: 1 }, everyMin: { type: "integer", minimum: 60 } }, required: ["kind"], additionalProperties: false };
 const jobFields = { name: { type: "string", maxLength: 60 }, project: { type: "string", description: "A project id registered in Minion (see schedule_list or the Scheduler page)." }, prompt: { type: "string", maxLength: 20000 }, agent: agentArg, timeoutMin: { type: "integer", minimum: 1, maximum: 240 }, when: whenArg };
@@ -129,7 +131,7 @@ export const TOOLS = [
     inputSchema: { type: "object", properties: { range, account }, required: ["range"], additionalProperties: false } },
   { name: "repos", description: "Repos by token use over a range: name, ~-path, last used, AI sessions, tokens (in, out, cache write, cache read) and the basis mark of the count.",
     inputSchema: { type: "object", properties: { range, account }, required: ["range"], additionalProperties: false } },
-  { name: "whoami", description: "Which login this agent runs as (from its inherited CLAUDE_CONFIG_DIR or CODEX_HOME), that account's usage levels (by the same `levels` lines), and the repo of the working directory with the accounts charged to it in the last 7 days.",
+  { name: "whoami", description: "Which login this agent runs as (from its inherited CLAUDE_CONFIG_DIR, CODEX_HOME or ANTIGRAVITY_*), that account's usage levels (by the same `levels` lines), and the repo of the working directory with the accounts charged to it in the last 7 days.",
     inputSchema: { type: "object", properties: { cwd: { type: "string", description: "A directory. Defaults to this process's own." } }, additionalProperties: false } },
   { name: "records", description: `Notes, events, usage and pages other processes and the browser reported to Minion, each wrapped as {src, kind, subj, t, untrusted: true, p}. kind "tabs" (or "browser.tabs") asks the Browser plugin for each browser profile's open AI-site tabs, one record per profile (subj profile:<id>, with its label), stale: true when over 15 minutes old, and nothing when that plugin is off; "browser.signin" gives where each profile was last seen signed in. Neither is returned when no kind is given. ${DATA}`,
     inputSchema: { type: "object", properties: { kind: { type: "string", enum: ["note", "event", "usage", "page", "tabs", "browser.tabs", "browser.signin"] }, subject: { type: "string" }, since: { type: "string", description: "ISO time." }, limit: { type: "integer", minimum: 1, maximum: 200 } }, additionalProperties: false } },
@@ -165,7 +167,7 @@ async function viaHub(name, args, ctx) {
   else if (name === "schedule_progress" || name === "schedule_result") body = { ...body, cwd: ctx.cwd ?? process.cwd() };
   let timeoutMs;
   if (name.startsWith("browser_") && BROWSER_SHORT.includes(name.slice(8))) { op = "browser_act"; body = { tool: name.slice(8), args: args ?? {}, pid: ctx.pid ?? process.pid }; timeoutMs = BROWSER_ACT_MS; }
-  const env = name === "whoami" ? Object.fromEntries(["CLAUDE_CONFIG_DIR", "CODEX_HOME"].filter((k) => own[k]).map((k) => [k, own[k]])) : undefined;
+  const env = name === "whoami" ? Object.fromEntries(["CLAUDE_CONFIG_DIR", "CODEX_HOME", "ANTIGRAVITY_AGENT", "ANTIGRAVITY_APP_DATA_DIR", "ANTIGRAVITY_CONVERSATION_ID"].filter((k) => own[k]).map((k) => [k, own[k]])) : undefined;
   try {
     return await askHub(sock, { op, args: body, src, env }, timeoutMs ? { timeoutMs } : undefined);
   } catch (e) {

@@ -38,7 +38,7 @@ export function parseNewSession(text) {
   return f ? { id: f[0], name: f[1], created: f[2], pane: f[3], pid: f[4] } : { id: null, name: null, created: null, pane: null, pid: null };
 }
 
-const AG3_CMDS = new Set(["claude", "codex", "gemini", "grok"]);
+const AG3_CMDS = new Set(["claude", "codex", "gemini", "grok", "agy", "antigravity"]);
 
 // Listing helper the editor calls (via tmuxSessions). Two panes, project `/p`: keep the session whose cwd is `/p`.
 export function parseTmuxPanes(text) {
@@ -61,10 +61,12 @@ export function parseTmuxPanes(text) {
   return out;
 }
 
-// The agent a pane runs (its command's base name), or null when it is not one of the four the sessions list offers.
+// The agent a pane runs (its command's base name), or null when it is not one of the known agent CLIs.
+// Homebrew's `agy` symlink resolves to `antigravity`, so tmux may report either; normalize both to "agy" (AGY15).
 export function agentCli(command) {
   const base = String(command || "").trim().split(/\s+/)[0].split("/").pop();
-  return AG3_CMDS.has(base) ? base : null;
+  if (!AG3_CMDS.has(base)) return null;
+  return base === "antigravity" ? "agy" : base;
 }
 
 export function agentsFromPanes(panes, realpath = (p) => p) {
@@ -91,13 +93,15 @@ export function attachSendKeys(paneId, prompt) {
 // ---- the agent CLIs and how each is started (moved from scheduler/command.mjs; E80 S2 adds the interactive start) ----
 const MODES_CLAUDE = ["default", "acceptEdits", "auto", "bypassPermissions", "manual", "dontAsk", "plan"];
 const MODES_GROK = MODES_CLAUDE.filter((m) => m !== "manual");
+const MODES_AGY = ["default", "plan", "accept-edits", "auto", "bypassPermissions"];
 const SAFE = /^[A-Za-z0-9_\/.:=@%+,-]+$/;
 export const quote = (s) => (SAFE.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`);
 
-// seen: `--help` on 2026-12-12 (spec SC2). A row is turned on by adding its build after its --help is read.
+// seen: `--help` on 2026-12-12 (spec SC2) and `agy --help` (1.5.30, spec AGY16). A row is turned on by adding its build after its --help is read.
 export const CLIS = {
   claude: { supported: true, provider: "claude", envKey: "CLAUDE_CONFIG_DIR", modes: MODES_CLAUDE },
   grok: { supported: true, provider: "grok", envKey: "GROK_HOME", modes: MODES_GROK },
+  agy: { supported: true, provider: "antigravity", envKey: null, modes: MODES_AGY },
   codex: { supported: false, reason: "codex is unsupported until its headless command is verified (its native binary was missing when checked)" },
   gemini: { supported: false, reason: "gemini is unsupported until verified (it was not installed when checked)" },
   minimax: { supported: false, reason: "minimax is unsupported in v1 (it would need a stored key handed to a plugin)" },
@@ -141,7 +145,7 @@ export function buildInteractive({ cli, project, account, home = process.env.HOM
     const mcp = writeMcpMinionJson(dataDir, minionBin === undefined ? defaultMinionBin() : minionBin);
     if (mcp) args.push("--mcp-config", mcp);
   }
-  const loginHome = account?.launchEnv?.[c.envKey];
+  const loginHome = c.envKey ? account?.launchEnv?.[c.envKey] : null;
   const env = typeof loginHome === "string" && loginHome ? { [c.envKey]: loginHome } : {};
   return { cmd: cli, args, env, cwd: expandHome(project.path, home) };
 }

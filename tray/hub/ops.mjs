@@ -182,13 +182,30 @@ const OPS = {
     // The login's identity key stays in this function; only the provider and the matched account leave.
     let login = null;
     let account = null;
-    for (const [provider, file] of loginFiles(env, home)) {
-      const identity = identityFromFile(provider, readJson(file));
-      if (!identity) continue;
+    // AGY19: when an Antigravity env var is set, check Antigravity first; otherwise check ~/.gemini/antigravity-cli last
+    // so it never overrides another CLI's active login. Never reads tokens or .db files.
+    const agyEnv = Boolean(env.ANTIGRAVITY_AGENT || env.ANTIGRAVITY_APP_DATA_DIR || env.ANTIGRAVITY_CONVERSATION_ID);
+    const agyLoginDir = env.ANTIGRAVITY_APP_DATA_DIR || path.join(home, ".gemini", "antigravity-cli");
+    const checkAgy = async () => {
+      if (!fs.existsSync(agyLoginDir)) return false;
       let mine = null;
-      for (const a of accounts) if (a.provider === provider && (await identityOf(a)) === identity) { mine = a; break; }
-      if (!login || mine) { login = { provider, source: tilde(path.dirname(file), home) }; account = mine ?? null; }
-      if (mine) break;
+      for (const a of accounts) {
+        if (a.provider === "antigravity" && (await identityOf(a, { agyDir: agyLoginDir })) === "agy") { mine = a; break; }
+      }
+      login = { provider: "antigravity", source: tilde(agyLoginDir, home) };
+      account = mine ?? null;
+      return true;
+    };
+    if (!(agyEnv && await checkAgy())) {
+      for (const [provider, file] of loginFiles(env, home)) {
+        const identity = identityFromFile(provider, readJson(file));
+        if (!identity) continue;
+        let mine = null;
+        for (const a of accounts) if (a.provider === provider && (await identityOf(a)) === identity) { mine = a; break; }
+        if (!login || mine) { login = { provider, source: tilde(path.dirname(file), home) }; account = mine ?? null; }
+        if (mine) break;
+      }
+      if (!login && !agyEnv) await checkAgy();
     }
     const lines = levelsNow(levels);
     const withLevels = account ? usageOf([account], live, now, lines).out[0] : null;

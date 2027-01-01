@@ -90,6 +90,49 @@ export function parseGeminiDoc(doc, cwd) {
   return out;
 }
 
+// ---- Antigravity: read_file tool_calls on <dir>/<skill>/SKILL.md (AGY14) ----
+// agy 1.5.30 stores tc.args.Path as a JSON-encoded string literal ('"/path/.../SKILL.md"'); unwrap before matching.
+function unwrapAgyPath(raw) {
+  let p = String(raw);
+  if (p.length >= 2 && p.startsWith('"') && p.endsWith('"')) {
+    try {
+      const parsed = JSON.parse(p);
+      p = typeof parsed === "string" ? parsed : p.slice(1, -1);
+    } catch {
+      p = p.slice(1, -1);
+    }
+  }
+  return p;
+}
+export function parseAgyLine(d, st) {
+  if (d?.type !== "PLANNER_RESPONSE" || !Array.isArray(d.tool_calls)) return [];
+  const ms = Date.parse(d.created_at);
+  if (Number.isNaN(ms)) return [];
+  const out = [];
+  for (const tc of d.tool_calls) {
+    if (tc?.name !== "read_file" || typeof tc.args?.Path !== "string") continue;
+    const m = /\/([^/]+)\/SKILL\.md$/i.exec(unwrapAgyPath(tc.args.Path));
+    if (!m) continue;
+    const skill = m[1];
+    out.push({ id: `a:${st.convId}:${skill}`, ms, skill, cwd: st.cwd ?? "", model: "antigravity" });
+  }
+  return out;
+}
+
+function readAgyHistory(dir) {
+  const map = new Map();
+  let text = "";
+  try { text = fs.readFileSync(path.join(dir, "history.jsonl"), "utf8"); } catch { return map; }
+  for (const line of text.split("\n")) {
+    if (!line || !line.includes("conversationId")) continue;
+    let d; try { d = JSON.parse(line); } catch { continue; }
+    if (typeof d?.conversationId === "string" && d.conversationId && typeof d.workspace === "string" && path.isAbsolute(d.workspace)) {
+      map.set(d.conversationId, d.workspace);
+    }
+  }
+  return map;
+}
+
 // ---- reading ----
 // Calls fn(line, startOffset) for each whole line from `off`; returns the offset after the last whole line read.
 function eachLine(file, off, size, fn) {
@@ -214,6 +257,44 @@ export function scanLedger({ roots, known, state, now = Date.now() }) {
     const cwd = Object.keys(map).find((p) => map[p] === project) ?? `/gemini/${project}`;
     for (const x of parseGeminiDoc(doc, cwd)) events.push(x);
     e.off = s.size; e.mt = s.mtimeMs;
+  }
+
+  if (roots.agy) {
+    const hist = readAgyHistory(roots.agy);
+    const brain = path.join(roots.agy, "brain");
+    let convs = [];
+    try { convs = fs.readdirSync(brain, { withFileTypes: true }); } catch { /* none */ }
+    for (const ent of convs) {
+      if (!ent.isDirectory() || ent.name.startsWith(".")) continue;
+      const convId = ent.name;
+      const file = path.join(brain, convId, ".system_generated", "logs", "transcript.jsonl");
+      let s; try { s = fs.statSync(file); } catch { continue; }
+      const e = st(file);
+      note("antigravity", s.mtimeMs);
+      if (e.off > s.size) { e.off = 0; delete e.parent; delete e.seen; }
+      if (e.off === s.size) continue;
+      files++;
+      const seen = new Set(e.seen ?? []);
+      const ctx = { convId, cwd: hist.get(convId) || (e.parent ? hist.get(e.parent) || "" : "") };
+      e.off = eachLine(file, e.off, s.size, (line) => {
+        if (!ctx.cwd && !e.parent && line.includes("sender=") && line.includes("SYSTEM_MESSAGE")) {
+          let d; try { d = JSON.parse(line); } catch { return; }
+          if (d?.type === "SYSTEM_MESSAGE") {
+            const m = /\bsender=([A-Za-z0-9._-]+)/.exec(typeof d.content === "string" ? d.content : line);
+            if (m) { e.parent = m[1]; ctx.cwd = hist.get(m[1]) || ""; }
+          }
+          return;
+        }
+        if (!line.includes("SKILL.md")) return;
+        let d; try { d = JSON.parse(line); } catch { return; }
+        for (const x of parseAgyLine(d, ctx)) {
+          if (seen.has(x.skill)) continue;
+          seen.add(x.skill);
+          events.push(x);
+        }
+      });
+      if (seen.size) e.seen = [...seen];
+    }
   }
   return { events, files };
 }

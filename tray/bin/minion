@@ -121,6 +121,9 @@ Grok (add to ~/.grok/config.toml):
 
 Gemini (add to the "mcpServers" object in ~/.gemini/settings.json):
   "minion": { "command": "${tomlCmd}", "args": ${tomlArgs} }
+
+Antigravity CLI (run once, or add to "mcpServers" in ~/.gemini/config/mcp_config.json):
+  agy mcp add minion -- ${invoke} mcp
 `);
 } else {
   process.stderr.write("usage: minion mcp | minion browser <tool> | minion host --browser <name> | minion install --agents | minion install --browser <name>\n");

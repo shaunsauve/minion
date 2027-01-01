@@ -3,7 +3,7 @@
 **Minion tracks your agentic workflow.**
 
 A macOS menu-bar app that shows how much of each AI plan you have left: Claude, ChatGPT,
-Gemini, Grok and MiniMax. One click on the icon is a glance at the usage limits of the logins
+Gemini, Grok, MiniMax and Antigravity (`agy`). One click on the icon is a glance at the usage limits of the logins
 you have signed in. Open the window for per-account and per-project history, the skills each
 agent has available, and alerts when a plan runs low.
 
@@ -43,6 +43,7 @@ The screenshots use sample data.
   - Gemini CLI
   - Grok CLI
   - MiniMax (an API key you register in Minion)
+  - Antigravity CLI (`agy`)
 
 ## Install
 
@@ -107,9 +108,13 @@ analytics and no telemetry.
 
 - The sign-in files and keychain items your agent CLIs already keep (for example `~/.claude`,
   `~/.claude-domains/*`, `~/.codex/auth.json`, `~/.grok/auth.json`, `~/.gemini/oauth_creds.json`),
-  to learn which account each login is and to ask the provider how much quota is left.
+  to learn which account each login is and to ask the provider how much quota is left. For
+  Antigravity CLI (`agy`), Minion runs `agy usage --json` directly and never reads Antigravity
+  OAuth tokens, Keychain items, or SQLite `.db` files.
 - The agents' local usage records and skill folders (`~/.claude/skills`, `~/.codex/skills`,
-  `~/.gemini/skills`, `~/.grok/skills`) to count tokens per project and list skills.
+  `~/.gemini/skills`, `~/.grok/skills`, `~/.agents/skills`, `~/.gemini/config/skills`, and
+  Antigravity transcripts and built-in skills under `~/.gemini/antigravity-cli`) to count tokens
+  per project and list skills.
 - Folders you approve as projects, to count files and lines.
 
 **The only network traffic** is each provider's own usage and sign-in-refresh endpoints

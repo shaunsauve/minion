@@ -594,7 +594,7 @@ function fillForm(s) {
 }
 function fillAccounts(val) {
   const cli = data.clis.find((c) => c.cli === $("cli").value);
-  const want = { claude: "claude", grok: "grok" }[cli?.cli];
+  const want = cli?.provider;
   fill($("account"), [["", "default login"], ...data.accounts.filter((a) => !want || a.provider === want).map((a) => [a.id, a.name])], val ?? "");
 }
 function fillModes(val, { create = false } = {}) {
