@@ -20,11 +20,11 @@ cask "minion" do
   app "Minion.app"
 
   zap trash: [
+    "~/.config/iahp-usage",
+    "~/.minion",
     "~/Library/Application Support/Minion",
     "~/Library/Application Support/minion-watch",
     "~/Library/Logs/Minion",
-    "~/.minion",
-    "~/.config/iahp-usage",
   ]
 
   caveats <<~EOS
