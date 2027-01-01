@@ -5997,7 +5997,7 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 **Readiness:** Phase 1 done. Phase 2 is blocked on notarize (operator Apple Developer).
 
 ## E87 — Antigravity across every Minion surface, verified live
-**Asked 2027-01-01:** *"I'd like you to augment minion and verify it works with antigravity as well"* · **Priority:** now · **Status:** in progress · **Stream:** antigravity · **FROM:** T-AGY-FULL.
+**Asked 2027-01-01:** *"I'd like you to augment minion and verify it works with antigravity as well"* · **Priority:** now · **Status:** done · **Stream:** antigravity · **FROM:** T-AGY-FULL. Spec `3f8b21e9`, code `41effa36` + `d2eb62d0`, review fix `01c7d835`, `A429`–`A437` PASS `bc2ebbac` (supersedes `A394`).
 
 **Intent.** Antigravity (`agy` CLI) works as a first-class provider and agent harness across every surface Minion ships — Usage/Glance/Accounts, Session History & Projects token accounting, Live Sessions (Activity), Skills, Scheduler, Browser side panel, and Hub/MCP — verified live against the real `agy 1.5.30` installed on this Mac.
 
@@ -6015,4 +6015,4 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 
 **Proposed, not built:** multi-account Antigravity homes (agy has no per-account home env var) · Antigravity in-app OAuth sign-in flow · opening `conversations/<id>.db` or `conversation_summaries.db` · Antigravity Desktop IDE log parsing · Recently Ended for non-Claude harnesses · Antigravity renewal signals.
 
-**Readiness:** framing complete; dispatching `/architect` for spec, then `/qa criteria`, then `/coder` slices and independent `/qa accept`.
+**Readiness:** done (`A429`–`A437` 9/9 PASS `bc2ebbac`, live isolated Electron sandbox against real `agy 1.5.30`; review fixes `01c7d835`).
