@@ -35,11 +35,15 @@ const setWindowTable = (cards) => {
   for (const c of cards ?? []) for (const w of c.windows ?? []) if (!t.has(w.key)) t.set(w.key, w);
   WIN_TABLE = t;
 };
-const periodOf = (key) => WIN_TABLE.get(key)?.periodMs ?? null;
+const GROUP_SEP = " \u00b7 ";
+const baseSlot = (key) => { const i = typeof key === "string" ? key.lastIndexOf(GROUP_SEP) : -1; return i >= 0 ? key.slice(i + GROUP_SEP.length) : key; };
+const groupPrefix = (key) => { const i = typeof key === "string" ? key.lastIndexOf(GROUP_SEP) : -1; return i >= 0 ? key.slice(0, i + GROUP_SEP.length) : ""; };
+const winEntry = (key) => WIN_TABLE.get(key) ?? (typeof key === "string" && key.includes(GROUP_SEP) ? WIN_TABLE.get(baseSlot(key)) : undefined);
+const periodOf = (key) => winEntry(key)?.periodMs ?? null;
 const windowClass = (key, resetsAt, now) => {
   const period = periodOf(key);
   if (period) return period <= DAY_MS ? "short" : "week";
-  if (WIN_TABLE.get(key)?.class === "week") return "week";
+  if (winEntry(key)?.class === "week") return "week";
   return resetsAt - now > DAY_MS ? "week" : "short";
 };
 // project: repeat the period past the known next reset. Only a week window projects (Anthropic's weekly reset is fixed); a short window's
@@ -61,7 +65,7 @@ const expiryAt = (login, now, end) => ((login?.state === "expires" || login?.sta
 // Operator, 2026-12-10: "plot on the graph very lightly an optimally efficient use curve, i.e. to use 100% in a given week", so "at a glance
 // you can see if you're behind or ahead on usage". The even-pace line runs from 100% left at a window's start (reset - period) to 0% at its
 // reset. A listed week-class window with no period (Grok's two meters) is its weekly pool, so it paces over a week.
-const paceMs = (key) => periodOf(key) ?? (WIN_TABLE.get(key)?.class === "week" ? 7 * DAY_MS : null);
+const paceMs = (key) => periodOf(key) ?? (winEntry(key)?.class === "week" ? 7 * DAY_MS : null);
 // ends: the reset times that close each cycle (past ones the data knows, then the next, then the repeats). One segment [t0, left0, t1, left1]
 // per cycle, clipped to [from, end] and cut off at stop (the week reset that resets a short window early); a cycle outside draws nothing.
 // stop: the week reset(s) that cut a short window's cycle (a number or a list); a wedge ends at the first one after its start. A wedge starts where the
@@ -130,8 +134,13 @@ function shortCycles(known, weeks, period, from, end) {
 }
 // R13: an account's short window cannot be spent while its week is gone. A series is [[t, left, ...]] segments; each short sample is drawn at 0
 // when the nearest week sample at or before it (in any of weekSegs) is at 0 (rounded display 0, left < 0.5). Samples are copied, history is not rewritten.
-function capShortSeries(shortSegs, weekSegs) {
-  const wk = weekSegs.flat().sort((a, b) => a[0] - b[0]);
+// When `shortKey` is given and `weekSegs` is a keyed object ({ [key]: segs }), only week keys with the same "<group> · " prefix cap it.
+function capShortSeries(shortSegs, weekSegs, shortKey) {
+  const pfx = shortKey !== undefined ? groupPrefix(shortKey) : null;
+  const segs = pfx !== null && weekSegs && !Array.isArray(weekSegs)
+    ? Object.entries(weekSegs).filter(([k]) => groupPrefix(k) === pfx).flatMap(([, s]) => s)
+    : weekSegs;
+  const wk = (segs ?? []).flat().sort((a, b) => a[0] - b[0]);
   const zeroAt = (t) => { let last = null; for (const p of wk) { if (p[0] > t) break; last = p; } return last !== null && last[1] < 0.5; };
   return shortSegs.map((seg) => seg.map((p) => (p[1] > 0 && zeroAt(p[0]) ? [p[0], 0, ...p.slice(2)] : p)));
 }
@@ -206,17 +215,19 @@ export function sparkWindows(hist, to, wins = [], login = null) {
       .map((seg) => seg.filter(([t]) => t >= from && t <= to).map(([t, used]) => [t, Math.max(0, 100 - used)]))
       .filter((seg) => seg.length);
     const period = paceMs(key);
-    const weekFut = weeks.flatMap((w) => futureResets(w.resetsAt, null, to, end));
+    const pfx = groupPrefix(key);
+    const sameWeeks = weeks.filter((w) => groupPrefix(w.key) === pfx);
+    const weekFut = sameWeeks.flatMap((w) => futureResets(w.resetsAt, null, to, end));
     const weekAt = Math.min(Infinity, ...weekFut);
     let own, ends, stops = Infinity;
     if (cls === "short") {
-      const weekKeys = weeks.map((w) => w.key);
+      const weekKeys = sameWeeks.map((w) => w.key);
       const weekPast = weekKeys.flatMap((k) => pastResets(hist?.[k] ?? [], from, to));
       const cyc = shortCycles([...pastResets(hist?.[key] ?? [], from, to), ...(next > to && !weekFut.some((t) => t < next) ? [next] : [])],[...weekPast, ...weekFut], period, from, end);
       own = cyc.resets.filter((t) => t > to && t <= end);
       ends = cyc.ends;
       stops = [...weekPast, ...weekFut];
-      // R13: a short sample taken while the week was at 0 is drawn at 0.
+      // R13: a short sample taken while the week (in the same group, if prefixed) was at 0 is drawn at 0.
       const weekKept = weekKeys.flatMap((k) => (hist?.[k] ?? []).map((seg) => seg.filter(([t]) => t <= to).map(([t, used]) => [t, Math.max(0, 100 - used)])));
       kept = capShortSeries(kept, weekKept);
     } else {
@@ -263,4 +274,4 @@ export function shortUse(hist, wins = [], to, spanMs = 5 * 3600e3) {
   return { from, to, points: pts.map(([t, u]) => [t, Math.round(u * 100) / 100]), rise: Math.round(rise * 100) / 100 };
 }
 
-export { shortCycles, capShortSeries, pastResets, paceMs, paceSegments, paceEnds, paceLeft, windowClass, periodOf, setWindowTable, futureResets, resetPlan, expiryAt };
+export { shortCycles, capShortSeries, pastResets, paceMs, paceSegments, paceEnds, paceLeft, windowClass, periodOf, setWindowTable, futureResets, resetPlan, expiryAt, baseSlot, groupPrefix };

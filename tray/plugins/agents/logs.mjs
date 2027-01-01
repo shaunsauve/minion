@@ -63,7 +63,7 @@ export function claudeLastAt(tail, fallback) {
 // moves every default, but CLAUDE_CONFIG_DIR / CODEX_HOME / XDG_DATA_HOME would still name real folders (T-SANDBOX-LEAKS).
 export const sandboxedEnv = (env = process.env) => {
   if (!env.MINION_DATA_DIR) return env;
-  const { CLAUDE_CONFIG_DIR, CODEX_HOME, XDG_DATA_HOME, ...rest } = env;
+  const { CLAUDE_CONFIG_DIR, CODEX_HOME, XDG_DATA_HOME, ANTIGRAVITY_APP_DATA_DIR, ...rest } = env;
   return rest;
 };
 
@@ -145,6 +145,7 @@ const lastModel = (tail, pick) => {
 };
 const claudePick = Object.assign(/"type":"assistant"/, { get: (r) => r?.message?.model });
 const codexPick = Object.assign(/"turn_context"/, { get: (r) => r?.payload?.model });
+const agyPick = Object.assign(/"PLANNER_RESPONSE"/, { get: (r) => (r?.type === "PLANNER_RESPONSE" ? r.model : "") });
 
 // pi names a session folder after its cwd: the leading "/" dropped, "/" "\" ":" turned into "-", wrapped in "--" ("/Users/u/src/p" -> "--Users-u-src-p--").
 export const piDirName = (cwd) => "--" + cwd.replace(/^[/\\]/, "").replace(/[/\\:]/g, "-") + "--";
@@ -167,9 +168,10 @@ function agyHistory(dir) {
   return rows;
 }
 // The model an Antigravity CLI process runs, from log/: an ACP server's log carries its pid (acp-server-<time>-<pid>.log), an interactive start's is
-// cli-<local time>.log, the newest at or before the process start. Only a "model <id>" mention is read (the last one); nothing else of the log.
+// cli-<local time>.log, the newest at or before the process start. Matches both legacy "model <id>" and agy 1.5.30 label="..." lines (last match).
 const agyModelRe = /\bmodel ([A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9.]+)+)/;
-function agyModel(dir, proc) {
+const agyLabelRe = /Propagating selected model override to backend:\s*label="([^"]+)"/;
+export function agyModel(dir, proc) {
   if (!proc) return "";
   const names = dirs(path.join(dir, "log"));
   let pick = null;
@@ -182,11 +184,22 @@ function agyModel(dir, proc) {
       const t = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime();
       if (t <= proc.started + 10_000 && t > best) { best = t; pick = n; }
     }
+    if (!pick) {
+      let bestMt = -1;
+      for (const n of names) {
+        if (!/^cli-.*\.log$/.test(n)) continue;
+        const st = stat(path.join(dir, "log", n));
+        if (st?.isFile() && (!proc.started || st.mtimeMs <= proc.started + 10_000) && st.mtimeMs > bestMt) { bestMt = st.mtimeMs; pick = n; }
+      }
+    }
   }
   if (!pick) return "";
   const file = path.join(dir, "log", pick);
   let model = "";
-  for (const l of readTail(file, stat(file)?.size ?? 0).split("\n")) { const m = agyModelRe.exec(l); if (m) model = m[1]; }
+  for (const l of readTail(file, stat(file)?.size ?? 0).split("\n")) {
+    const m = agyLabelRe.exec(l) ?? agyModelRe.exec(l);
+    if (m) model = m[1];
+  }
   return model;
 }
 
@@ -314,16 +327,20 @@ export function candidates(root, cwds, sinceMs, proc = null) {
     }
   } else if (root.family === "agy") {
     // history.jsonl: one line per prompt; only workspace, timestamp and conversationId are kept (the prompt text, `display`, is never read out of the
-    // parsed line). A conversation's activity is the mtime of conversations/<id>.db and its -wal; the db itself is never opened.
+    // parsed line). Activity mtime is max(db, db-wal, transcript.jsonl); .db is never opened. Model comes from transcript PLANNER_RESPONSE first, then agyModel.
     const first = new Map(); // conversationId -> earliest prompt time seen in the tail, for the conversations whose workspace is one of cwds
     for (const h of agyHistory(root.dir)) if (cwdSet.has(h.workspace) && (!first.has(h.id) || h.timestamp < first.get(h.id))) first.set(h.id, h.timestamp);
     for (const [id, startMs] of first) {
       const db = path.join(root.dir, "conversations", `${id}.db`);
       const st = stat(db);
-      if (!st?.isFile()) continue;
-      const mtime = Math.max(st.mtimeMs, stat(`${db}-wal`)?.mtimeMs ?? 0);
+      const walSt = stat(`${db}-wal`);
+      const transcript = path.join(root.dir, "brain", id, ".system_generated", "logs", "transcript.jsonl");
+      const trSt = stat(transcript);
+      if (!st?.isFile() && !trSt?.isFile()) continue;
+      const mtime = Math.max(st?.isFile() ? st.mtimeMs : 0, walSt?.isFile() ? walSt.mtimeMs : 0, trSt?.isFile() ? trSt.mtimeMs : 0);
       if (mtime < sinceMs) continue;
-      keep({ file: db, mtime, startMs, model: agyModel(root.dir, proc) });
+      const model = (trSt?.isFile() ? lastModel(readTail(transcript, trSt.size), agyPick) : "") || agyModel(root.dir, proc);
+      keep({ file: db, mtime, startMs, model });
     }
   } else if (root.family === "gemini") {
     const projects = json(path.join(root.dir, "projects.json"))?.projects ?? {};

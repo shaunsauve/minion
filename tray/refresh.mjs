@@ -14,7 +14,7 @@ export function shouldSendGlance({ shown, destroyed }) {
 // The lines are the operator's (Settings, Appearance; 20 and 10 by default) and arrive as `levels` {warn, bad}.
 import { DEFAULTS as APPEARANCE, levelOf } from "./appearance.mjs";
 import { newestFetchedIncluded } from "./history/store.mjs";
-import { windowClass } from "./sparkspan.mjs";
+import { groupPrefix, windowClass } from "./sparkspan.mjs";
 export { levelOf };
 
 // R8: empty-ok Grok (unified Bot + billing down) is not a new week measurement. Keep last-good
@@ -44,19 +44,18 @@ const toWindows = (w, levels, now = Date.now()) => capShort(Object.entries(w ?? 
   return { key, left, resetsAt: Number.isNaN(ms) ? null : ms, level: levelOf(left, levels), ...(levels && levels.warn !== APPEARANCE.warn ? { warnAt: levels.warn } : {}), ...(parts ? { parts } : {}) };
 }), levels, now);
 
-// R13 (docs/specs/minion-glance.md): a short window (5h) cannot be spent while its account's week is used up. While any week-class window of the same
-// list shows 0% left (rounded: left < 0.5) the short window shows 0 and the level that goes with it; its own number stays as `own` with
-// `capped: true` for the hint ("5h 100% on its own; the week is used up"). Stored history is not rewritten; a list with no week window is unchanged.
-// R13a (operator 2026-12-15: "when an account that has a 5h window has exceeded its weekly, then the 5h window refreshes only once the weekly
-// refreshes"): while the week is used up, every short window also resets when the week does: `resetsAt` becomes the week's reset (its own stays
-// as `ownResetsAt`, `weekBound: true`), so "resets …" and its countdown name the time usage really comes back. Only plans with a sub-week window.
-function capShort(ws, levels, now) {
+// R13/R13a (docs/specs/minion-glance.md, minion-antigravity.md AGY3): a short window cannot be spent while its week is used up.
+// For multi-group keys ("<group> · <slot>"), capping is scoped to the same "<group> · " prefix; unprefixed keys keep account-wide capping.
+export function capShort(ws, levels, now) {
   const used = (w) => Math.round(w.left) === 0; // the displayed 0
   const spent = ws.filter((w) => windowClass(w.key, w.resetsAt, now) === "week" && used(w));
   if (!spent.length) return ws;
-  const weekReset = Math.max(...spent.map((w) => w.resetsAt ?? 0)) || null;
   return ws.map((w) => {
     if (windowClass(w.key, w.resetsAt, now) !== "short") return w;
+    const pfx = groupPrefix(w.key);
+    const matching = spent.filter((s) => groupPrefix(s.key) === pfx);
+    if (!matching.length) return w;
+    const weekReset = Math.max(...matching.map((s) => s.resetsAt ?? 0)) || null;
     const capped = used(w) ? w : { ...w, left: 0, level: levelOf(0, levels), own: w.left, capped: true };
     return weekReset && (w.resetsAt == null || weekReset > w.resetsAt) ? { ...capped, resetsAt: weekReset, ownResetsAt: w.resetsAt, weekBound: true } : capped;
   });

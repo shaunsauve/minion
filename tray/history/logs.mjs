@@ -24,7 +24,7 @@ const UPGRADE_TRIES = 3;          // R18: upgrade passes a rewritten file may fa
 const SYNTHETIC_MODEL = "<synthetic>";
 const RANK = { k: 0, l: 1, o: 2 };
 // Account providers by log family: Codex logs belong to a ChatGPT account.
-const KIND_PROVIDER = { claude: "claude", codex: "chatgpt", grok: "grok", gemini: "gemini" };
+export const KIND_PROVIDER = { claude: "claude", codex: "chatgpt", grok: "grok", gemini: "gemini", agy: "antigravity" };
 
 const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return null; } };
 const exists = (p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } };
@@ -64,7 +64,7 @@ export function defaultRoots(home = os.homedir(), env = sandboxedEnv()) {
     seen.add(key);
     return true;
   });
-  const base = { claude: dirs, codex: env.CODEX_HOME || path.join(home, ".codex"), grok: path.join(home, ".grok"), gemini: path.join(home, ".gemini"), home };
+  const base = { claude: dirs, codex: env.CODEX_HOME || path.join(home, ".codex"), grok: path.join(home, ".grok"), gemini: path.join(home, ".gemini"), agy: path.join(home, ".gemini", "antigravity-cli"), home };
   const file = process.env.MINION_LOG_ROOTS;
   return { ...base, ...(file ? readJson(file) ?? {} : {}) };
 }
@@ -251,7 +251,7 @@ export async function scan(accounts, cliLogins, opts = {}) {
   const over = () => performance.now() - t0 > budget;
   const home = opts.roots?.home ?? os.homedir();
   // Given roots replace the defaults whole: a family left out is not read, so a fixture never reaches a real log folder.
-  const roots = opts.roots ? { claude: [], codex: "", grok: "", gemini: "", ...opts.roots } : defaultRoots(home);
+  const roots = opts.roots ? { claude: [], codex: "", grok: "", gemini: "", agy: "", ...opts.roots } : defaultRoots(home);
   const dir = historyDir();
   const identity = opts.identityOf ?? realIdentityOf;
   const ids = await Promise.all(accounts.map((a) => Promise.resolve(identity(a)).catch(() => "")));
@@ -524,6 +524,78 @@ export async function scan(accounts, cliLogins, opts = {}) {
     return true;
   }
 
+  // Antigravity (AGY6-AGY7): brain/<convId>/.system_generated/logs/transcript.jsonl.
+  // Workspace resolves from history.jsonl (metadata only; display dropped, never opens .db) -> early SYSTEM_MESSAGE sender=<parentUuid> -> home.
+  let agyHist = null;
+  const agyWorkspaces = () => {
+    if (agyHist) return agyHist;
+    agyHist = new Map();
+    if (!roots.agy) return agyHist;
+    let raw = "";
+    try { raw = fs.readFileSync(path.join(roots.agy, "history.jsonl"), "utf8"); } catch { return agyHist; }
+    for (const line of raw.split("\n")) {
+      if (!line.includes('"conversationId"')) continue;
+      let r;
+      try { r = JSON.parse(line); } catch { continue; }
+      if (typeof r?.conversationId === "string" && r.conversationId && typeof r.workspace === "string" && ROOTED.test(r.workspace)) {
+        agyHist.set(r.conversationId, r.workspace);
+      }
+    }
+    return agyHist;
+  };
+  const agyParentFromHead = (file) => {
+    let fd;
+    try {
+      fd = fs.openSync(file, "r");
+      const buf = Buffer.allocUnsafe(256 * 1024);
+      const n = fs.readSync(fd, buf, 0, buf.length, 0);
+      const head = buf.toString("utf8", 0, n);
+      const lines = head.split("\n");
+      for (let i = 0; i < Math.min(lines.length, 12); i++) {
+        const l = lines[i];
+        if (!l.includes('"SYSTEM_MESSAGE"') || !l.includes("sender=")) continue;
+        let r = null;
+        try { r = JSON.parse(l); } catch { /* huge line truncated at head boundary */ }
+        const text = r?.type === "SYSTEM_MESSAGE" && typeof r.content === "string" ? r.content : l;
+        const m = /\bsender=([A-Za-z0-9_-]+)/.exec(text);
+        if (m) return m[1];
+      }
+    } catch { /* unreadable */ } finally { if (fd !== undefined) try { fs.closeSync(fd); } catch { /* closed */ } }
+    return "";
+  };
+  function agyJob(job) {
+    const st = entry(job);
+    const convId = job.convId;
+    const ws = agyWorkspaces();
+    let cwd = ws.get(convId) || "";
+    let sid = convId;
+    let sub = 0;
+    if (!cwd) {
+      if (st.parent === undefined && job.size > 0) st.parent = agyParentFromHead(job.file);
+      const parentWs = st.parent ? ws.get(st.parent) : "";
+      if (parentWs) { cwd = parentWs; sid = st.parent; sub = 1; }
+      else { cwd = home; }
+    }
+    const ident = roots.agy && fs.existsSync(roots.agy) ? "agy" : "";
+    const a = accountFor("antigravity", ident) ?? "cli:antigravity";
+    return readAppend(job, st, (line) => {
+      if (!line.includes('"PLANNER_RESPONSE"')) return true;
+      let r;
+      try { r = JSON.parse(line); } catch { return true; }
+      if (r?.type !== "PLANNER_RESPONSE") return true;
+      const ms = Date.parse(r.created_at);
+      const hasTokens = Number.isFinite(r.input_tokens) || Number.isFinite(r.output_tokens) || Number.isFinite(r.cache_read_tokens);
+      if (Number.isNaN(ms) || !hasTokens) return true;
+      const k = Number.isInteger(r.step_index) ? `a:${convId}:${r.step_index}` : `a:${convId}:t:${r.created_at}:${num(r.output_tokens)}`;
+      if (!isNew(k, ms)) return true;
+      if (st.seed !== undefined) { mark(k, ms); return true; }
+      if (!canResolve(cwd)) return false;
+      // agy 1.5.30 reports cache_read_tokens separately from input_tokens (AGY6).
+      charge({ k, ms, a, b: "l", cwd, s: sid, i: num(r.input_tokens), o: num(r.output_tokens), cw: 0, cr: num(r.cache_read_tokens), sub });
+      return true;
+    });
+  }
+
   const all = []; // every log file; a Grok session lists both of its files here
   for (const d of roots.claude ?? []) {
     for (const f of listFiles(path.join(d, "projects"), (n) => /^[^/]+\/[^/]+\.jsonl$/.test(n) || /^[^/]+\/[^/]+\/subagents\/[^/]+\.jsonl$/.test(n))) all.push({ ...f, dir: d, run: claudeJob, rewrite: false });
@@ -531,6 +603,18 @@ export async function scan(accounts, cliLogins, opts = {}) {
   for (const f of listFiles(roots.codex && path.join(roots.codex, "sessions"), (n) => /(^|\/)rollout-[^/]*\.jsonl$/.test(n))) all.push({ ...f, run: codexJob, rewrite: false });
   for (const f of listFiles(roots.grok && path.join(roots.grok, "sessions"), (n) => /^[^/]+\/[^/]+\/(usage\.json|updates\.jsonl)$/.test(n))) all.push({ ...f, run: grokJob, rewrite: f.file.endsWith("usage.json") });
   for (const f of listFiles(roots.gemini && path.join(roots.gemini, "tmp"), (n) => /^[^/]+\/chats\/session-[^/]*\.json$/.test(n))) all.push({ ...f, run: geminiJob, rewrite: true });
+  if (roots.agy) {
+    const brain = path.join(roots.agy, "brain");
+    let convs = [];
+    try { convs = fs.readdirSync(brain); } catch { /* none */ }
+    for (const convId of convs) {
+      const file = path.join(brain, convId, ".system_generated", "logs", "transcript.jsonl");
+      try {
+        const s = fs.statSync(file);
+        if (s.isFile()) all.push({ file, size: s.size, mt: s.mtimeMs, ino: s.ino, convId, run: agyJob, rewrite: false });
+      } catch { /* no transcript */ }
+    }
+  }
 
   // R18: the upgrade phase. Only cursors still upgrading run, oldest file first, and a cursor whose file is gone has
   // nothing left to mark. A pass that ends the phase still reports not done: the normal scan is the next pass.

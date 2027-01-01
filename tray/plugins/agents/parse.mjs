@@ -78,7 +78,7 @@ export const HARNESSES = [
   // The Antigravity CLI (operator, 2026-12-14): `agy` is a symlink to <Caskroom>/antigravity-cli/<ver>/antigravity, so argv[0] is either name. `agy acp` (an
   // editor's stdio server) runs conversations too. Its provider "antigravity" has its own icon (icons.js).
   { id: "agy", name: "Antigravity CLI", provider: "antigravity", bin: ["agy", "antigravity"], pkg: [] },
-  { id: "antigravity", name: "Antigravity", provider: null, bin: [], pkg: [], app: "/Applications/Antigravity.app/Contents/MacOS/" },
+  { id: "antigravity", name: "Antigravity", provider: "antigravity", bin: [], pkg: [], app: "/Applications/Antigravity.app/Contents/MacOS/" },
 ];
 const BY_BIN = new Map(HARNESSES.flatMap((h) => h.bin.map((b) => [b, h])));
 export const harnessById = (id) => HARNESSES.find((h) => h.id === id) ?? null;
@@ -87,7 +87,7 @@ const RUNNER = /^(node|nodejs|bun|deno|python[\d.]*)$/;
 // Background helpers the CLIs start for themselves are not AI sessions. A prompt that begins with one of these words would be missed (args cannot tell a
 // word from a subcommand); the words are chosen to make that rare.
 const HELPER_FLAGS = new Set(["--chrome-native-host", "--bg-spare", "--bg-pty-host", "--native-host", "--version", "-v"]);
-const HELPER_WORDS = new Set(["daemon", "bg-pty-host", "bg-spare", "mcp", "doctor", "login", "logout"]);
+const HELPER_WORDS = new Set(["daemon", "bg-pty-host", "bg-spare", "mcp", "doctor", "login", "logout", "usage"]);
 const base = (p) => p.slice(p.lastIndexOf("/") + 1).replace(/\.(m?js|cjs|py)$/, "");
 
 // -> a harness id (HARNESSES) or null. The program is argv[0], or the first script after a node-like runner (AG3). The basename must be exact:
@@ -119,7 +119,7 @@ export function agentOf(args) {
 // AG7: the program and its flags. A value is shown only after a flag known to take a setting, never a prompt (a path, a mode, a model, a worktree name),
 // and only when it looks like one (no spaces, no JSON); every other value, and every bare word, is an ellipsis, since it may be a prompt.
 // The home folder is shown as ~ (operator 2026-12-15: "whenever anything has been concatenated with ... hover should show full value").
-const SAFE_FLAGS = new Set(["--settings", "--permission-mode", "--model", "-m", "-w", "--worktree", "--add-dir", "--mcp-config", "--output-format", "--input-format", "--resume", "-r", "--profile", "-C", "--cd", "--sandbox", "-s", "--approval-mode", "--agent", "--config-dir", "--setting-sources", "--fallback-model"]);
+const SAFE_FLAGS = new Set(["--settings", "--permission-mode", "--model", "-m", "-w", "--worktree", "--add-dir", "--mcp-config", "--output-format", "--input-format", "--resume", "-r", "--profile", "-C", "--cd", "--sandbox", "-s", "--approval-mode", "--agent", "--config-dir", "--setting-sources", "--fallback-model", "--mode", "--conversation", "--project", "--effort"]);
 const SAFE_VALUE = /^[\w.\/~:@+,-]{1,200}$/;
 const tilde = (v, home) => (home && (v === home || v.startsWith(home + "/")) ? "~" + v.slice(home.length) : v);
 export function redactArgs(args, home = null) {
