@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Minion's Chocolatey package (T-RELEASE-0-5-CHOCO). The package installs the Windows build from the same GitHub release the
+     Mac downloads come from, so one version number covers both. -->
+<package xmlns="http://schemas.microsoft.com/packaging/2015/06/nuspec.xsd">
+  <metadata>
+    <id>minion</id>
+    <version>0.5.0</version>
+    <packageSourceUrl>https://github.com/snowcreeksoftware/minion</packageSourceUrl>
+    <owners>snowcreeksoftware</owners>
+    <title>Minion</title>
+    <authors>Snow Creek Software</authors>
+    <projectUrl>https://snowcreeksoftware.com/minion</projectUrl>
+    <iconUrl>https://raw.githubusercontent.com/snowcreeksoftware/minion/main/website/pages/assets/minion-icon.png</iconUrl>
+    <licenseUrl>https://github.com/snowcreeksoftware/minion/blob/main/LICENSE</licenseUrl>
+    <requireLicenseAcceptance>false</requireLicenseAcceptance>
+    <description>Minion tracks your agentic workflow: it shows how much of each AI plan you have left (Claude, ChatGPT, Gemini, Grok, MiniMax) on your own Mac, and which projects spent it.</description>
+    <summary>See how much of each AI plan you have left.</summary>
+    <releaseNotes>See https://github.com/snowcreeksoftware/minion/releases/tag/v0.5.0</releaseNotes>
+    <tags>ai claude chatgpt gemini grok minimax usage quota limits admin</tags>
+  </metadata>
+  <files>
+    <file src="tools\**" target="tools" />
+  </files>
+</package>
