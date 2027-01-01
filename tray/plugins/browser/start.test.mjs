@@ -46,7 +46,7 @@ const listing = (name) => `$9|~|${name}|~|%9|~|/work/api|~|claude|~|900\n`;
 test("A352: clis lists supported CLIs, registered projects and account labels only; nothing secret", async () => {
   const { panel } = mk(() => ({ out: "" }));
   const r = await panel.request("clis", {}, "p");
-  assert.deepEqual(r.clis.map((c) => c.cli), ["claude", "grok"], "codex and the rest stay off");
+  assert.deepEqual(r.clis.map((c) => c.cli), ["claude", "grok", "agy"], "codex and the rest stay off");
   assert.deepEqual(r.projects.map((p) => [p.name, p.path]), [["api", "/work/api"], ["site", "/work/site"]]);
   assert.deepEqual(r.accounts.map((a) => [a.id, a.name, a.provider]), [["a1", "Work", "claude"], ["a2", "Grok home", "grok"]]);
   assert.ok(!JSON.stringify(r).includes(SECRET));

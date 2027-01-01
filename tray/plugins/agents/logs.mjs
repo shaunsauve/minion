@@ -189,7 +189,10 @@ export function agyModel(dir, proc) {
       for (const n of names) {
         if (!/^cli-.*\.log$/.test(n)) continue;
         const st = stat(path.join(dir, "log", n));
-        if (st?.isFile() && (!proc.started || st.mtimeMs <= proc.started + 10_000) && st.mtimeMs > bestMt) { bestMt = st.mtimeMs; pick = n; }
+        if (!st?.isFile()) continue;
+        // Active logs advance mtime past proc.started; gate creation time against proc.started when birthtime is available, else require mtime near/after start.
+        if (proc.started && (st.birthtimeMs > 0 ? st.birthtimeMs > proc.started + 10_000 : st.mtimeMs < proc.started - 10_000)) continue;
+        if (st.mtimeMs > bestMt) { bestMt = st.mtimeMs; pick = n; }
       }
     }
   }

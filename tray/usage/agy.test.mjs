@@ -53,6 +53,7 @@ const fake = (version, usage, clock = { t: 1_000_000 }) => {
     clock,
     deps: {
       state: { at: 0, good: null, last: null },
+      versionState: { at: 0, v: null, file: null },
       now: () => clock.t,
       find: () => "/fake/agy",
       run: async (_file, args) => {
@@ -102,7 +103,10 @@ test("at most one spawn per 5 minutes; the last good result is served in between
   assert.equal(f.calls.length, 2); // one --version and one usage, once
   f.clock.t += 2 * 60_000;
   await agyUsage(f.deps);
-  assert.equal(f.calls.length, 4);
+  assert.equal(f.calls.length, 3); // usage re-runs after 5 min; version stays cached for 10 min
+  f.clock.t += 11 * 60_000;
+  await agyUsage(f.deps);
+  assert.equal(f.calls.length, 5); // version cache expired (>10 min): both --version and usage re-run
 });
 
 test("the import offer lists Antigravity only when agy is new enough and its folder exists", async () => {

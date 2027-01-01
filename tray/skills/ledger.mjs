@@ -282,8 +282,8 @@ export function scanLedger({ roots, known, state, now = Date.now() }) {
           if (d?.type === "SYSTEM_MESSAGE") {
             const m = /\bsender=([A-Za-z0-9._-]+)/.exec(typeof d.content === "string" ? d.content : line);
             if (m) { e.parent = m[1]; ctx.cwd = hist.get(m[1]) || ""; }
+            return;
           }
-          return;
         }
         if (!line.includes("SKILL.md")) return;
         let d; try { d = JSON.parse(line); } catch { return; }

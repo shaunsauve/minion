@@ -894,7 +894,7 @@ test("T-SCHED-BUSY: live createEngine passes host workingNow (NO-FOLD: live-wiri
   assert.doesNotMatch(indexSrc, /from\s+["'][^"']*\/agents(?:\/|["'])/);
 
   assert.ok(!("services" in (pkg.minion?.permissions ?? {})), "scheduler manifest has no permissions.services");
-  assert.deepEqual(pkg.minion.permissions.exec, ["claude", "grok", "tmux"]);
+  assert.deepEqual(pkg.minion.permissions.exec, ["claude", "grok", "agy", "tmux"]);
 
   const actAt = serviceSrc.indexOf("export function activityNow");
   assert.ok(actAt >= 0, "activityNow");

@@ -556,6 +556,7 @@ export async function scan(accounts, cliLogins, opts = {}) {
         if (!l.includes('"SYSTEM_MESSAGE"') || !l.includes("sender=")) continue;
         let r = null;
         try { r = JSON.parse(l); } catch { /* huge line truncated at head boundary */ }
+        if (r && r.type !== "SYSTEM_MESSAGE") continue;
         const text = r?.type === "SYSTEM_MESSAGE" && typeof r.content === "string" ? r.content : l;
         const m = /\bsender=([A-Za-z0-9_-]+)/.exec(text);
         if (m) return m[1];

@@ -1053,7 +1053,7 @@ test("T-SCHED-JOBS: bundled scheduler is 2 sidebar topics + hidden job (w)", () 
   assert.equal(c.glance.topic, "jobs");
   assert.equal(c.glance.title, "Scheduled");
   assert.equal(schedPkg.minion.permissions.projects, "write");
-  assert.deepEqual(schedPkg.minion.permissions.exec, ["claude", "grok", "tmux"]);
+  assert.deepEqual(schedPkg.minion.permissions.exec, ["claude", "grok", "agy", "tmux"]);
   const r = readPlugin(path.join(here, "scheduler"), "scheduler");
   assert.equal(r.ok, true, r.reason);
   const ts = topicsOf(r.manifest.contributes);
