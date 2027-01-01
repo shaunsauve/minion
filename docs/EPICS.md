@@ -5995,3 +5995,24 @@ Standing rule unchanged: *the work goes to the browser login; the login never go
 **Proposed, not built:** formula in homebrew/core · `minion@12` cask · MAS · Linux cask.
 
 **Readiness:** Phase 1 done. Phase 2 is blocked on notarize (operator Apple Developer).
+
+## E87 — Antigravity across every Minion surface, verified live
+**Asked 2027-01-01:** *"I'd like you to augment minion and verify it works with antigravity as well"* · **Priority:** now · **Status:** in progress · **Stream:** antigravity · **FROM:** T-AGY-FULL.
+
+**Intent.** Antigravity (`agy` CLI) works as a first-class provider and agent harness across every surface Minion ships — Usage/Glance/Accounts, Session History & Projects token accounting, Live Sessions (Activity), Skills, Scheduler, Browser side panel, and Hub/MCP — verified live against the real `agy 1.5.30` installed on this Mac.
+
+**Why-chain.** Why now: Usage quota (`agy usage --json`) and basic Activity detection already exist, but real `agy 1.5.30` breaks or misses five surfaces — multi-group usage keys (`Gemini Models · 5h`/`week`, `Claude and GPT models · 5h`/`week`) miss `glanceDefault`, History/Projects records 0 Antigravity tokens even though `brain/<id>/.system_generated/logs/transcript.jsonl` logs exact token counts and models, Activity can self-detect `agy usage --json` and misses `agy 1.5.30`'s model log line, Skills explicitly excludes Antigravity and credits `antigravity-cli/builtin/skills` to Gemini, and Scheduler/Browser/Hub/MCP omit `agy` completely. Why all surfaces together: an operator running Antigravity alongside Claude/Grok/Codex expects one coherent view across glance, projects, skills, sessions, schedules, and MCP without blind spots.
+
+**Done means:** spec `docs/specs/minion-antigravity.md` (+ amendments to `minion-plans.md` P7 / `minion-skills.md` / `minion-usage.md` / `minion-plugins.md`) and its `A#` criteria in `docs/ACCEPTANCE.md` (superseding A394), all graded PASS live by independent `/qa accept` against real `agy 1.5.30` and an isolated sandbox Electron launch of Minion.
+
+**pm assumptions (veto any):**
+- **Official CLI only for quota (ToS stays binding).** Keep `minion-usage.md` U-AGY's rule: read quota only through `agy usage --json` (never OAuth tokens, keychain, or IDE language server). Fix multi-group glance/card display, Welcome wizard icon, `findAgy` PATH resolution, version-cache reuse, and error/stale-cache behavior.
+- **History & Projects read transcripts, never open `.db`.** Scan `~/.gemini/antigravity-cli/brain/<id>/.system_generated/logs/transcript.jsonl` for `PLANNER_RESPONSE` token counts + model + timestamp, joined to workspace via `history.jsonl` (metadata only — never read prompt `display` text, never open `conversations/<id>.db`).
+- **Activity fixes.** Add `"usage"` to `HELPER_WORDS` so Minion's own poll never shows as a live agent; extract model from `agy 1.5.30` logs/transcripts accurately; keep Recently Ended Claude-only; keep Antigravity Desktop IDE icon/provider alignment minimal (no unverified IDE log parser).
+- **Skills includes Antigravity (supersedes P7 / A394).** Add `antigravity` to `MODELS`, credit `~/.gemini/antigravity-cli/builtin/skills` to `antigravity` (not `gemini`), include `antigravity` on `~/.agents/skills`, `.agents/skills`, and `~/.gemini/config/skills`, add instructions target and `ledger.mjs` skill-use tracking from transcripts.
+- **Scheduler, Browser side panel, Hub/MCP, README.** Add `agy`/`antigravity` to `AG3_CMDS` and `CLIS` (`agy --print` / `-p`), `scheduler/package.json` `permissions.exec`, `scheduler/command.mjs`, `scheduler/editor.js`, `hub/mcp.mjs` (`runtimeOf` via `ANTIGRAVITY_*` env vars + `schedule_add` enum), `hub/ops.mjs` (`whoami` Antigravity match), `tray/bin/minion install --agents` (`agy mcp add`), and `README.md`.
+- **Unit suite stays unrun** without explicit operator approval; verification uses `node --check`, live drivers, isolated sandbox Electron (`--data-dir /tmp/mn-agy --previous ignore`), and independent `/qa accept`.
+
+**Proposed, not built:** multi-account Antigravity homes (agy has no per-account home env var) · Antigravity in-app OAuth sign-in flow · opening `conversations/<id>.db` or `conversation_summaries.db` · Antigravity Desktop IDE log parsing · Recently Ended for non-Claude harnesses · Antigravity renewal signals.
+
+**Readiness:** framing complete; dispatching `/architect` for spec, then `/qa criteria`, then `/coder` slices and independent `/qa accept`.
