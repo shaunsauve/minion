@@ -2,8 +2,8 @@ cask "minion" do
   arch arm: "arm64", intel: "x64"
 
   version "0.5.0"
-  sha256 arm:   "20407b63a9c4a8e160d0e4cf4bd2f1fe55cfb32d693a5099c1aa949f69de4d7b",
-         intel: "6c257aee33155aa6385b4631c37dffe873979a3116e9095c83da534cda5ca70a"
+  sha256 arm:   "dd407ecb730a40402e6a99b8c0f232f411a39bf0ac51869a25c6fbe64d626928",
+         intel: "87bd8609af9e79df7b6cc4589db93e7a6ecaacfd660f46474ecbbbf413d84fa2"
 
   url "https://github.com/snowcreeksoftware/minion/releases/download/v#{version}/Minion-#{version}-#{arch}.dmg"
   name "Minion"
