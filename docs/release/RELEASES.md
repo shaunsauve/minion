@@ -3,6 +3,10 @@
 *What a release is, what must be true before one goes out, and the order the pieces are cut in.
 Written after the 0.5.0 release (2026-12-31), from what that release actually measured.*
 
+*This is Minion's copy of the protocol. The library owns the general one — the initiative
+is `T-RELEASE-SKILL` in `~/src/iahp/docs/TODO.md` — and this file is what Minion needs:
+its own repositories, its own cask, its own Chocolatey package, its own naming.*
+
 ## The shape of a release
 
 | Piece | Where it lives | Who reads it |
