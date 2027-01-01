@@ -19,9 +19,21 @@ if (!fs.existsSync(launch.binary)) {
 
 if (launch.stopOwn) stopOwnElectron(launch.binary);
 
+// The flags that tell the app where its data is and what to do with old data are passed on to it: a test or a smoke run says
+// `node tray/start.mjs --data-dir /tmp/minion-smoke --previous ignore`.
+const passed = [];
+{
+  const argv = process.argv.slice(2);
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === "--data-dir" || a === "--previous") { passed.push(a, argv[i + 1] ?? ""); i++; continue; }
+    if (typeof a === "string" && (a.startsWith("--data-dir=") || a.startsWith("--previous="))) passed.push(a);
+  }
+}
+
 if (launch.log) {
   const fd = fs.openSync(launch.log, "w");
-  const child = spawn(launch.binary, [here], {
+  const child = spawn(launch.binary, [here, ...passed], {
     cwd: here,
     detached: true,
     stdio: ["ignore", fd, fd],
@@ -29,6 +41,6 @@ if (launch.log) {
   child.unref();
   console.log(`minion started (log: ${launch.log})`);
 } else {
-  const child = spawn(launch.binary, [here], { cwd: here, stdio: "inherit" });
+  const child = spawn(launch.binary, [here, ...passed], { cwd: here, stdio: "inherit" });
   child.on("exit", (code) => process.exit(code ?? 0));
 }
