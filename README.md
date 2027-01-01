@@ -128,6 +128,20 @@ Tokens are refreshed and used exactly as the CLI would; they are never sent anyw
 Nothing is written to your agents' own login files except the token refreshes the agent itself
 would perform.
 
+## Where its data lives, and how to point it elsewhere
+
+Minion keeps its working data — accounts, plans, usage history, the hub socket — in
+`~/.minion`. Two command-line arguments change that, and a test or a smoke run uses both:
+
+| Argument | What it does |
+|---|---|
+| `--data-dir <path>` | Keep the data in another folder, e.g. `/tmp/minion-smoke`. It wins over the `MINION_DATA_DIR` environment variable, and nothing of yours is read or written. |
+| `--previous ask\|keep\|clear\|ignore` | What to do when an older data folder is found: `ask` (the default — the app asks once), `keep` (it is moved into `~/.minion`), `clear` (it is trashed), `ignore` (it is left alone). A smoke run says `ignore`. |
+
+```
+node tray/start.mjs --data-dir /tmp/minion-smoke --previous ignore
+```
+
 ## Layout
 
 | Path | What it is |

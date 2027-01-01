@@ -22,10 +22,10 @@ once the org repo has the tag and the release.
 
 1. **The version is bumped** in `tray/package.json` (and `package-lock.json`), and it is the
    version in the artifact names: `Minion-<version>-<arch>.dmg`.
-2. **The tree the release is cut from is the product being released.** The release branch is a
-   branch, not `main`: the working repo's `main` and this checkout's `main` have been two
-   lineages with no merge base (see § The lineage rule), so the release branch is what says
-   exactly which code shipped.
+2. **The tree the release is cut from is the product being released, and it is the trunk.**
+   The working repo's `main` and this checkout's `main` were two lineages with no merge base
+   (see § The lineage rule); a release cut from either one alone shipped half the 0.5.0 story.
+   The fork is fixed first, and the release is cut from the reconciled trunk.
 3. **The released tree carries no `.github/`.** The mirror's token cannot push a tag that adds a
    workflow file ("refusing to allow a GitHub App to create or update workflow"), so a release
    tree with `.github/workflows/test.yml` in it makes the mirror's tag push fail and the
@@ -47,7 +47,8 @@ once the org repo has the tag and the release.
    downloads by name and architecture, the behaviour that changed, and the first-launch caveat
    (the build is unsigned: right-click → Open).
 9. **The operator has looked at the build.** The release is not announced until someone has run
-   the app that was cut.
+   the app that was cut. A smoke run uses the two arguments the app takes, so nothing of the
+   operator's is touched: `node tray/start.mjs --data-dir /tmp/minion-smoke --previous ignore`.
 
 ## The order
 
@@ -78,6 +79,23 @@ git push https://github.com/snowcreeksoftware/minion.git v<version>
 gh release create v<version> --repo snowcreeksoftware/minion --title "Minion <version>" --notes-file <notes> <assets>
 ```
 
+## The tag is the source of every distribution
+
+**Every release is a tag, and the tag names the exact code that shipped.** Nothing
+downloads from a branch, and nothing is built from a tree the tag does not name.
+
+- The release's tag is `v<version>` in the working repo (`shaunsauve/minion`). It points at
+  the commit whose tree is the product that shipped.
+- Every distribution reads that tag: the org repo's release (which the mirror makes from the
+  tag), the website's download links, the Homebrew cask's URL, the Chocolatey package's URL,
+  and the in-app updater's check.
+- **The assets are built from the tagged tree.** A release whose assets were built from
+  different code is not that release: re-cutting a tag means rebuilding every asset and
+  replacing it (`gh release upload --clobber`), and the cask's checksums change with it.
+- **The tag moves only with the assets.** Moving a tag without rebuilding the assets leaves
+  the source and the distributions disagreeing, which is the one thing this rule exists to
+  prevent.
+
 ## The lineage rule
 
 The release is cut from a **branch** that says which product shipped. `main` is whatever the
@@ -89,6 +107,13 @@ would have shipped half the 0.5.0 story.
 
 **So: the release branch is the record of what shipped, and the tag points at it.** The org
 repo's `main` follows the tag, and the public never sees the working sessions' `main`.
+
+**One lineage, though.** The two lineages were reconciled on 2026-12-31 (`unify/0.5.0`): the
+released product, plus the operator's later work — the data in `~/.minion`, the one-time offer
+for an older install, and the Windows fixes — carried over. The working repo's `main` is that
+lineage now. **A release is cut from the trunk, not from a side branch that will drift:** if the
+sessions are working on two lineages, the fork is fixed first, and the fix is its own commit
+with its own reason.
 
 ## What a release does not do
 
