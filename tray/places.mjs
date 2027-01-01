@@ -19,18 +19,26 @@ import path from "node:path";
 export const HOST_NAME = "com.snowcreeksoftware.minion";
 export const APP_ID = HOST_NAME;
 
-const at = ({ env = process.env, home = os.homedir(), platform = process.platform } = {}) => ({ env, home, platform });
+const at = ({ env = process.env, home = os.homedir(), platform = process.platform, argv = process.argv } = {}) => ({ env, home, platform, argv });
 
-// MINION_DATA_DIR isolates a test or agent launch (promise 5, N4): data, userData, logs and caches go under it. The injectables follow it from
-// slice 4, when they move into the data dir; until then they stay under the (swappable) home, as today.
-export const overridden = (o) => Boolean(at(o).env.MINION_DATA_DIR);
+// The data root can be given on the command line, for a test or a smoke run: `--data-dir /tmp/minion-smoke`. It wins over the
+// environment variable, which wins over the default (~/.minion).
+export function dataDirArg(argv = process.argv) {
+  const i = argv.indexOf("--data-dir");
+  if (i >= 0) return argv[i + 1] ?? "";
+  const m = argv.find((a) => typeof a === "string" && a.startsWith("--data-dir="));
+  return m ? m.slice("--data-dir=".length) : "";
+}
+
+// MINION_DATA_DIR isolates a test or agent launch (promise 5, N4): data, userData, logs and caches go under it. The injectables follow it too.
+export const overridden = (o) => Boolean(dataDirArg(at(o).argv) || at(o).env.MINION_DATA_DIR);
 
 // Accounts, plans, levels, history, hub records, account homes, host wrappers.
 // The operator's decision (2026-12-30): the data lives in ~/.minion, and the old ~/.config/iahp-usage folder is no longer opened. An install
 // that still has its accounts and history in the old folder is asked once, and the offer is in tray/usage/previous.mjs.
 export function dataDir(o) {
-  const { env, home } = at(o);
-  return env.MINION_DATA_DIR || path.join(home, ".minion");
+  const { env, home, argv } = at(o);
+  return dataDirArg(argv) || env.MINION_DATA_DIR || path.join(home, ".minion");
 }
 
 // Electron's userData: settings, plugin state, projects, Chromium session data. It stays in the folder existing installs have, so an upgrade

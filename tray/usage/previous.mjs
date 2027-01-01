@@ -16,8 +16,9 @@ const HOST_DIRS = [
   ["Mozilla"],
 ];
 
+// The folder an install that predates ~/.minion still keeps its data in.
 export function legacyRoot(home = os.homedir()) {
-  return path.join(home, ".minion");
+  return path.join(home, ".config", "iahp-usage");
 }
 
 export function hostManifests(home = os.homedir()) {
@@ -71,6 +72,41 @@ export function listPrevious({ usage, legacy, userData, hosts = [], home = os.ho
 
 export function choicePath(userData) {
   return path.join(userData, CHOICE_FILE);
+}
+
+// What happens when an old data folder is found: `ask` (the card), `keep` (move it into the live home), `clear` (trash it), or
+// `ignore` (leave it alone). A test or a smoke run says what it wants: `--previous ignore`.
+export const PREVIOUS_MODES = ["ask", "keep", "clear", "ignore"];
+export function previousMode(argv = process.argv) {
+  const i = argv.indexOf("--previous");
+  const inline = argv.find((a) => typeof a === "string" && a.startsWith("--previous="));
+  const v = i >= 0 ? argv[i + 1] : inline ? inline.slice("--previous=".length) : "";
+  return PREVIOUS_MODES.includes(v) ? v : "ask";
+}
+
+// The one-time move: an install whose data still sits in the old folder moves it into the live home (~/.minion). It happens once, when the
+// operator keeps the old data; the old folder is never read again. The Electron userData (the app's own settings) stays where it is.
+export function migrateLegacy({ home = os.homedir(), live = path.join(home, ".minion") } = {}) {
+  const old = path.join(home, ".config", "iahp-usage");
+  if (!fs.existsSync(old)) return { moved: false };
+  if (fs.existsSync(live)) {
+    // The live home already exists: move in only the names it does not have, and leave the rest where it is.
+    fs.mkdirSync(live, { recursive: true });
+    for (const name of fs.readdirSync(old)) {
+      if (name === "hub.sock") continue;
+      const to = path.join(live, name);
+      if (fs.existsSync(to)) continue;
+      fs.renameSync(path.join(old, name), to);
+    }
+    const left = fs.readdirSync(old).filter((n) => n !== "hub.sock");
+    if (left.length === 0) fs.rmSync(old, { recursive: true, force: true });
+  } else {
+    fs.mkdirSync(path.dirname(live), { recursive: true });
+    fs.renameSync(old, live);
+  }
+  // The socket in the moved folder is dead: the app binds a new one.
+  try { fs.unlinkSync(path.join(fs.existsSync(live) ? live : old, "hub.sock")); } catch { /* no socket, or still live */ }
+  return { moved: true };
 }
 
 export function needsChoice(userData, rows) {

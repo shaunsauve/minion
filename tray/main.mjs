@@ -50,12 +50,17 @@ import { STORE_ID } from "./hub/host.mjs";
 import { connectCard, inLinkedWorktree, installed as installedBrowsers, refreshPacks, registerBrowserHosts } from "./hub/register.mjs";
 import { doubleClickWaitMs, hideDock, hubAddress, placeNearTray, prepareNotifier, revealLabel, trayIcon, waitsForDoubleClick } from "./platform.mjs";
 import { PROVIDERS, accountStatus, cliLogins, signInSpec, identityOf, loginOf, addAccount, defaultName, importLogins, importOffer, importPending, paneRows, readAccounts, reauthAccount, removeAccount, renameAccount, saveKey, setRenewal, clearRenewal, skipImport } from "./usage/sources.mjs";
-import { cacheDir, dataDir, injectablesDir, logsDir, overridden, retiredEnv, tallyDir, userDataDir } from "./places.mjs";
-import { clearPrevious, hostManifests, legacyRoot, listPrevious, needsChoice, writeChoice } from "./usage/previous.mjs";
+import { cacheDir, dataDir, dataDirArg, injectablesDir, logsDir, overridden, retiredEnv, tallyDir, userDataDir } from "./places.mjs";
+import { clearPrevious, hostManifests, legacyRoot, listPrevious, migrateLegacy, needsChoice, previousMode, writeChoice } from "./usage/previous.mjs";
 
 // N5: a retired variable (tray/places.mjs retiredEnv) stops the launch before anything is read or written, so a stale isolation line never falls
 // through to the operator's real folders.
 { const retired = retiredEnv(process.env); if (retired) { process.stderr.write(retired + "\n"); process.exit(1); } }
+
+// A data root given on the command line (`--data-dir /tmp/minion-smoke`) is handed to the plugin processes through the environment, so
+// every part of the app reads the same folder.
+if (dataDirArg()) process.env.MINION_DATA_DIR = dataDirArg();
+
 
 const require = createRequire(import.meta.url);
 const { app, BrowserWindow, Tray, nativeImage, ipcMain, screen, shell, Menu, Notification, dialog, utilityProcess, WebContentsView, protocol, powerMonitor, net } = require("electron");
@@ -1234,6 +1239,7 @@ ipcMain.handle("app-previous-choice", async (event, choice) => {
   previousBusy = true;
   try {
     if (choice === "clear") clearPrevious(previousFound, path.join(os.homedir(), ".Trash"));
+    else movePreviousIn(); // keep: the old data comes into the live home
     writeChoice(userDataAtLaunch, choice);
   } catch {
     // The window is already gone, so nobody can retry. Continue startup with whatever is still on disk.
@@ -2027,16 +2033,33 @@ app.on("before-quit", () => { hubClaim?.close().catch(() => {}); });
 // A tray app outlives its popover, so closing the popover must not quit.
 app.on("window-all-closed", () => {});
 
+// The old data folder, moved into the live home. Once, and only when the operator keeps it.
+function movePreviousIn() {
+  try {
+    const m = migrateLegacy({ home: os.homedir(), live: dataDir() });
+    if (m.moved) dlog.info("migration", "the old data folder moved into the live home");
+  } catch (e) {
+    dlog.warn("migration", "the old data folder could not be moved; the app continues on the live home", { err: e?.message });
+  }
+}
+
 app.whenReady().then(async () => {
-  // Leftover accounts, history, or an older folder: ask before any round reads or writes them.
-  // Closing the window keeps the files for this launch and asks again next time.
+  // Leftover accounts, history, or an older folder: what happens to them is the operator's call. `keep` moves them into the live home,
+  // `clear` trashes them, `ignore` leaves them alone, and the default asks (the card). Closing the window keeps the files for this launch
+  // and asks again next time. An override (N4) and a linked worktree (N12) never touch them.
   const found = listPrevious({
     usage: dataDir(),
     legacy: legacyRoot(),
     userData: userDataWasThere ? userDataAtLaunch : "",
     hosts: hostManifests(),
   });
-  if (needsChoice(userDataAtLaunch, found)) {
+  if (!overridden() && !inLinkedWorktree(here)) {
+    if (previousMode() === "keep") movePreviousIn();
+    else if (previousMode() === "clear") {
+      try { clearPrevious(found, path.join(os.homedir(), ".Trash")); } catch (e) { dlog.warn("migration", "the old folder could not be trashed", { err: e?.message }); }
+    }
+  }
+  if (previousMode() === "ask" && needsChoice(userDataAtLaunch, found)) {
     previousFound = found;
     previousActive = true;
     await new Promise((resolve) => { previousResolve = resolve; showApp(); });
