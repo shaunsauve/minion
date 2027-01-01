@@ -20,8 +20,8 @@ cask "minion" do
   app "Minion.app"
 
   zap trash: [
-    "~/Library/Application Support/minion-watch",
     "~/Library/Application Support/Minion",
+    "~/Library/Application Support/minion-watch",
     "~/Library/Logs/Minion",
   ]
 
