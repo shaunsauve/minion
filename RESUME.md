@@ -1,18 +1,17 @@
 # RESUME
 
 ## Next Up
-- T-NAMES-DEV-LAYOUT, then T-NAMES-SLICE4 (docs/TODO.md): finish the dev/release layout spec, then rebuild slice 4 of T-IAHP-SCRUB.
-- T-EXT-EASY: independent QA of A397–A402; A403 is the operator's live Chrome check.
-- T-STYLE-ONE (from the audit).
+- T-NAMES-SCRUB-RECORD — the names scrub's epic and grading sit only on `feat/minion-names-e86`; bring a parked epic onto `main`.
+- T-NAMES-DOCS — the docs still name `~/.config/iahp-usage`, `minion-watch` and `IAHP_*`; rewrite them for `~/.minion` and re-stamp A404–A422.
 
 ## WHY NOW
-The operator rejected the Library/Caches layout: dev-mode artifacts belong in the checkout (`build/`), release data in ~/Library/Application Support/Minion, so the spec was being rewritten for two locations.
+0.5.0 is published and the data moved to `~/.minion`, so every doc that names the old folder is now wrong.
 
 ## Notes for Next Session
-- Operator's Minion (pid 93728) still runs on the OLD folders; nothing has moved. Back up all three old folders before the restart that triggers the move.
-- Unit suites: the operator hasn't answered whether they may run (asked for the migration and for the card-spark/card-short pins).
-- `icebox/` and `docs/captures/` leave the tree in slice 7 (pm ruling). The operator should trash `~/Library/Application Support/iahp-tray` by hand.
-- The spec amendment agent was stopped mid-edit; 65b3e96 holds its partial text, so read it before trusting it.
+- The operator still has to run 0.5.0 (unsigned: right-click → Open) and to answer whether the unit suites may run — asked 2026-12-27.
+- The dev Minion (pid 63141) runs from this checkout on the trunk; `just run` restarts it.
+- The release rules: `docs/release/RELEASES.md`. The library owns the general protocol (`T-RELEASE-SKILL`, E32, `~/src/iahp`).
+- The trunk is the reconciled lineage; the pre-fork one is on `backup/pre-fork-main`.
 
 ## Related
-docs/specs/minion-names.md · docs/specs/minion-hub.md (H14–H18) · docs/ACCEPTANCE.md A397–A422
+docs/release/RELEASES.md · docs/TODO.md · docs/EPICS.md
