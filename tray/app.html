@@ -4423,7 +4423,7 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
   // riser to 100% left; nothing else crosses r. Several refills: the earliest.
   // Deliberately not shared with spark() in card.html (R2, while the T-CHART-PACE 5h wedge note stands).
   const refillBetween = (rs, a, b) => rs.some((r) => r > a && r <= b);
-  const joinPlan = (segs, refills) => {
+  const joinPlan = (segs, refills, leadOpt) => {
     const good = (segs || []).map((s) => (s || []).filter((pt) => Number.isFinite(pt[0]) && Number.isFinite(pt[1]))).filter((s) => s.length);
     const polys = [], inferred = [];
     good.forEach((seg, i) => {
@@ -4442,6 +4442,25 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
         } else polys.push([p]);
       });
     });
+    if (leadOpt && good.length && polys.length) {
+      const first = good[0][0];
+      const [t0, v0] = first;
+      const { from, period, next, hasBefore } = leadOpt;
+      const rRaw = resetMs(first[2]);
+      const r0 = Number.isFinite(rRaw) ? rRaw : resetMs(next);
+      if (period && Number.isFinite(r0) && r0 > t0) {
+        const cycleStart = r0 - period;
+        if (cycleStart < t0) {
+          let lead = null;
+          if (cycleStart >= from) lead = [cycleStart, 100];
+          else if (!hasBefore && t0 > from) lead = [from, Math.max(0, Math.min(100, 100 + ((v0 - 100) * (from - cycleStart)) / (t0 - cycleStart)))];
+          if (lead) {
+            inferred.unshift([lead, first]);
+            polys[0].unshift(lead);
+          }
+        }
+      }
+    }
     return { polys, inferred, segs: good };
   };
   // Hover value along the drawn geometry. Later polys win at a shared instant, so at r the new cycle (100%) is read, not the carry.
@@ -4583,8 +4602,12 @@ const paceLeft = (period, resetsAt, now) => (period && resetsAt ? Math.max(0, Ma
     const pathOf = (pts) => pts.map(([t, v], j) => `${j ? "L" : "M"}${X(t).toFixed(1)} ${Y(v).toFixed(1)}`).join("");
     let inferred = false;
     const istyle = inferStyle(av.range);
+    const edgeGap = Math.max(GAP_MS, Math.floor((to - from) / 300));
     for (const ln of lines) {
-      const plan = joinPlan(ln.segs, resetsOf(ln));
+      const firstPt = ln.segs.flat().find((pt) => Number.isFinite(pt[0]) && Number.isFinite(pt[1]));
+      // queryHistory clips to [from, to], so a first sample within one poll/bucket of `from` means the cycle was already being sampled across the left edge.
+      const hasBefore = ln.segs.some((s) => s.some((pt) => pt[0] < from)) || (firstPt ? firstPt[0] - from <= edgeGap : false);
+      const plan = joinPlan(ln.segs, resetsOf(ln), { from, period: paceMs(ln.key), next: nextOf(ln.key), hasBefore });
       ln.polys = plan.polys;
       for (const poly of plan.segs) {
         if (poly.length === 1) { svg.append(sv("circle", { cx: X(poly[0][0]), cy: Y(poly[0][1]), r: 1.6, fill: ln.color, "fill-opacity": ln.op ?? 1 })); continue; }

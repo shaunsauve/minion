@@ -223,6 +223,7 @@
       // E75: a drawn stretch starts at (r, 100% left), so the zoomed band must reach 100.
       for (const p of sps) {
         const q = (p.segs || []).filter((s) => s.length);
+        if (p.lead && q.length && Number.isFinite(p.lead[1])) vals.push(p.lead[1]);
         for (let i = 0; i < q.length - 1; i++) {
           const a0 = q[i][q[i].length - 1][0], b0 = q[i + 1][0][0];
           const rs = (p.refills || []).filter((t) => t > a0 && t <= b0);
@@ -253,6 +254,8 @@
       sps.forEach((p, k) => {
         const op = OPA[Math.min(k, OPA.length - 1)];
         const segs = p.segs.filter((q) => q.length);
+        const dot = (pts) => svg.append(svgEl("path", { d: pathOf(pts), fill: "none", stroke: WIN(p.cls), opacity: op, "stroke-width": 1.5, "stroke-dasharray": "1.6 3.2", "stroke-linecap": "round", "vector-effect": "non-scaling-stroke" }));
+        if (p.lead && segs.length && p.lead[0] < segs[0][0][0]) dot([p.lead, segs[0][0]]);
         for (const s of segs) {
           if (s.length === 1) { svg.append(svgEl("circle", { cx: x(s[0][0]), cy: y(s[0][1]), r: 0.9, fill: WIN(p.cls), opacity: op })); continue; }
           svg.append(svgEl("path", { d: pathOf(s), fill: "none", stroke: WIN(p.cls), opacity: op, "stroke-width": 1.5, "vector-effect": "non-scaling-stroke", "stroke-linejoin": "round" }));
@@ -263,7 +266,6 @@
           // E75/E76: a hole holding a refill with a known instant r (before b: an announced resetsAt) carries a's level flat to r, rises dotted to
           // 100% left, then draws the new cycle dotted from (r, 100% left) to b. An early jump sits at b itself, so r === b[0] draws nothing.
           // Several refills: the earliest. Nothing else crosses r.
-          const dot = (pts) => svg.append(svgEl("path", { d: pathOf(pts), fill: "none", stroke: WIN(p.cls), opacity: op, "stroke-width": 1.5, "stroke-dasharray": "1.6 3.2", "stroke-linecap": "round", "vector-effect": "non-scaling-stroke" }));
           let from = a;
           if (refillBetween(p.refills, a[0], b[0])) {
             const r = Math.min(...p.refills.filter((t) => t > a[0] && t <= b[0]));

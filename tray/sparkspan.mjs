@@ -6,6 +6,7 @@
 // So that span is the PAST and fills the left two thirds; the right third is the future, half the past.
 import { PROVIDERS } from "./usage/catalog.mjs";
 const HOUR = 3_600_000;
+const GAP_MS = 15 * 60_000;
 
 // Operator, 2026-12-10: "grok bot, doesn't seem to use the same template, and the labels and colors off". The past follows the class, not
 // the name: a short window (period <= 1 day) spans its own period (5 h at most), a long window spans 24 h. See <win-class> for the table.
@@ -242,7 +243,25 @@ export function sparkWindows(hist, to, wins = [], login = null) {
     const { ts } = r;
     const fullAt = cls === "short" && weekEmpty ? (weekAt < Infinity ? weekAt : null) : r.fullAt;
     const pace = paceSegments(period, ends, from, end, stops);
-    out[key] = { from, to: end, now: to, segs: kept, cls, resets: ts, weekAt: cls === "short" && weekAt < Infinity ? weekAt : null, fullAt, expiresAt: expiryAt(login, to, end), pace, refills: pastResets(hist?.[key] ?? [], from, to) };
+    let lead = null;
+    if (kept[0]?.[0] && period) {
+      const [t0, v0] = kept[0][0];
+      const rawPts = (hist?.[key] ?? []).flatMap((seg) => seg.filter(([t]) => t >= from && t <= to));
+      const rawFirst = rawPts.find(([t]) => t === t0) ?? rawPts[0];
+      const rRaw = resetMs(rawFirst?.[2]);
+      const r0 = Number.isFinite(rRaw) ? rRaw : next;
+      if (Number.isFinite(r0) && r0 > t0) {
+        const cycleStart = r0 - period;
+        if (cycleStart < t0) {
+          // Samples before `from`, or a first sample within one poll-gap of `from` (when queryHistory already clipped to [from, to]),
+          // mean this cycle was already being sampled across the left edge — no spurious pre-first-sample dotted lead.
+          const hasBefore = (hist?.[key] ?? []).some((seg) => seg.some(([t]) => t < from)) || (t0 - from <= GAP_MS);
+          if (cycleStart >= from) lead = [cycleStart, 100];
+          else if (!hasBefore && t0 > from) lead = [from, Math.max(0, Math.min(100, 100 + ((v0 - 100) * (from - cycleStart)) / (t0 - cycleStart)))];
+        }
+      }
+    }
+    out[key] = { from, to: end, now: to, segs: kept, cls, resets: ts, weekAt: cls === "short" && weekAt < Infinity ? weekAt : null, fullAt, expiresAt: expiryAt(login, to, end), pace, refills: pastResets(hist?.[key] ?? [], from, to), lead };
   }
   return out;
 }
