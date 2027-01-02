@@ -291,6 +291,10 @@ function tokenLines(from, to, { days = false } = {}) {
   const dir = historyDir();
   let files = [];
   try { files = fs.readdirSync(dir); } catch { return []; }
+  // Antigravity is a single-login provider: roll pre-registration "cli:antigravity" lines into the active account on read without rewriting history.
+  const rawAccs = readJson(path.join(dataDir(), "accounts.json"));
+  const accList = Array.isArray(rawAccs) ? rawAccs : Array.isArray(rawAccs?.accounts) ? rawAccs.accounts : [];
+  const agyId = accList.find((a) => a?.provider === "antigravity" && typeof a.id === "string" && a.id)?.id ?? null;
   const [first, last] = monthSpan(from, to);
   const out = [];
   for (const f of files.sort()) {
@@ -302,7 +306,10 @@ function tokenLines(from, to, { days = false } = {}) {
       if (!raw) continue;
       try {
         const e = JSON.parse(raw);
-        if (typeof e?.a === "string" && typeof e.r === "string" && (typeof e.h === "string" || (days && typeof e.d === "string"))) out.push(e);
+        if (typeof e?.a === "string" && typeof e.r === "string" && (typeof e.h === "string" || (days && typeof e.d === "string"))) {
+          if (agyId && e.a === "cli:antigravity") e.a = agyId;
+          out.push(e);
+        }
       } catch { /* corrupt line: absent */ }
     }
   }

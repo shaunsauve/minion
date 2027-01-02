@@ -3178,7 +3178,7 @@
   const US_CLI = "A CLI login on this Mac that is not one of your Minion accounts. Its usage still counts here.";
   // A node that explains itself on hover or focus through the shared .hint (the buttons' system), and to a screen reader.
   const tip = (n, text, focus = true) => { n.classList.add("has-tip"); n.dataset.hint = text; if (focus) { if (!n.hasAttribute("aria-label")) n.setAttribute("aria-label", text); if (!n.matches("button, [role=button], [role=link]")) { n.tabIndex = 0; n.setAttribute("role", "group"); } } return n; };
-  const usProvOf = (a) => rowOf(a.id)?.provider || a.provider || (a.id.startsWith("cli:") ? "cli" : "");
+  const usProvOf = (a) => rowOf(a.id)?.provider || a.provider || (a.id === "cli:antigravity" ? "antigravity" : a.id.startsWith("cli:") ? "cli" : "");
   const usProvName = (id) => id === "cli" ? "Other CLI logins" : id === "" ? "Unknown" : (providers.find((p) => p.id === id)?.name ?? id);
   // The words for a change; never colour alone (U3).
   function usChange(cur, prev, range) {

@@ -295,7 +295,7 @@ function anchor(win) {
 
 let glanceMenuOpen = false;
 function ensureGlance() {
-  if (glance) return glance;
+  if (glance && !glance.isDestroyed()) return glance;
   glance = new BrowserWindow({
     width: 320,
     height: 60,
@@ -315,15 +315,16 @@ function ensureGlance() {
   glance.webContents.on("did-finish-load", () => {
     if (glance && !glance.isDestroyed()) glance.webContents.send("app-update-offer", liveOffer ? { version: liveOffer.version } : null);
   });
-  glance.on("blur", () => { if (!glanceMenuOpen) glance.hide(); }); // a native menu from the footer takes key focus; the popover stays while it is up
+  glance.on("blur", () => { if (!glanceMenuOpen && glance && !glance.isDestroyed()) glance.hide(); }); // a native menu from the footer takes key focus; the popover stays while it is up
   glance.on("hide", () => { glanceShown = false; hideCard(); plugins.glanceClosed(); live.setOpen("glance", false); });
+  glance.on("closed", () => { glance = null; glanceShown = false; hideCard(); plugins.glanceClosed(); live.setOpen("glance", false); });
   return glance;
 }
 
 // The details card is its own window beside the glance, so a hover never grows the glance (spec R5).
 function ensureCard() {
   const file = path.join(here, "card.html");
-  if (!card) {
+  if (!card || card.isDestroyed()) {
     card = new BrowserWindow({
       width: 300,
       height: 120,
@@ -341,6 +342,7 @@ function ensureCard() {
         nodeIntegration: false,
       },
     });
+    card.on("closed", () => { card = null; });
     loadCardHtml(file);
     return card;
   }
@@ -353,11 +355,14 @@ function ensureCard() {
 
 // WHY: the card window lives for the process; disk card.html can land after the first loadFile (T-CARD-SHORT-LIVE).
 function loadCardHtml(file) {
-  card.loadFile(file);
-  card._cardReady = new Promise((resolve) => {
-    card.webContents.once("did-finish-load", () => {
-      try { card._cardMtime = fs.statSync(file).mtimeMs; } catch { card._cardMtime = 0; }
-      card._cardReady = null;
+  const win = card;
+  win.loadFile(file);
+  win._cardReady = new Promise((resolve) => {
+    win.webContents.once("did-finish-load", () => {
+      if (!win.isDestroyed()) {
+        try { win._cardMtime = fs.statSync(file).mtimeMs; } catch { win._cardMtime = 0; }
+        win._cardReady = null;
+      }
       resolve();
     });
   });
@@ -374,6 +379,7 @@ function hideCard() { hoverCard.hide(); }
 
 // On the glance's left when there is room, else its right; 6 pt away, level with the hovered row, inside the work area.
 function placeCard(rowTop) {
+  if (!glance || glance.isDestroyed() || !card || card.isDestroyed()) return;
   const [gx, gy] = glance.getPosition();
   const [gw] = glance.getSize();
   const [cw, ch] = card.getSize();
@@ -490,7 +496,7 @@ export function showGlance() {
 export function showApp(opts = {}) {
   const route = routeOpen(opts); // a pane that used to open here (notifications, appearance, plugins) now has its own window
   if (route.window === "settings") { showSettings(route.tab); return; }
-  if (glance?.isVisible()) glance.hide();
+  if (glance && !glance.isDestroyed() && glance.isVisible()) glance.hide();
   const toAccount = opts.view === "account" && opts.id ? String(opts.id) : null;
   const toPlugin = opts.view === "plugin" && opts.id ? String(opts.id) : null; // the popover's "More…", a row's open, or a plugin's ui.openTopic
   const toTopic = opts.topic ? String(opts.topic) : null;
@@ -538,7 +544,7 @@ export function showApp(opts = {}) {
 // One window: a second call focuses it and switches tab. It never hosts a plugin page (those belong to the app window only).
 export function showSettings(tab) {
   const t = cleanTab(tab);
-  if (glance?.isVisible()) glance.hide();
+  if (glance && !glance.isDestroyed() && glance.isVisible()) glance.hide();
   if (settingsWindow && !settingsWindow.isDestroyed()) {
     settingsWindow.show();
     settingsWindow.focus();
@@ -1347,7 +1353,7 @@ ipcMain.on("card-signin", (_event, id) => {
   showApp({ view: "account", id: String(id) });
 });
 ipcMain.on("glance-height", (_event, height) => {
-  if (!glance) return;
+  if (!glance || glance.isDestroyed()) return;
   const [width] = glance.getSize();
   const tray_ = tray?.getBounds();
   const max = tray_ ? screen.getDisplayNearestPoint({ x: tray_.x, y: tray_.y }).workArea.height - 40 : 800;
