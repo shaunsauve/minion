@@ -40,8 +40,8 @@ Required unless noted. Defaults are for create.
 | Field | Required | Default | Notes |
 |---|---|---|---|
 | **Name** | yes | empty | ≤ 60 characters |
-| **Date** | with Time, unless trigger | today, or tomorrow when today's 07:30 has passed (T-LIVE-1224-FIXES), local | Hidden when Repeat is On a trigger, or Custom unit is minutes |
-| **Time** | with Date, unless trigger / minutes | 07:30 | Same hide rules as Date |
+| **Date** | when enabled (`once`, `weekly`, Custom `every > 1`, `monthly`, `yearly`) | today, or tomorrow when today's 07:30 has passed (T-LIVE-1224-FIXES), local | Hidden on Edit job, On a trigger, and Custom minutes. Disabled (value preserved) when Repeat does not use a date (Daily, Every weekday, Custom day/week `every === 1`) and on load-only On these dates. Label switches to **Start date** when anchoring a series (Custom `every > 1`, monthly, yearly); **Date** otherwise |
+| **Time** | when enabled | 07:30 | Hidden on Edit job, On a trigger, and Custom minutes. Disabled on load-only On these dates |
 | **Repeat** | no | none (unscheduled) | Optional first when. Omit = no schedule. Closed list (table below) when present. Not a Timing wall of engine kinds |
 | **Project** | yes | empty | One combobox, four sources (next section). SC15 |
 | **Prompt** | yes | empty | Every step of the run goes here. **Operator copy only** — Minion appends a hidden instruction (SC18) that is not a field and is not editable here; it appears in Show command because that is what runs. |
@@ -99,17 +99,17 @@ One **Project** label. A source switch (segmented, four values) sits in that fie
 
 Closed options on the first screen:
 
-| Label | Stored `when` |
-|---|---|
-| Does not repeat | `{kind:"once", at}` from Date+Time (`YYYY-MM-DDTHH:MM` local) |
-| Daily | `{kind:"daily", time}` — Date is not a series start |
-| Weekly on {weekday} | `{kind:"weekly", days:[that weekday], time}` — weekday comes from Date |
-| Every weekday | `{kind:"weekly", days:["mon","tue","wed","thu","fri"], time}` |
-| Custom… | nested Custom (next section) |
-| On these dates | **load only** for existing `dates` records. Custom Done replaces them. New Custom never writes `dates` |
-| On a trigger | **not in this list.** Set from More options when Source ≠ none. Repeat is then disabled; Date/Time hidden |
+| Label | Stored `when` | Date / Time |
+|---|---|---|
+| Does not repeat | `{kind:"once", at}` from Date+Time (`YYYY-MM-DDTHH:MM` local) | Date + Time enabled |
+| Daily | `{kind:"daily", time}` — Date is not a series start | Date disabled (value preserved), Time enabled |
+| Weekly on {weekday} | `{kind:"weekly", days:[that weekday], time}` — weekday comes from Date | Date + Time enabled |
+| Every weekday | `{kind:"weekly", days:["mon","tue","wed","thu","fri"], time}` | Date disabled (value preserved), Time enabled |
+| Custom… | nested Custom (next section) | Minutes: both hidden. Day/Week `every === 1`: Date disabled, Time enabled. Day/Week `every > 1`, Monthly, Yearly: Date (labelled **Start date**) + Time enabled |
+| On these dates | **load only** for existing `dates` records. Custom Done replaces them. New Custom never writes `dates` | Date + Time both disabled |
+| On a trigger | **not in this list.** Set from More options when Source ≠ none. Repeat is then disabled; Date/Time hidden | Both hidden |
 
-**Hint under Repeat:** first run in local time, or “Runs only when you start it” if the schedule is On a trigger.
+**Hint under Repeat:** true next local occurrence computed from the active `when` (`First run {Weekday} {D} {Mon} {YYYY}, {HH:MM}`), “In the past — pick a future date or time” when `once` is in the past, “No upcoming runs” when `until` has passed or `dates` has no future entry, “Every N minutes, starting when enabled” for Custom minutes, or “Runs only when you start it” if On a trigger. Hidden on Edit job.
 
 **Load (edit) reverse map**
 

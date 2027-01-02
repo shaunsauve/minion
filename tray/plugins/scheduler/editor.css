@@ -115,7 +115,8 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
-input:disabled, select:disabled { color: var(--text-2); }
+input:disabled, select:disabled { color: var(--text-2); opacity: .45; cursor: not-allowed; }
+.field.is-off > label { color: var(--text-2); opacity: .65; }
 
 #name, #project, #prompt, #cmd { width: 100%; }
 #date, #time, #repeat, #everyN, #everyUnit, #untilDate, #countN, #timeout, #cli, #account, #model, #mode, #runHow, #tmuxSession, #source, #event {

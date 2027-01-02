@@ -428,13 +428,156 @@ function setTriggerMode(on) {
   }
 }
 
-function firstRunHint() {
-  const ymd = $("date").value || localYmd();
-  const t = $("time").value || "07:30";
-  const [y, m, d] = ymd.split("-").map(Number);
-  const dt = new Date(y, (m || 1) - 1, d || 1);
+const HHMM_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
+const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})T([01]\d|2[0-3]):([0-5]\d)$/;
+const YMD_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+// Mirrors tray/plugins/scheduler/when.mjs so the editor preview matches engine nextRun on DST & recurrence rules.
+function atLocal(y, m0, d, h, mi) {
+  const r = new Date(y, m0, d, h, mi, 0, 0);
+  if (r.getHours() === h && r.getMinutes() === mi) return r.getTime();
+  const day = new Date(y, m0, d).getDate();
+  for (let t = new Date(y, m0, d, 0, 0, 0, 0).getTime(); ; t += 60_000) {
+    const x = new Date(t);
+    if (x.getDate() !== day || x.getHours() * 60 + x.getMinutes() >= h * 60 + mi) return t;
+  }
+}
+function parseYmd(s) {
+  const m = typeof s === "string" ? YMD_RE.exec(s) : null;
+  if (!m) return null;
+  const [y, mo, d] = m.slice(1).map(Number);
+  const p = new Date(y, mo - 1, d);
+  if (p.getFullYear() !== y || p.getMonth() !== mo - 1 || p.getDate() !== d) return null;
+  return { y, mo, d };
+}
+function parseLocalDate(s) {
+  const m = typeof s === "string" ? DATE_RE.exec(s) : null;
+  if (!m) return null;
+  const [y, mo, d, h, mi] = m.slice(1).map(Number);
+  const p = new Date(y, mo - 1, d);
+  if (p.getFullYear() !== y || p.getMonth() !== mo - 1 || p.getDate() !== d) return null;
+  return atLocal(y, mo - 1, d, h, mi);
+}
+function lastDayOf(y, m0) { return new Date(y, m0 + 1, 0).getDate(); }
+function atYmd(parts, h, mi) { return atLocal(parts.y, parts.mo - 1, Math.min(parts.d, lastDayOf(parts.y, parts.mo - 1)), h, mi); }
+function weekStartUtc(y, m0, d) {
+  const dt = new Date(y, m0, d);
+  dt.setDate(dt.getDate() - dt.getDay());
+  return Date.UTC(dt.getFullYear(), dt.getMonth(), dt.getDate());
+}
+function applyUntil(w, t) {
+  if (t == null) return null;
+  if (w.until && localYmd(new Date(t)) > w.until) return null;
+  return t;
+}
+function nextOccurrence(w, after) {
+  if (!w) return null;
+  if (w.kind === "dates") {
+    const future = (w.dates ?? []).map(parseLocalDate).filter((x) => x !== null && x > after).sort((a, b) => a - b);
+    return future[0] ?? null;
+  }
+  if (w.kind === "once") {
+    const t = parseLocalDate(w.at);
+    return t !== null && t > after ? t : null;
+  }
+  const tm = typeof w.time === "string" ? HHMM_RE.exec(w.time) : null;
+  if (!tm) return null;
+  const h = Number(tm[1]), mi = Number(tm[2]);
+  const n = Math.max(1, Number(w.every) || 1);
+  let t = null;
+  if (w.kind === "daily") {
+    if (n <= 1) {
+      const a = new Date(after);
+      for (let i = 0; i <= 8; i++) {
+        const d = new Date(a.getFullYear(), a.getMonth(), a.getDate() + i, 12);
+        const c = atLocal(d.getFullYear(), d.getMonth(), d.getDate(), h, mi);
+        if (c > after) { t = c; break; }
+      }
+    } else {
+      const from = parseYmd(w.from);
+      if (!from) return null;
+      const fromT = atYmd(from, h, mi);
+      const a = new Date(after);
+      const diffDays = Math.floor((Date.UTC(a.getFullYear(), a.getMonth(), a.getDate()) - Date.UTC(from.y, from.mo - 1, from.d)) / 86_400_000);
+      const k0 = Math.max(0, Math.floor(diffDays / n) - 1);
+      for (let step = 0; step < 4000; step++) {
+        const d = new Date(from.y, from.mo - 1, from.d + (k0 + step) * n);
+        const c = atLocal(d.getFullYear(), d.getMonth(), d.getDate(), h, mi);
+        if (c > after && c >= fromT) { t = c; break; }
+      }
+    }
+  } else if (w.kind === "weekly") {
+    const days = Array.isArray(w.days) ? w.days : [];
+    if (!days.length) return null;
+    if (n <= 1) {
+      const a = new Date(after);
+      for (let i = 0; i <= 8; i++) {
+        const d = new Date(a.getFullYear(), a.getMonth(), a.getDate() + i, 12);
+        const c = atLocal(d.getFullYear(), d.getMonth(), d.getDate(), h, mi);
+        if (c > after && days.includes(JS_DAYS[d.getDay()])) { t = c; break; }
+      }
+    } else {
+      const from = parseYmd(w.from);
+      if (!from) return null;
+      const fromT = atYmd(from, h, mi);
+      const fromWeek = weekStartUtc(from.y, from.mo - 1, from.d);
+      const start = new Date(Math.max(after + 1, fromT));
+      for (let i = 0; i <= n * 7 + 14; i++) {
+        const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i, 12);
+        const c = atLocal(d.getFullYear(), d.getMonth(), d.getDate(), h, mi);
+        if (c <= after || c < fromT) continue;
+        if (!days.includes(JS_DAYS[d.getDay()])) continue;
+        const weeks = Math.floor((weekStartUtc(d.getFullYear(), d.getMonth(), d.getDate()) - fromWeek) / (7 * 86_400_000));
+        if (weeks >= 0 && weeks % n === 0) { t = c; break; }
+      }
+    }
+  } else if (w.kind === "monthly") {
+    const from = parseYmd(w.from);
+    if (!from) return null;
+    const fromT = atYmd(from, h, mi);
+    const origin = from.y * 12 + (from.mo - 1);
+    for (let k = 0; k < 2400; k++) {
+      const months = origin + k * n;
+      const y = Math.floor(months / 12), m0 = months % 12;
+      const c = atLocal(y, m0, Math.min(from.d, lastDayOf(y, m0)), h, mi);
+      if (c > after && c >= fromT) { t = c; break; }
+    }
+  } else if (w.kind === "yearly") {
+    const from = parseYmd(w.from);
+    if (!from) return null;
+    const fromT = atYmd(from, h, mi);
+    for (let k = 0; k < 200; k++) {
+      const y = from.y + k * n;
+      const c = atLocal(y, from.mo - 1, Math.min(from.d, lastDayOf(y, from.mo - 1)), h, mi);
+      if (c > after && c >= fromT) { t = c; break; }
+    }
+  }
+  return applyUntil(w, t);
+}
+
+function formatFirstRun(ms) {
+  const dt = new Date(ms);
+  const wd = dt.toLocaleString("en-GB", { weekday: "short" });
   const mon = dt.toLocaleString("en-GB", { month: "short" });
-  return `First run ${dt.getDate()} ${mon} ${y}, ${t}`;
+  return `First run ${wd} ${dt.getDate()} ${mon} ${dt.getFullYear()}, ${pad2(dt.getHours())}:${pad2(dt.getMinutes())}`;
+}
+
+function firstRunHint() {
+  const w = whenFromForm();
+  if (w.kind !== "dates") {
+    if (!$("time").disabled && !$("time").value) return "";
+    if (!$("date").disabled && !$("date").value) return "";
+  }
+  const now = Date.now();
+  if (w.kind === "once") {
+    const t = parseLocalDate(w.at);
+    if (t == null) return "";
+    if (t <= now) return "In the past — pick a future date or time";
+    return formatFirstRun(t);
+  }
+  const t = nextOccurrence(w, now);
+  if (t == null) return "No upcoming runs";
+  return formatFirstRun(t);
 }
 
 function paintFoot() {
@@ -444,9 +587,13 @@ function paintFoot() {
 }
 
 function placeWhen() {
-  const trigger = !!$("source").value;
-  const minutes = $("repeat").value === "custom" && $("everyUnit").value === "minutes";
   $("edSheet").classList.toggle("grow", $("details").open || customOpen());
+  if (editorMode === "job" && !!editing?.id) {
+    $("dateTime").hidden = true;
+    $("repeatHint").hidden = true;
+    return;
+  }
+  const trigger = !!$("source").value;
   setTriggerMode(trigger);
   if (trigger) {
     $("dateTime").hidden = true;
@@ -454,9 +601,28 @@ function placeWhen() {
     $("repeatHint").hidden = false;
     return;
   }
-  $("dateTime").hidden = minutes;
-  $("repeatHint").textContent = firstRunHint();
-  $("repeatHint").hidden = minutes;
+  const r = $("repeat").value;
+  const unit = $("everyUnit").value;
+  const n = Math.max(1, Number($("everyN").value) || 1);
+  if (r === "custom" && unit === "minutes") {
+    $("dateTime").hidden = true;
+    $("repeatHint").textContent = `Every ${Math.max(15, Number($("everyN").value) || 60)} minutes, starting when enabled`;
+    $("repeatHint").hidden = false;
+    return;
+  }
+  const isDates = r === "dates";
+  const anchorSeries = r === "custom" && (unit === "month" || unit === "year" || ((unit === "day" || unit === "week") && n > 1));
+  const dateDisabled = isDates || r === "daily" || r === "weekdays" || (r === "custom" && (unit === "day" || unit === "week") && n <= 1);
+  const timeDisabled = isDates;
+  $("dateTime").hidden = false;
+  $("date").disabled = dateDisabled;
+  $("wDate").classList.toggle("is-off", dateDisabled);
+  $("time").disabled = timeDisabled;
+  $("wTime").classList.toggle("is-off", timeDisabled);
+  $("dateLabel").textContent = anchorSeries ? "Start date" : "Date";
+  const hint = firstRunHint();
+  $("repeatHint").textContent = hint;
+  $("repeatHint").hidden = !hint;
 }
 
 // Default first-run date for a new schedule: today, or tomorrow once today's 07:30 default has passed
@@ -827,7 +993,9 @@ $("details").addEventListener("toggle", () => { placeWhen(); paintFoot(); });
 $("everyUnit").onchange = () => syncCustomChrome();
 for (const id of ["endsNever", "endsOn", "endsAfter"]) $(id).onchange = syncEndsEnabled;
 $("time").oninput = () => { placeWhen(); invalidate(); };
+$("time").onchange = $("time").oninput;
 $("date").oninput = () => { retitleWeekly(); placeWhen(); invalidate(); };
+$("date").onchange = $("date").oninput;
 $("customDone").onclick = () => closeCustom(true);
 $("customCancel").onclick = () => closeCustom(false);
 $("project").addEventListener("input", () => {
@@ -905,10 +1073,18 @@ $("save").onclick = async () => {
   const needsWhen = isSched || !isEditJob;
   if (needsWhen) {
     const needsClock = d.when.kind !== "trigger" && d.when.kind !== "interval" && d.when.kind !== "dates";
-    if (needsClock && ((d.when.kind === "once" && !d.when.at) || !$("date").value || !$("time").value)) {
-      fieldErr("whenErr", "Date and time are required.");
-      $("date").focus();
-      return;
+    if (needsClock) {
+      if ($("date").disabled) {
+        if (!$("time").value) {
+          fieldErr("whenErr", "Time is required.");
+          $("time").focus();
+          return;
+        }
+      } else if ((d.when.kind === "once" && !d.when.at) || !$("date").value || !$("time").value) {
+        fieldErr("whenErr", "Date and time are required.");
+        (!$("date").value ? $("date") : $("time")).focus();
+        return;
+      }
     }
     if (d.when.kind === "weekly" && !(d.when.days ?? []).length) { fieldErr("whenErr", "Repeat on needs at least one day."); return; }
   } else {
