@@ -147,7 +147,7 @@
       const d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), mi = m % 60;
       return d ? d + " d" + (h ? " " + h + " h" : "") : h ? h + " h" + (mi ? " " + mi + " m" : "") : mi + " m";
     }
-    const LABEL = (key) => key === "bot" ? "Grok Bot" : key === "included" ? "week" : key.replace(/^week /, "week · ");
+    const LABEL = (key) => (key === "bot" ? "Grok Bot" : key === "included" ? "week" : key.replace(/^week /, "week · ")).replace("Claude and GPT models", "Claude, GPT models");
     // One block per period. Operator, 2026-12-10: "it shouldn't be grok bot and grok as separate, it should stick to the sub-week and week
     // windows for each, just more compact I think". Grok's two meters (both long, see sparkspan.mjs windowClass) share the "week" block.
     const GROUP = { included: ["week", "Grok"], bot: ["week", "Grok Bot"] };

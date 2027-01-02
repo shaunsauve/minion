@@ -2548,7 +2548,7 @@
   const hm = (d) => `${p2(d.getHours())}:${p2(d.getMinutes())}`;
   const sameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
   const fmtAt = (ms) => { const d = new Date(ms); return sameDay(d, new Date()) ? hm(d) : `${WD[d.getDay()]} ${hm(d)}`; };
-  const winLabel = (key) => key === "bot" ? "Grok Bot" : key === "included" ? "Grok usage" : key.replace(/^week[ ·]+(.+)$/, "week · $1");
+  const winLabel = (key) => (key === "bot" ? "Grok Bot" : key === "included" ? "Grok usage" : key.replace(/^week[ ·]+(.+)$/, "week · $1")).replace("Claude and GPT models", "Claude, GPT models");
   // Operator, 2026-12-10: "it shouldn't be grok bot and grok as separate, it should stick to the sub-week and week windows for each, just more
   // compact I think". Grok's two meters (both long, see windowClass) share one "week" tile; in the chart and legend they are "Grok" and "Bot".
   const GROUP = { included: ["week", "Grok"], bot: ["week", "Grok Bot"] };
